@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	github.com/gofrs/flock v0.13.2
-	github.com/lathe-cli/kitup/go v0.1.4
-	github.com/lathe-cli/kitup/go-cobra v0.1.4
+	github.com/lathe-cli/kitup/go v0.1.5
+	github.com/lathe-cli/kitup/go-cobra v0.1.5
 	github.com/rivo/uniseg v0.4.7
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
