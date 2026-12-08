@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"syscall"
 )
 
@@ -75,29 +77,57 @@ func (f *binaryFile) abort() {
 }
 
 func (f *binaryFile) commit() error {
-	name := f.tmp.Name()
-	if err := f.tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		f.tmp = nil
+	return f.commitWithLink(os.Link)
+}
+
+func (f *binaryFile) commitWithLink(link func(string, string) error) error {
+	defer f.abort()
+	if err := f.tmp.Sync(); err != nil {
 		return hideBinaryCause(err)
 	}
-	f.tmp = nil
-	if err := os.Link(name, f.path); err != nil {
-		if !os.IsExist(err) {
-			if _, statErr := os.Lstat(f.path); os.IsNotExist(statErr) {
-				if renameErr := os.Rename(name, f.path); renameErr != nil {
-					_ = os.Remove(name)
-					return hideBinaryCause(renameErr)
-				}
-				return nil
-			}
-		}
-		_ = os.Remove(name)
+	if err := link(f.tmp.Name(), f.path); err != nil {
 		if os.IsExist(err) {
 			return errBinaryOutputExists
 		}
-		return hideBinaryCause(err)
+		if !errors.Is(err, syscall.EXDEV) && !errors.Is(err, syscall.EOPNOTSUPP) && !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.ENOSYS) {
+			return hideBinaryCause(err)
+		}
+		if _, err := f.tmp.Seek(0, io.SeekStart); err != nil {
+			return hideBinaryCause(err)
+		}
+		target, err := os.OpenFile(f.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			if os.IsExist(err) {
+				return errBinaryOutputExists
+			}
+			return hideBinaryCause(err)
+		}
+		_, copyErr := io.Copy(target, f.tmp)
+		if copyErr == nil {
+			copyErr = target.Sync()
+		}
+		closeErr := target.Close()
+		if copyErr == nil {
+			copyErr = closeErr
+		}
+		if copyErr != nil {
+			_ = os.Remove(f.path)
+			return hideBinaryCause(copyErr)
+		}
 	}
-	_ = os.Remove(name)
+	if goruntime.GOOS != "windows" {
+		dir, err := os.Open(filepath.Dir(f.path))
+		if err != nil {
+			return hideBinaryCause(err)
+		}
+		syncErr := dir.Sync()
+		closeErr := dir.Close()
+		if syncErr != nil {
+			return hideBinaryCause(syncErr)
+		}
+		if closeErr != nil {
+			return hideBinaryCause(closeErr)
+		}
+	}
 	return nil
 }

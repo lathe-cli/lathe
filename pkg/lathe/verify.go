@@ -1,16 +1,17 @@
 package lathe
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -417,44 +418,23 @@ func verifyAuthStatusUnauthenticated(m *config.Manifest) error {
 	if m == nil {
 		return errors.New("manifest is nil")
 	}
-	manifest := *m
-	if manifest.CLI.ConfigDir == "" {
-		manifest.CLI.ConfigDir = manifest.CLI.Name
-	}
-	if manifest.CLI.ConfigDirEnv == "" {
-		manifest.CLI.ConfigDirEnv = strings.ToUpper(manifest.CLI.Name) + "_CONFIG_DIR"
-	}
-	tempDir, err := os.MkdirTemp("", manifest.CLI.Name+"-verify-*")
+	tempDir, err := os.MkdirTemp("", "lathe-auth-verify-*")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = os.RemoveAll(tempDir)
-	}()
-
-	old, hadOld := os.LookupEnv(manifest.CLI.ConfigDirEnv)
-	if err := os.Setenv(manifest.CLI.ConfigDirEnv, tempDir); err != nil {
-		return err
+	defer func() { _ = os.RemoveAll(tempDir) }()
+	out, err := verifySubprocess(m, tempDir, "auth", "status", "-o", "json")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != runtime.ExitNotAuthenticated {
+		return errors.New("isolated auth status did not report unauthenticated")
 	}
-	defer func() {
-		if hadOld {
-			_ = os.Setenv(manifest.CLI.ConfigDirEnv, old)
-		} else {
-			_ = os.Unsetenv(manifest.CLI.ConfigDirEnv)
-		}
-		config.Bind(m)
-	}()
-
-	root := NewApp(&manifest)
-	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
-	root.SetArgs([]string{"auth", "status"})
-	err = root.Execute()
-	if err == nil {
-		return errors.New("auth status unexpectedly passed with empty isolated config")
+	var envelope struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
 	}
-	if runtime.ClassifyError(err).Code != runtime.CodeNotAuthenticated {
-		return fmt.Errorf("auth status error = %v, want not authenticated", err)
+	if json.Unmarshal(out, &envelope) != nil || envelope.Error.Code != runtime.CodeNotAuthenticated {
+		return errors.New("isolated auth status returned an invalid error contract")
 	}
 	return nil
 }
@@ -463,48 +443,50 @@ func verifySkillInstall(root *cobra.Command, m *config.Manifest) error {
 	if findCommand(root, []string{"skill", "install"}) == nil {
 		return errors.New("missing skill install command")
 	}
-	tempHome, err := os.MkdirTemp("", m.CLI.Name+"-skill-verify-*")
+	tempDir, err := os.MkdirTemp("", "lathe-skill-verify-*")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = os.RemoveAll(tempHome)
-	}()
-
-	for _, key := range []string{"HOME", "USERPROFILE"} {
-		old, had := os.LookupEnv(key)
-		if err := os.Setenv(key, tempHome); err != nil {
-			return err
-		}
-		defer func() {
-			if had {
-				_ = os.Setenv(key, old)
-			} else {
-				_ = os.Unsetenv(key)
-			}
-		}()
+	defer func() { _ = os.RemoveAll(tempDir) }()
+	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "user", "--agent", "codex", "--dry-run", "--yes"); err != nil {
+		return errors.New("isolated Skill installation preview failed")
 	}
-
-	var out bytes.Buffer
-	oldOut := root.OutOrStdout()
-	oldErr := root.ErrOrStderr()
-	root.SetOut(&out)
-	root.SetErr(&out)
-	defer func() {
-		root.SetOut(oldOut)
-		root.SetErr(oldErr)
-	}()
-	root.SetArgs([]string{"skill", "install", "--scope", "user", "--agent", "codex", "--yes"})
-	if err := root.Execute(); err != nil {
-		return fmt.Errorf("skill install: %w", err)
+	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "project", "--agent", "codex", "--yes"); err != nil {
+		return errors.New("isolated Skill installation failed")
 	}
-	target := filepath.Join(tempHome, ".agents", "skills", skillName(m.CLI.Name))
+	target := filepath.Join(tempDir, ".agents", "skills", skillName(m.CLI.Name))
 	for _, name := range []string{"SKILL.md", ".kitup.json"} {
 		if _, err := os.Stat(filepath.Join(target, name)); err != nil {
-			return fmt.Errorf("skill install missing %s: %w", name, err)
+			return fmt.Errorf("isolated Skill installation did not create %s", name)
 		}
 	}
 	return nil
+}
+
+func verifySubprocess(m *config.Manifest, dir string, args ...string) ([]byte, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, executable, args...)
+	command.WaitDelay = time.Second
+	command.Dir = dir
+	values := map[string]string{"HOME": dir, "USERPROFILE": dir, "XDG_CONFIG_HOME": dir}
+	if m.CLI.ConfigDirEnv != "" {
+		values[m.CLI.ConfigDirEnv] = filepath.Join(dir, "configuration")
+	}
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if _, replace := values[key]; !replace {
+			command.Env = append(command.Env, entry)
+		}
+	}
+	for key, value := range values {
+		command.Env = append(command.Env, key+"="+value)
+	}
+	return command.CombinedOutput()
 }
 
 func skillName(name string) string {

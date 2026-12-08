@@ -105,7 +105,12 @@ func missingContextError(param ParamSpec, info config.ContextInfo) error {
 	return NewError(CodeUsage, ExitUsage, "active context required", hint, cause)
 }
 
-func persistOperationContext(ctx context.Context, spec CommandSpec, input OperationInput, hostname string) error {
+func persistOperationContext(ctx context.Context, spec CommandSpec, input OperationInput, hostname string) (err error) {
+	defer func() {
+		if err != nil {
+			err = NewOperationalError(StageRemoteSucceeded, "cannot save the active context", "", err)
+		}
+	}()
 	if spec.SetContext == nil {
 		return nil
 	}

@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -71,6 +70,7 @@ type Snips struct {
 	entries  map[string]SnipEntry
 	path     string
 	lockHeld *atomic.Bool
+	snapshot fileSnapshot
 }
 
 func snipsPath() (string, error) {
@@ -91,13 +91,11 @@ func LoadSnips() (*Snips, error) {
 
 func loadSnipsPath(p string) (*Snips, error) {
 	s := &Snips{entries: map[string]SnipEntry{}, path: p}
-	data, err := os.ReadFile(p)
+	data, snapshot, err := readSnapshot(p)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return s, nil
-		}
 		return nil, err
 	}
+	s.snapshot = snapshot
 	if len(strings.TrimSpace(string(data))) == 0 {
 		return s, nil
 	}
@@ -206,5 +204,5 @@ func (s *Snips) saveAtomic() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(s.path, data)
+	return saveSnapshot(s.path, data, &s.snapshot)
 }

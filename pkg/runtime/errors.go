@@ -394,26 +394,32 @@ func declaredServerMessage(he *HTTPError) string {
 	if !isJSONErrorMediaType(he.ContentType) {
 		return ""
 	}
+	redact := func(detail string) string {
+		if he.redactCredential != nil {
+			detail = he.redactCredential(detail)
+		}
+		return sanitizeErrorDetail(detail)
+	}
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(he.Body, &doc); err != nil {
 		return ""
 	}
 	if s := jsonStringField(doc["message"]); s != "" {
-		return sanitizeErrorDetail(s)
+		return redact(s)
 	}
 	if raw, ok := doc["error"]; ok {
 		if s := jsonStringField(raw); s != "" {
-			return sanitizeErrorDetail(s)
+			return redact(s)
 		}
 		var nested map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &nested); err == nil {
 			if s := jsonStringField(nested["message"]); s != "" {
-				return sanitizeErrorDetail(s)
+				return redact(s)
 			}
 		}
 	}
 	if s := jsonStringField(doc["detail"]); s != "" {
-		return sanitizeErrorDetail(s)
+		return redact(s)
 	}
 	return ""
 }

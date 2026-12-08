@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +45,9 @@ func readStdin(ctx context.Context, r io.Reader) ([]byte, error) {
 	}()
 	select {
 	case res := <-results:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return res.data, res.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -154,9 +156,13 @@ func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[st
 	if err := validateSensitiveBodySets(spec, sets, stringSets); err != nil {
 		return nil, err
 	}
-	var envelope map[string]any
-	if err := json.Unmarshal([]byte(template), &envelope); err != nil {
+	decoded, err := decodeNumberPreserving([]byte(template))
+	if err != nil {
 		return nil, fmt.Errorf("invalid request body template: %w", err)
+	}
+	envelope, ok := decoded.(map[string]any)
+	if !ok || envelope == nil {
+		return nil, fmt.Errorf("request body template must be a JSON object")
 	}
 	if hasFile {
 		if mergePath == "" {
@@ -164,7 +170,9 @@ func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[st
 		}
 		var v any
 		if len(strings.TrimSpace(string(fileData))) > 0 {
-			if err := json.Unmarshal(fileData, &v); err != nil {
+			var err error
+			v, err = decodeNumberPreserving(fileData)
+			if err != nil {
 				return nil, WithUsageDetail(fmt.Errorf("invalid --file JSON: %w", err), "request body must contain one valid JSON value")
 			}
 		}
@@ -367,14 +375,10 @@ func inferValue(s string) any {
 	if strings.Contains(s, "_") {
 		return s
 	}
-	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
-		return i
-	}
-	if u, err := strconv.ParseUint(s, 10, 64); err == nil {
-		return u
-	}
-	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
-		return f
+	if value, err := decodeNumberPreserving([]byte(s)); err == nil {
+		if number, ok := value.(json.Number); ok {
+			return number
+		}
 	}
 	return s
 }

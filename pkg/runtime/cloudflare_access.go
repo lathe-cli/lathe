@@ -11,9 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
-	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,6 +71,17 @@ func CloudflareAccessLoginAvailable(root *cobra.Command) bool {
 
 func HostClientOptions(ctx context.Context, hostname string, entry config.HostEntry, insecure bool) (ClientOptions, error) {
 	opts := ClientOptions{Insecure: entry.Insecure || insecure}
+
+	secrets := []string{entry.OAuthToken, entry.OAuthRefreshToken, entry.APIKey, entry.BasicPassword}
+	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+	opts.redactCredential = func(detail string) string {
+		for _, secret := range secrets {
+			if secret != "" {
+				detail = strings.ReplaceAll(detail, secret, "***")
+			}
+		}
+		return detail
+	}
 	if !entry.CloudflareAccess {
 		return opts, nil
 	}
@@ -140,6 +150,16 @@ func (a *cloudflareAccess) token(ctx context.Context) (string, error) {
 	}
 	a.session.mu.Lock()
 	lookup, exists := a.session.lookups[a.origin]
+	if exists {
+		select {
+		case <-lookup.done:
+			if lookup.token.expires > 0 && lookup.token.expires <= time.Now().Unix() {
+				delete(a.session.lookups, a.origin)
+				exists = false
+			}
+		default:
+		}
+	}
 	if !exists {
 		lookup = &accessLookup{done: make(chan struct{})}
 		a.session.lookups[a.origin] = lookup
@@ -229,7 +249,7 @@ func accessFailure(origin string, enabled bool, message string) *LatheError {
 	hint := fmt.Sprintf("Install cloudflared if needed. Run `cloudflared access login --quiet %s`", origin)
 	if !enabled {
 		u, _ := url.Parse(origin)
-		hint += fmt.Sprintf(", then run `%s auth login --hostname %s --cloudflare-access`", filepath.Base(os.Args[0]), u.Host)
+		hint += fmt.Sprintf(", then run `%s auth login --hostname %s --cloudflare-access`", accessCLIName(), u.Host)
 		hint += fmt.Sprintf(". Use `--hostname %s` for API commands", u.Host)
 	} else {
 		hint += ", then run the CLI command again"
@@ -308,4 +328,12 @@ func checkAccessRedirect(req *http.Request, via []*http.Request, opts ClientOpti
 		}
 	}
 	return nil
+}
+
+func accessCLIName() string {
+	name := strings.TrimSpace(config.Active().CLI.Name)
+	if name == "" {
+		return "cli"
+	}
+	return name
 }

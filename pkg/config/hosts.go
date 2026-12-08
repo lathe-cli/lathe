@@ -2,7 +2,10 @@ package config
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -67,6 +70,101 @@ func NormalizeHostname(s string) string {
 	return out
 }
 
+func ParseHostname(raw string) (string, error) {
+	normalized := NormalizeHostname(raw)
+	invalid := errors.New("invalid hostname: use an HTTP or HTTPS hostname without credentials, a path, a query, or a fragment")
+	if normalized == "" {
+		return "", invalid
+	}
+	value := strings.TrimSpace(raw)
+	if !strings.Contains(value, "://") {
+		value = "https://" + value
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Path != "" && u.Path != "/" || u.RawPath != "" {
+		return "", invalid
+	}
+	host := strings.ToLower(u.Hostname())
+	if net.ParseIP(host) == nil {
+		if len(host) > 253 {
+			return "", invalid
+		}
+		for _, label := range strings.Split(strings.TrimSuffix(host, "."), ".") {
+			if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+				return "", invalid
+			}
+			for _, r := range label {
+				if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+					return "", invalid
+				}
+			}
+		}
+	}
+	return normalized, nil
+}
+
+type fileSnapshot struct {
+	exists   bool
+	size     int64
+	modified time.Time
+	digest   [sha256.Size]byte
+}
+
+func readSnapshot(path string) ([]byte, fileSnapshot, error) {
+	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil, fileSnapshot{}, nil
+	}
+	if err != nil {
+		return nil, fileSnapshot{}, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fileSnapshot{}, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fileSnapshot{}, err
+	}
+	return data, fileSnapshot{exists: true, size: info.Size(), modified: info.ModTime(), digest: sha256.Sum256(data)}, nil
+}
+
+func saveSnapshot(path string, data []byte, snapshot *fileSnapshot) error {
+	_, current, err := readSnapshot(path)
+	if err != nil {
+		return err
+	}
+	if current != *snapshot {
+		return errors.New("configuration changed since it was loaded. Load it again before saving")
+	}
+	if err := writeFileAtomic(path, data); err != nil {
+		return err
+	}
+	_, updated, err := readSnapshot(path)
+	if err != nil {
+		return err
+	}
+	if updated.digest != sha256.Sum256(data) {
+		return errors.New("configuration changed during save. Load it again before saving")
+	}
+	*snapshot = updated
+	return nil
+}
+
+func WithHostRefreshLock(ctx context.Context, hostname string, refresh func() error) error {
+	normalized, err := ParseHostname(hostname)
+	if err != nil {
+		return err
+	}
+	dir, err := configDir()
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256([]byte(normalized))
+	return withFileLock(ctx, filepath.Join(dir, fmt.Sprintf("hosts.refresh.%x", digest[:16])), refresh)
+}
+
 type HostEntry struct {
 	AuthType          string            `yaml:"auth_type,omitempty"`
 	LoginType         string            `yaml:"login_type,omitempty"`
@@ -86,9 +184,11 @@ type HostEntry struct {
 }
 
 type Hosts struct {
-	entries  map[string]HostEntry
-	path     string
-	lockHeld *atomic.Bool
+	entries    map[string]HostEntry
+	path       string
+	lockHeld   *atomic.Bool
+	snapshot   fileSnapshot
+	invalidSet bool
 }
 
 func configDir() (string, error) {
@@ -131,13 +231,11 @@ func LoadHosts() (*Hosts, error) {
 
 func loadHostsPath(p string) (*Hosts, error) {
 	h := &Hosts{entries: map[string]HostEntry{}, path: p}
-	data, err := os.ReadFile(p)
+	data, snapshot, err := readSnapshot(p)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return h, nil
-		}
 		return nil, err
 	}
+	h.snapshot = snapshot
 	raw := map[string]HostEntry{}
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", p, err)
@@ -156,7 +254,15 @@ func loadHostsPath(p string) (*Hosts, error) {
 }
 
 func (h *Hosts) Set(hostname string, e HostEntry) {
-	h.entries[NormalizeHostname(hostname)] = e
+	key := NormalizeHostname(hostname)
+	if key == "" {
+		h.invalidSet = true
+		return
+	}
+	if h.entries == nil {
+		h.entries = map[string]HostEntry{}
+	}
+	h.entries[key] = e
 }
 
 func (h *Hosts) Get(hostname string) (HostEntry, bool) {
@@ -166,6 +272,9 @@ func (h *Hosts) Get(hostname string) (HostEntry, bool) {
 
 func (h *Hosts) Delete(hostname string) bool {
 	k := NormalizeHostname(hostname)
+	if k == "" {
+		k = hostname
+	}
 	if _, ok := h.entries[k]; !ok {
 		return false
 	}
@@ -227,6 +336,11 @@ func MutateHosts(ctx context.Context, mutate func(*Hosts) error) error {
 }
 
 func withFileLock(ctx context.Context, p string, fn func() error) error {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
 	dir := filepath.Dir(p)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -247,14 +361,14 @@ func withFileLock(ctx context.Context, p string, fn func() error) error {
 }
 
 func (h *Hosts) saveAtomic() error {
-	if _, exists := h.entries[""]; exists {
+	if _, exists := h.entries[""]; exists || h.invalidSet {
 		return fmt.Errorf("invalid hostname: cannot save an empty host key")
 	}
 	data, err := yaml.Marshal(h.entries)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(h.path, data)
+	return saveSnapshot(h.path, data, &h.snapshot)
 }
 
 func writeFileAtomic(path string, data []byte) error {

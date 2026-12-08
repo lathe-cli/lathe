@@ -213,15 +213,15 @@ func TestAccessCachedExpiryAndUnconfiguredHost(t *testing.T) {
 	}
 	lookup := opts.access.session.lookups["https://api.example"]
 	lookup.token.expires = 1
-	if _, err := DoRaw(ctx, "api.example", "POST", "/write", nil, opts); err == nil {
-		t.Fatal("cached expired token reused")
+	if _, err := DoRaw(ctx, "api.example", "POST", "/write", nil, opts); err != nil {
+		t.Fatalf("expired cache did not refresh: %v", err)
 	}
-	if sent != 2 || len(accessCalls(t, log)) != 1 {
+	if sent != 3 || len(accessCalls(t, log)) != 2 {
 		t.Fatalf("requests=%d lookups=%v", sent, accessCalls(t, log))
 	}
 }
 
-func TestAccessExpiryDuringRetryStopsNextAttempt(t *testing.T) {
+func TestAccessExpiryDuringRetryRefreshesToken(t *testing.T) {
 	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
 	ctx := WithAccessSession(t.Context())
 	var sent int
@@ -235,8 +235,8 @@ func TestAccessExpiryDuringRetryStopsNextAttempt(t *testing.T) {
 	})
 	opts.MaxRetries = 1
 	_, err := DoRaw(ctx, "api.example", "GET", "/", nil, opts)
-	var le *LatheError
-	if !errors.As(err, &le) || le.Message != "Cloudflare Access token expired" || sent != 1 || len(accessCalls(t, log)) != 1 {
+	var he *HTTPError
+	if !errors.As(err, &he) || he.Status != 503 || sent != 2 || len(accessCalls(t, log)) != 2 {
 		t.Fatalf("error=%v requests=%d calls=%v", err, sent, accessCalls(t, log))
 	}
 }

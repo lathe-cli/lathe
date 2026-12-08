@@ -90,9 +90,9 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		r, err = DoRawFull(ctx, opts.Hostname, s.Method, path, body, clientOpts)
 		if err == nil && r.StatusCode == 202 {
 			if loc := r.Header.Get("Location"); loc != "" {
-				data, err = PollUntilDone(ctx, opts.Hostname, loc, clientOpts, DefaultPollTimeout)
+				data, err = PollUntilDone(ctx, opts.Hostname, loc, clientOpts, DefaultPollTimeout, path)
 			} else {
-				data = r.Body
+				err = paginationError(fmt.Errorf("the API accepted the operation without a polling Location. Completion is unknown"))
 			}
 		} else if err == nil {
 			data = r.Body

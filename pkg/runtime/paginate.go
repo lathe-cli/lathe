@@ -18,6 +18,7 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 
 	var allItems []json.RawMessage
 	currentPath := basePath
+	var previousToken string
 	var offset int
 	if hint.Strategy == "offset" {
 		_, query, _ := strings.Cut(basePath, "?")
@@ -31,12 +32,22 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 			return nil, err
 		}
 
-		items := extractItemsRaw(data, listPath)
+		items, err := extractItemsStrict(data, listPath)
+		if err != nil {
+			return nil, paginationError(err)
+		}
+		token, err := paginationToken(data, hint.TokenField)
+		if err != nil {
+			return nil, paginationError(err)
+		}
+		if (hint.Strategy == "cursor" || hint.Strategy == "body-cursor") && token != "" && token == previousToken {
+			return nil, paginationError(fmt.Errorf("pagination cursor did not advance"))
+		}
+		previousToken = token
 		allItems = append(allItems, items...)
 
 		switch hint.Strategy {
 		case "cursor":
-			token := extractJSONString(data, hint.TokenField)
 			if token == "" {
 				goto done
 			}
@@ -45,7 +56,6 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 			if hasNext, ok := extractJSONBool(data, relayHasNextPath(hint.TokenField)); ok && !hasNext {
 				goto done
 			}
-			token := extractJSONString(data, hint.TokenField)
 			if token == "" {
 				goto done
 			}
@@ -72,31 +82,27 @@ func setBodyParam(body any, path string, value string) ([]byte, error) {
 	if path == "" {
 		return nil, fmt.Errorf("pagination token body path is empty")
 	}
-	var root map[string]any
+
+	var raw []byte
 	switch v := body.(type) {
 	case []byte:
-		if err := json.Unmarshal(v, &root); err != nil {
-			return nil, fmt.Errorf("pagination body is not JSON: %w", err)
-		}
+		raw = v
 	case json.RawMessage:
-		if err := json.Unmarshal(v, &root); err != nil {
-			return nil, fmt.Errorf("pagination body is not JSON: %w", err)
-		}
-	case map[string]any:
-		raw, err := json.Marshal(v)
+		raw = v
+	default:
+		var err error
+		raw, err = json.Marshal(body)
 		if err != nil {
 			return nil, fmt.Errorf("encode pagination body: %w", err)
 		}
-		decoded, err := decodeNumberPreserving(raw)
-		if err != nil {
-			return nil, fmt.Errorf("decode pagination body: %w", err)
-		}
-		root, _ = decoded.(map[string]any)
-	default:
-		return nil, fmt.Errorf("pagination body must be JSON")
 	}
-	if root == nil {
-		root = map[string]any{}
+	decoded, err := decodeNumberPreserving(raw)
+	if err != nil {
+		return nil, fmt.Errorf("pagination body is not JSON: %w", err)
+	}
+	root, ok := decoded.(map[string]any)
+	if !ok || root == nil {
+		return nil, fmt.Errorf("pagination body must be a JSON object")
 	}
 	if err := setNestedPath(root, path, value); err != nil {
 		return nil, err
@@ -104,49 +110,66 @@ func setBodyParam(body any, path string, value string) ([]byte, error) {
 	return json.Marshal(root)
 }
 
-func extractItemsRaw(data []byte, listPath string) []json.RawMessage {
+func paginationError(cause error) *LatheError {
+	err := newAPIError(cause, 0)
+	err.Detail = sanitizeErrorDetail(cause.Error())
+	err.Hint = "inspect the pagination fields and the API response before continuing"
+	return err
+}
+
+func paginationToken(data []byte, field string) (string, error) {
+	if field == "" {
+		return "", nil
+	}
 	root, err := decodeNumberPreserving(data)
 	if err != nil {
-		return nil
+		return "", fmt.Errorf("pagination response is not valid JSON")
 	}
-	var arr []any
-	if listPath == "" {
+	value, present := getNestedPath(root, field)
+	if !present || value == nil {
+		return "", nil
+	}
+	token, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("pagination cursor must be a string or null")
+	}
+	return token, nil
+}
+
+func extractItemsStrict(data []byte, listPath string) ([]json.RawMessage, error) {
+	root, err := decodeNumberPreserving(data)
+	if err != nil {
+		return nil, fmt.Errorf("pagination response is not valid JSON")
+	}
+	value := root
+	if listPath != "" {
 		var ok bool
-		arr, ok = root.([]any)
+		value, ok = getNestedPath(root, listPath)
 		if !ok {
-			return nil
+			return nil, fmt.Errorf("pagination list is missing from the API response")
 		}
-	} else {
-		obj, ok := root.(map[string]any)
-		if !ok {
-			return nil
-		}
-		raw, ok := getNestedPath(obj, listPath)
-		if !ok {
-			return nil
-		}
-		arr, ok = raw.([]any)
-		if !ok {
-			return nil
-		}
+	}
+	arr, ok := value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("pagination list must be a JSON array")
 	}
 	out := make([]json.RawMessage, 0, len(arr))
 	for _, v := range arr {
 		raw, err := json.Marshal(v)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		out = append(out, raw)
 	}
-	return out
+	return out, nil
 }
 
 func extractJSONString(data []byte, field string) string {
 	if field == "" {
 		return ""
 	}
-	var obj map[string]any
-	if err := json.Unmarshal(data, &obj); err != nil {
+	obj, err := decodeNumberPreserving(data)
+	if err != nil {
 		return ""
 	}
 	raw, ok := getNestedPath(obj, field)
@@ -161,8 +184,8 @@ func extractJSONBool(data []byte, field string) (bool, bool) {
 	if field == "" {
 		return false, false
 	}
-	var obj map[string]any
-	if err := json.Unmarshal(data, &obj); err != nil {
+	obj, err := decodeNumberPreserving(data)
+	if err != nil {
 		return false, false
 	}
 	raw, ok := getNestedPath(obj, field)
