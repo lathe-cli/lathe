@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -14,12 +15,26 @@ import (
 func TestHardeningCredentialSubvalues(t *testing.T) {
 	for _, tc := range []struct{ name, location, value, secret string }{
 		{"session", InCookie, "FAKE_COOKIE_SECRET", "FAKE_COOKIE_SECRET"},
+		{"session", InCookie, "FAKE+COOKIE/SECRET=", "FAKE+COOKIE/SECRET="},
 		{"Proxy-Authorization", InHeader, "Bearer FAKE_PROXY_BEARER", "FAKE_PROXY_BEARER"},
 		{"Proxy-Authorization", InHeader, "Basic " + base64.StdEncoding.EncodeToString([]byte("user:FAKE_PROXY_PASSWORD")), "FAKE_PROXY_PASSWORD"},
 	} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%s/%t", tc.location, tc.secret, stream), func(t *testing.T) {
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if tc.location == InCookie {
+						cookie, err := r.Cookie(tc.name)
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						decoded, err := url.QueryUnescape(cookie.Value)
+						if err != nil || decoded != tc.secret {
+							t.Error("cookie changed during request encoding")
+						}
+					} else if r.Header.Get(tc.name) != tc.value {
+						t.Error("credential header changed during request encoding")
+					}
 					if stream {
 						w.Header().Set("Content-Type", "text/event-stream")
 						_, _ = fmt.Fprintf(w, "event: failed\ndata: {\"message\":%q}\n\n", "denied "+tc.secret)

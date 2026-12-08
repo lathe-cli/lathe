@@ -581,6 +581,9 @@ func requestCredentialRedactor(req *http.Request, opts ClientOptions) func(strin
 
 	for _, cookie := range req.Cookies() {
 		add(cookie.Value)
+		if decoded, err := url.QueryUnescape(cookie.Value); err == nil {
+			add(decoded)
+		}
 	}
 	for _, name := range []string{"Authorization", "Proxy-Authorization"} {
 		if value := req.Header.Get(name); value != "" {
