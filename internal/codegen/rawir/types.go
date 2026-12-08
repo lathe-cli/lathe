@@ -38,6 +38,7 @@ type RawSecurityScheme struct {
 }
 
 type RawParameter struct {
+	PathPattern   string `json:",omitempty"`
 	Name          string
 	In            string
 	Required      bool

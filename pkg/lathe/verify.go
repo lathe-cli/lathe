@@ -299,20 +299,29 @@ func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.C
 			return fmt.Errorf("%q catalog requires missing --%s flag", path, flag.Flag)
 		}
 	}
-	if entry.Body != nil && entry.Body.Required {
-		switch {
-		case isJSONBody(entry.Body.MediaType):
-			for _, name := range []string{"file", "set", "set-str"} {
-				if cmd.Flags().Lookup(name) == nil {
-					return fmt.Errorf("%q required body missing --%s flag", path, name)
-				}
-			}
-		case isMultipartBody(entry.Body.MediaType):
-		default:
-			if cmd.Flags().Lookup("file") == nil {
-				return fmt.Errorf("%q required body missing --file flag", path)
-			}
+	if err := runtime.ValidateWiredControls(cmd); err != nil {
+		return fmt.Errorf("%q %w", path, err)
+	}
+	controls := runtime.CommandControls(cmd)
+	if entry.Body != nil {
+		if !reflect.DeepEqual(entry.Body.Flags, controls.Body) {
+			return fmt.Errorf("%q catalog body flags are not wired to the operation runner", path)
 		}
+		if !isMultipartBody(entry.Body.MediaType) && !catalogHasFormData(entry) && entry.Body.Flags == nil {
+			return fmt.Errorf("%q body controls are missing", path)
+		}
+	}
+	if entry.Output.Binary != nil && entry.Output.Binary.Flag != controls.OutputFile {
+		return fmt.Errorf("%q catalog binary flag is not wired to the operation runner", path)
+	}
+	if p := entry.Output.Pagination; p != nil && (p.AllFlag != controls.All || p.MaxPagesFlag != controls.MaxPages) {
+		return fmt.Errorf("%q catalog pagination flags are not wired to the operation runner", path)
+	}
+	if s := entry.Output.Streaming; s != nil && s.Flag != controls.Stream {
+		return fmt.Errorf("%q catalog stream flag is not wired to the operation runner", path)
+	}
+	if entry.Output.WaitFlag != controls.Wait {
+		return fmt.Errorf("%q catalog wait flag is not wired to the operation runner", path)
 	}
 	if err := verifyCatalogContract(entry); err != nil {
 		return fmt.Errorf("%q %w", path, err)
@@ -398,11 +407,6 @@ func verifyWorkflowContract(catalog runtime.Catalog) error {
 		return errors.New("workflow capability is present but no workflow commands are cataloged")
 	}
 	return nil
-}
-
-func isJSONBody(mediaType string) bool {
-	mt := normalizedMediaType(mediaType)
-	return mt == "" || mt == "application/json" || strings.HasSuffix(mt, "+json")
 }
 
 func isMultipartBody(mediaType string) bool {
@@ -527,4 +531,13 @@ func findCommand(root *cobra.Command, path []string) *cobra.Command {
 		cur = next
 	}
 	return cur
+}
+
+func catalogHasFormData(entry runtime.CatalogCommand) bool {
+	for _, flag := range entry.Flags {
+		if flag.Location == runtime.InFormData {
+			return true
+		}
+	}
+	return false
 }

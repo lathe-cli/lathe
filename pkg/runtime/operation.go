@@ -297,6 +297,10 @@ var reservedQueryReplacer = strings.NewReplacer(
 )
 
 func pathParamValue(p ParamSpec, v any) (string, error) {
+	if p.PathPattern != "" {
+		return patternedPathParamValue(p, v)
+	}
+
 	if p.Style != "" && p.Style != "simple" && p.Style != "label" && p.Style != "matrix" {
 		return "", fmt.Errorf("unsupported path style %q for parameter %q", p.Style, p.Name)
 	}
@@ -398,4 +402,49 @@ func encodeQueryPairs(pairs []queryPair) string {
 		b.WriteString(pair.raw)
 	}
 	return b.String()
+}
+
+func patternedPathParamValue(p ParamSpec, v any) (string, error) {
+	invalid := func() (string, error) {
+		return "", NewUsageFault(nil, fmt.Sprintf("--%s must match path pattern %s without empty, . or .. segments", p.Flag, p.PathPattern), "")
+	}
+	value, ok := v.(string)
+	if !ok {
+		return invalid()
+	}
+	var segments []string
+	if value != "" {
+		segments = strings.Split(value, "/")
+	}
+	for _, segment := range segments {
+		if segment == "" || segment == "." || segment == ".." {
+			return invalid()
+		}
+	}
+	patterns := strings.Split(p.PathPattern, "/")
+	n := 0
+	for i, pattern := range patterns {
+		if pattern == "**" {
+			if i != len(patterns)-1 {
+				return invalid()
+			}
+			n = len(segments)
+			break
+		}
+		if pattern == "" || pattern == "." || pattern == ".." || strings.ContainsAny(pattern, "{}?:") || strings.Contains(pattern, "*") && pattern != "*" {
+			return invalid()
+		}
+		if n >= len(segments) || pattern != "*" && pattern != segments[n] {
+			return invalid()
+		}
+		n++
+	}
+	if n != len(segments) {
+		return invalid()
+	}
+	escaped := make([]string, len(segments))
+	for i, segment := range segments {
+		escaped[i] = url.PathEscape(segment)
+	}
+	return strings.Join(escaped, "/"), nil
 }

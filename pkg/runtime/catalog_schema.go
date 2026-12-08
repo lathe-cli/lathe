@@ -1,6 +1,6 @@
 package runtime
 
-const CatalogSchemaVersion = 31
+const CatalogSchemaVersion = 32
 
 const DefaultSearchLimit = 20
 
@@ -149,7 +149,14 @@ func CatalogSchemaDocument() CatalogSchema {
 	}
 }
 
+type CatalogBodyFlags struct {
+	File   string `json:"file"`
+	Set    string `json:"set"`
+	SetStr string `json:"set_str"`
+}
+
 type CatalogBody struct {
+	Flags             *CatalogBodyFlags     `json:"flags,omitempty"`
 	Required          bool                  `json:"required"`
 	MediaType         string                `json:"media_type,omitempty"`
 	Schema            *SchemaSpec           `json:"schema,omitempty"`
@@ -191,6 +198,7 @@ type CatalogFlag struct {
 	Style         string                 `json:"style,omitempty"`
 	Explode       bool                   `json:"explode,omitempty"`
 	AllowReserved bool                   `json:"allow_reserved,omitempty"`
+	PathPattern   string                 `json:"path_pattern,omitempty"`
 }
 
 type CatalogContextBinding struct {
@@ -213,6 +221,7 @@ type CatalogOutput struct {
 	ResponseMediaType string                  `json:"response_media_type,omitempty"`
 	Pagination        *CatalogPagination      `json:"pagination,omitempty"`
 	Streaming         *CatalogStreaming       `json:"streaming,omitempty"`
+	WaitFlag          string                  `json:"wait_flag,omitempty"`
 	Binary            *CatalogBinaryOutput    `json:"binary,omitempty"`
 }
 
@@ -221,13 +230,16 @@ type CatalogBinaryOutput struct {
 }
 
 type CatalogPagination struct {
-	Strategy   string `json:"strategy"`
-	TokenParam string `json:"token_param,omitempty"`
-	TokenField string `json:"token_field,omitempty"`
-	LimitParam string `json:"limit_param,omitempty"`
+	AllFlag      string `json:"all_flag,omitempty"`
+	MaxPagesFlag string `json:"max_pages_flag,omitempty"`
+	Strategy     string `json:"strategy"`
+	TokenParam   string `json:"token_param,omitempty"`
+	TokenField   string `json:"token_field,omitempty"`
+	LimitParam   string `json:"limit_param,omitempty"`
 }
 
 type CatalogStreaming struct {
+	Flag     string        `json:"flag,omitempty"`
 	Strategy string        `json:"strategy"`
 	Policy   *StreamPolicy `json:"policy,omitempty"`
 }
