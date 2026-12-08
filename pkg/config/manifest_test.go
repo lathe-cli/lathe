@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"strings"
 	"testing"
@@ -412,5 +413,19 @@ func TestLoadCLIIdentityBoundary(t *testing.T) {
 	testutil.NoError(t, err)
 	if m.CLI.ConfigDir != "custom" || m.CLI.HostEnv != "CUSTOM_HOST" || m.CLI.ConfigDirEnv != "CUSTOM_CONFIG" {
 		t.Fatalf("identity = %+v", m.CLI)
+	}
+}
+
+func TestManifestZeroSilentDropProperty(t *testing.T) {
+	r := rand.New(rand.NewSource(261))
+	for i := 0; i < 100; i++ {
+		field := fmt.Sprintf("unknown_%x", r.Uint64())
+		for _, body := range []string{"cli:\n  name: demo\n  " + field + ": true\n", "cli:\n  name: demo\n" + field + ": true\n", "cli:\n  name: demo\n---\n" + field + ": true\n", "cli:\n  name: demo\n---\n"} {
+			_, first := Load([]byte(body))
+			_, second := Load([]byte(body))
+			if first == nil || second == nil || first.Error() != second.Error() {
+				t.Fatalf("input %q: %v / %v", body, first, second)
+			}
+		}
 	}
 }

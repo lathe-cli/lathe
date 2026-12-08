@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -38,7 +41,57 @@ type UpdateInfo struct {
 }
 
 type SkillInfo struct {
-	Bundle bool `yaml:"bundle,omitempty"`
+	Bundle  bool             `yaml:"bundle,omitempty"`
+	Root    *string          `yaml:"root,omitempty"`
+	Include SkillIncludeInfo `yaml:"include,omitempty"`
+}
+
+type SkillIncludeInfo struct {
+	Path  string            `yaml:"path,omitempty"`
+	Files map[string]string `yaml:"files,omitempty"`
+}
+
+func (s *SkillIncludeInfo) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" {
+		s.Path = node.Value
+		return nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("skill.include must be a string or mapping")
+	}
+	seen := map[string]bool{}
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if seen[key.Value] {
+			return fmt.Errorf("duplicate skill.include field %q", key.Value)
+		}
+		seen[key.Value] = true
+		switch key.Value {
+		case "path":
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!str" {
+				return fmt.Errorf("skill.include.path must be a string")
+			}
+			s.Path = value.Value
+		case "files":
+			if value.Kind != yaml.MappingNode {
+				return fmt.Errorf("skill.include.files must be a mapping")
+			}
+			s.Files = map[string]string{}
+			for j := 0; j < len(value.Content); j += 2 {
+				name, action := value.Content[j], value.Content[j+1]
+				if name.Kind != yaml.ScalarNode || action.Kind != yaml.ScalarNode || name.Tag != "!!str" || action.Tag != "!!str" {
+					return fmt.Errorf("skill.include.files entries must map file paths to actions")
+				}
+				if _, ok := s.Files[name.Value]; ok {
+					return fmt.Errorf("duplicate skill.include.files entry %q", name.Value)
+				}
+				s.Files[name.Value] = action.Value
+			}
+		default:
+			return fmt.Errorf("unknown skill.include field %q", key.Value)
+		}
+	}
+	return nil
 }
 
 type GitHubUpdate struct {
@@ -53,10 +106,16 @@ const (
 	CommandPathNamespaced = "namespaced"
 )
 
-func Load(bytes []byte) (*Manifest, error) {
+func Load(data []byte) (*Manifest, error) {
 	var m Manifest
-	if err := yaml.Unmarshal(bytes, &m); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&m); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parse cli.yaml: %w", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("parse cli.yaml: expected one YAML document")
 	}
 	m.CLI.Name = strings.TrimSpace(m.CLI.Name)
 	if m.CLI.Name == "" {

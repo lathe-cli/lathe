@@ -104,6 +104,9 @@ type methodOperation struct {
 }
 
 func (p *pathItem) operations() []methodOperation {
+	if p == nil {
+		return nil
+	}
 	return []methodOperation{{"GET", p.Get}, {"POST", p.Post}, {"PUT", p.Put}, {"DELETE", p.Delete}, {"PATCH", p.Patch}, {"HEAD", p.Head}, {"OPTIONS", p.Options}, {"TRACE", p.Trace}}
 }
 
@@ -116,6 +119,9 @@ func applyServerBasePaths(doc *oas3Doc, module, origin string, override *string)
 	}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		item := doc.Paths[path]
+		if item == nil {
+			continue
+		}
 		basePath := rootBasePath
 		if override == nil && item.Servers != nil {
 			basePath = resolveServerBasePath(*item.Servers, module, origin)

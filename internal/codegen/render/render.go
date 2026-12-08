@@ -1,14 +1,20 @@
 package render
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"go/format"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
 	"github.com/lathe-cli/lathe/internal/overlay"
+	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
@@ -66,29 +72,11 @@ func RenderModule(name, cliName string, specs []runtime.CommandSpec, overrides m
 }
 
 func renderModuleSpecs(name, cliName string, specs []runtime.CommandSpec) error {
-	outPath := filepath.Join(GeneratedRoot, name, name+"_gen.go")
-	ctx := moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Ops: specs}
-	if err := writeGoFile(outPath, moduleTmpl, ctx); err != nil {
+	var output Output
+	if err := output.Module(name, cliName, specs); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s: %d commands\n", outPath, len(specs))
-	return nil
-}
-
-func writeGoFile(outPath string, tmpl *template.Template, data any) error {
-	var buf strings.Builder
-	if err := tmpl.Execute(&buf, data); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-		return err
-	}
-	formatted, err := format.Source([]byte(buf.String()))
-	if err != nil {
-		_ = os.WriteFile(outPath+".unformatted", []byte(buf.String()), 0o644)
-		return err
-	}
-	return os.WriteFile(outPath, formatted, 0o644)
+	return output.Write()
 }
 
 func RenderModulesGen(modules []ModuleMount) error {
@@ -96,65 +84,27 @@ func RenderModulesGen(modules []ModuleMount) error {
 }
 
 func RenderModulesGenWithOptions(modules []ModuleMount, opts ModulesGenOptions) error {
-	mp, err := modulePath()
-	if err != nil {
+	var output Output
+	if err := output.ModulesGen(modules, opts); err != nil {
 		return err
 	}
-	if err := writeGoFile(ModulesGenFile, modulesTmpl, struct {
-		Prefix      string
-		Modules     []ModuleMount
-		SkillBundle *SkillBundleMount
-		Workflows   bool
-		Sources     []runtime.SourceProvenance
-	}{mp + "/internal/generated/", modules, opts.SkillBundle, opts.Workflows, opts.Sources}); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "wrote %s: %d modules\n", ModulesGenFile, len(modules))
-	return nil
+	return output.Write()
 }
 
 func RenderWorkflows(specs []runtime.WorkflowSpec) error {
-	outPath := filepath.Join(WorkflowsDir, "workflows_gen.go")
-	if err := writeGoFile(outPath, workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion}); err != nil {
+	var output Output
+	if err := output.goFile(filepath.Join(WorkflowsDir, "workflows_gen.go"), workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion}); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s: %d workflows\n", outPath, len(specs))
-	return nil
+	return output.Write()
 }
 
-func RemoveWorkflowsPackage() error {
-	return os.RemoveAll(WorkflowsDir)
-}
+func RemoveWorkflowsPackage() error   { return removeOwnedPackage(WorkflowsDir) }
+func RemoveSkillBundlePackage() error { return removeOwnedPackage(SkillBundleDir) }
 
-func RenderSkillBundlePackage(skillDir string, cliName string) error {
-	root := SkillDirName(cliName)
-	dst := filepath.Join(SkillBundleDir, root)
-	if err := os.MkdirAll(SkillBundleDir, 0o755); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(dst); err != nil {
-		return err
-	}
-	if err := copySkillBundleFiles(skillDir, dst); err != nil {
-		return err
-	}
-	if err := writeGoFile(filepath.Join(SkillBundleDir, "skillbundle_gen.go"), skillBundleTmpl, struct{ Root string }{root}); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "wrote %s\n", SkillBundleDir)
-	return nil
-}
-
-func RemoveSkillBundlePackage() error {
-	return os.RemoveAll(SkillBundleDir)
-}
-
-func copySkillBundleFiles(src string, dst string) error {
-	return filepath.WalkDir(src, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, path)
+func RenderSkillBundlePackage(skillDir, cliName string) error {
+	files := map[string]skillFile{}
+	if err := filepath.WalkDir(skillDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -164,26 +114,322 @@ func copySkillBundleFiles(src string, dst string) error {
 			}
 			return nil
 		}
-		if rel == "." {
-			return os.MkdirAll(dst, 0o755)
-		}
-		target := filepath.Join(dst, rel)
 		if entry.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			return nil
+			return fmt.Errorf("unsafe Skill bundle entry %s", path)
+		}
+		rel, err := filepath.Rel(skillDir, path)
+		if err != nil {
+			return err
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, info.Mode().Perm())
+		files[rel] = skillFile{body: data, mode: info.Mode().Perm()}
+		return nil
+	}); err != nil {
+		return err
+	}
+	var output Output
+	if err := output.bundle(files, cliName); err != nil {
+		return err
+	}
+	return output.Write()
+}
+
+type Output struct {
+	files      map[string][]byte
+	remove     []string
+	skillRoot  string
+	skillFiles map[string]skillFile
+}
+
+func (o *Output) goFile(path string, tmpl *template.Template, data any) error {
+	var buf strings.Builder
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return fmt.Errorf("render %s: %w", path, err)
+	}
+	formatted, err := format.Source([]byte(buf.String()))
+	if err != nil {
+		return fmt.Errorf("format %s: %w", path, err)
+	}
+	if o.files == nil {
+		o.files = map[string][]byte{}
+	}
+	o.files[path] = formatted
+	return nil
+}
+
+func (o *Output) Module(name, cliName string, specs []runtime.CommandSpec) error {
+	if !filepath.IsLocal(name) || strings.ContainsAny(name, `/\\`) || name == "." {
+		return fmt.Errorf("invalid module output name %q", name)
+	}
+	if cliName == "" {
+		cliName = name
+	}
+	return o.goFile(filepath.Join(GeneratedRoot, name, name+"_gen.go"), moduleTmpl, moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Ops: specs})
+}
+
+func (o *Output) ModulesGen(modules []ModuleMount, opts ModulesGenOptions) error {
+	mp, err := modulePath()
+	if err != nil {
+		return err
+	}
+	return o.goFile(ModulesGenFile, modulesTmpl, struct {
+		Prefix      string
+		Modules     []ModuleMount
+		SkillBundle *SkillBundleMount
+		Workflows   bool
+		Sources     []runtime.SourceProvenance
+	}{mp + "/internal/generated/", modules, opts.SkillBundle, opts.Workflows, opts.Sources})
+}
+
+func (o *Output) Workflows(specs []runtime.WorkflowSpec) error {
+	if len(specs) == 0 {
+		o.remove = append(o.remove, WorkflowsDir)
+		return nil
+	}
+	return o.goFile(filepath.Join(WorkflowsDir, "workflows_gen.go"), workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion})
+}
+
+func (o *Output) Skill(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude, bundle bool) error {
+	if root == "" {
+		o.remove = append(o.remove, SkillBundleDir)
+		return nil
+	}
+	files, _, err := prepareSkillDirectory(root, manifest, modules, include)
+	if err != nil {
+		return err
+	}
+	o.skillRoot, o.skillFiles = root, files
+	if !bundle {
+		o.remove = append(o.remove, SkillBundleDir)
+		return nil
+	}
+	return o.bundle(files, manifest.CLI.Name)
+}
+
+const bundleOwnerFile = ".lathe-bundle.json"
+const generatedMarker = "// Code generated by lathe codegen. DO NOT EDIT."
+
+type bundleOwnership struct {
+	Marker string            `json:"marker"`
+	Files  map[string]string `json:"files"`
+}
+
+func (o *Output) bundle(files map[string]skillFile, cliName string) error {
+	root := SkillDirName(cliName)
+	if err := o.goFile(filepath.Join(SkillBundleDir, "skillbundle_gen.go"), skillBundleTmpl, struct{ Root string }{root}); err != nil {
+		return err
+	}
+	ownership := bundleOwnership{Marker: generatedMarker, Files: map[string]string{}}
+	for rel, file := range files {
+		if strings.HasPrefix(filepath.Base(rel), ".") {
+			continue
+		}
+		path := rel
+		body := file.body
+		if filepath.Ext(rel) == ".md" {
+			body = normalizeSkillMarkdown(body)
+		}
+		o.files[filepath.Join(SkillBundleDir, root, path)] = body
+		ownership.Files[filepath.ToSlash(path)] = fmt.Sprintf("%x", sha256.Sum256(body))
+	}
+	data, err := json.Marshal(ownership)
+	if err != nil {
+		return err
+	}
+	o.files[filepath.Join(SkillBundleDir, root, bundleOwnerFile)] = append(data, '\n')
+	o.remove = append(o.remove, filepath.Join(SkillBundleDir, root))
+	return nil
+}
+
+func validateGeneratedPath(path string) error {
+	clean := filepath.Clean(path)
+	if !filepath.IsLocal(clean) {
+		return fmt.Errorf("generated output must stay inside the project: %s", path)
+	}
+	current := "."
+	for _, component := range strings.Split(clean, string(filepath.Separator)) {
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("generated output contains a symlink: %s", current)
+		}
+	}
+	return nil
+}
+
+func validateGeneratedTree() error {
+	if err := validateGeneratedPath(GeneratedRoot); err != nil {
+		return err
+	}
+	return filepath.WalkDir(GeneratedRoot, func(path string, entry os.DirEntry, err error) error {
+		if os.IsNotExist(err) && path == GeneratedRoot {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("generated output contains a symlink: %s", path)
+		}
+		if !entry.IsDir() && !entry.Type().IsRegular() {
+			return fmt.Errorf("unexpected generated entry: %s", path)
+		}
+		return nil
 	})
+}
+
+func hasGeneratedMarker(data []byte) bool {
+	return bytes.HasPrefix(data, []byte(generatedMarker+"\n")) || bytes.HasPrefix(data, []byte("// Code generated by lathe. DO NOT EDIT.\n"))
+}
+
+func validateOwnedPackage(root string) error {
+	if err := validateGeneratedPath(root); err != nil {
+		return err
+	}
+	ownership := bundleOwnership{}
+	if filepath.Dir(root) == SkillBundleDir {
+		path := filepath.Join(root, bundleOwnerFile)
+		info, err := os.Lstat(path)
+		if err == nil {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("unowned generated entry: %s", path)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if err := json.Unmarshal(data, &ownership); err != nil || ownership.Marker != generatedMarker {
+				return fmt.Errorf("invalid Skill bundle ownership file: %s", path)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if os.IsNotExist(err) && path == root {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if path == root {
+			if !entry.IsDir() {
+				return fmt.Errorf("generated package is not a directory: %s", root)
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if entry.IsDir() {
+			if root == SkillBundleDir && filepath.Dir(path) == root {
+				if err := validateOwnedPackage(path); err != nil {
+					return err
+				}
+				return filepath.SkipDir
+			}
+			for file := range ownership.Files {
+				if strings.HasPrefix(file, rel+"/") {
+					return nil
+				}
+			}
+			return fmt.Errorf("unexpected generated directory: %s", path)
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("unowned generated entry: %s", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if filepath.Dir(root) == SkillBundleDir && rel == bundleOwnerFile {
+			return nil
+		}
+		if hash, ok := ownership.Files[rel]; ok && hash == fmt.Sprintf("%x", sha256.Sum256(data)) {
+			return nil
+		}
+		if filepath.Dir(rel) == "." && hasGeneratedMarker(data) {
+			return nil
+		}
+		return fmt.Errorf("refuse to remove unowned generated file: %s", path)
+	})
+}
+
+func removeOwnedPackage(root string) error {
+	if err := validateOwnedPackage(root); err != nil {
+		return err
+	}
+	return os.RemoveAll(root)
+}
+
+func (o *Output) Write() error {
+	if err := validateGeneratedTree(); err != nil {
+		return err
+	}
+	for _, root := range o.remove {
+		if err := validateOwnedPackage(root); err != nil {
+			return err
+		}
+	}
+	paths := slices.Sorted(maps.Keys(o.files))
+	for _, path := range paths {
+		if err := validateGeneratedPath(path); err != nil {
+			return err
+		}
+		replaced := false
+		for _, root := range o.remove {
+			if strings.HasPrefix(path, root+string(filepath.Separator)) {
+				replaced = true
+			}
+		}
+		if replaced {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err == nil && !hasGeneratedMarker(data) {
+			return fmt.Errorf("refuse to overwrite unowned generated file: %s", path)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if o.skillRoot != "" {
+		if err := writeSkillDirectory(o.skillRoot, o.skillFiles); err != nil {
+			return err
+		}
+	}
+	for _, root := range o.remove {
+		if err := os.RemoveAll(root); err != nil {
+			return err
+		}
+	}
+	for _, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, o.files[path], 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func modulePath() (string, error) {

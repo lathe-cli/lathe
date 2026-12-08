@@ -1,12 +1,15 @@
 package specsync
 
 import (
+	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/internal/testutil"
@@ -142,5 +145,59 @@ func TestLoadStateDoesNotDiscloseContent(t *testing.T) {
 	testutil.Require(t, err != nil, "invalid state accepted")
 	if strings.Contains(err.Error(), "canary") {
 		t.Fatal("state parse error disclosed content")
+	}
+}
+
+func TestGitContextDeadline(t *testing.T) {
+	bin := t.TempDir()
+	testutil.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nexec sleep 2\n"), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := ensureRepoContext(ctx, filepath.Join(t.TempDir(), "repo"), "https://example.com/repo", "v1")
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > time.Second {
+		t.Fatalf("deadline: %v after %s", err, time.Since(start))
+	}
+}
+
+func TestGitBoundedNonInteractiveDiagnostic(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\n[ \"$GIT_TERMINAL_PROMPT\" = 0 ] && [ \"$GCM_INTERACTIVE\" = never ] || exit 3\nprintf 'remote unavailable\\n' >&2\ni=0; while [ $i -lt 20000 ]; do printf x >&2; i=$((i+1)); done\nexit 1\n"
+	testutil.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GIT_TERMINAL_PROMPT", "1")
+	t.Setenv("GCM_INTERACTIVE", "always")
+	_, err := remoteRefSHA("https://example.com/repo", "v1")
+	if err == nil || !strings.Contains(err.Error(), "remote unavailable") || len(err.Error()) > 16500 {
+		t.Fatalf("diagnostic: %v", err)
+	}
+}
+
+func TestGitTruncatedCredentialDiagnostics(t *testing.T) {
+	for _, fake := range []bool{true, false} {
+		name := "git-diagnostic"
+		if fake {
+			name = "buffer-boundary"
+		}
+		t.Run(name, func(t *testing.T) {
+			testutil.IsolateGitConfig(t)
+			token := "CANARY_" + strings.Repeat("Z", 55) + "_END"
+			repo := "http://127.0.0.1:9/" + strings.Repeat("a", 4020) + "?token=" + token
+			if fake {
+				bin := t.TempDir()
+				script := "#!/bin/sh\ni=0; while [ $i -lt 16335 ]; do printf x >&2; i=$((i+1)); done\nprintf '%s' \"$LATHE_TEST_TOKEN\" >&2\nexit 1\n"
+				testutil.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+				t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+				t.Setenv("LATHE_TEST_TOKEN", token)
+			}
+			_, err := remoteRefSHA(repo, "v1")
+			if err == nil {
+				t.Fatal("missing Git error")
+			}
+			if strings.Contains(err.Error(), "CANARY_") {
+				t.Fatal("Git diagnostic contains a credential fragment")
+			}
+		})
 	}
 }

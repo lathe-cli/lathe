@@ -1,6 +1,7 @@
 package specsync
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ const (
 )
 
 type Options struct {
+	Context   context.Context
 	CacheRoot string
 	Filter    string
 }
@@ -34,8 +36,8 @@ func Sync(cfg *sourceconfig.Config, opts Options) error {
 			continue
 		}
 		syncDir := filepath.Join(syncRoot, src.Name)
-		if err := os.RemoveAll(syncDir); err != nil {
-			return err
+		if err := recoverSyncCache(syncDir, src); err != nil {
+			return fmt.Errorf("source %q: %w", src.Name, err)
 		}
 		sourceDir := src.LocalPath
 		sha := ""
@@ -46,30 +48,84 @@ func Sync(cfg *sourceconfig.Config, opts Options) error {
 				sha = cached
 			} else {
 				var err error
-				sha, err = ensureRepo(sourceDir, src.RepoURL, src.PinnedTag)
+				sha, err = ensureRepoContext(opts.Context, sourceDir, src.RepoURL, src.PinnedTag)
 				if err != nil {
 					return fmt.Errorf("source %q: %w", src.Name, err)
 				}
 				checkouts[key] = sha
 			}
 		}
-		if err := syncSource(src, sourceDir, syncDir, workRoot); err != nil {
+		if err := stageSource(src, sourceDir, syncDir, workRoot, sha); err != nil {
 			return fmt.Errorf("source %q: %w", src.Name, err)
 		}
-		state := &State{
-			Source:      src.Name,
-			Backend:     src.Backend,
-			SyncedFrom:  src.PinnedTag,
-			RepoURL:     sourceconfig.PublicRepoURL(src.RepoURL),
-			ResolvedSHA: sha,
+	}
+	return nil
+}
+
+func recoverSyncCache(syncDir string, src *sourceconfig.Source) error {
+	backup := filepath.Join(filepath.Dir(syncDir), "."+filepath.Base(syncDir)+".previous")
+	if _, err := os.Lstat(backup); err == nil {
+		if _, err := os.Lstat(syncDir); os.IsNotExist(err) {
+			if err := os.Rename(backup, syncDir); err != nil {
+				return fmt.Errorf("restore sync cache: %w", err)
+			}
+		} else if err != nil {
+			return err
+		} else {
+			state, err := LoadState(syncDir)
+			if err != nil {
+				return fmt.Errorf("sync cache recovery needs inspection: %w", err)
+			}
+			if state.Source != src.Name {
+				return fmt.Errorf("sync cache recovery source does not match %q", src.Name)
+			}
+			if err := os.RemoveAll(backup); err != nil {
+				return err
+			}
 		}
-		if src.LocalPath != "" {
-			state.SourceKind = SourceKindLocal
-			state.SyncedFrom = src.LocalPath
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func stageSource(src *sourceconfig.Source, sourceDir, syncDir, workRoot, sha string) error {
+	backup := filepath.Join(filepath.Dir(syncDir), "."+filepath.Base(syncDir)+".previous")
+	staged, err := os.MkdirTemp(filepath.Dir(syncDir), "."+src.Name+".stage-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(staged) }()
+	if err := syncSource(src, sourceDir, staged, workRoot); err != nil {
+		return err
+	}
+	state := &State{Source: src.Name, Backend: src.Backend, SyncedFrom: src.PinnedTag, RepoURL: sourceconfig.PublicRepoURL(src.RepoURL), ResolvedSHA: sha}
+	if src.LocalPath != "" {
+		state.SourceKind = SourceKindLocal
+		state.SyncedFrom = src.LocalPath
+	}
+	if err := SaveState(staged, state); err != nil {
+		return fmt.Errorf("write sync-state: %w", err)
+	}
+	if err := VerifyState(staged, src); err != nil {
+		return err
+	}
+	hadPrevious := false
+	if err := os.Rename(syncDir, backup); err == nil {
+		hadPrevious = true
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("back up sync cache: %w", err)
+	}
+	if err := os.Rename(staged, syncDir); err != nil {
+		if hadPrevious {
+			if restoreErr := os.Rename(backup, syncDir); restoreErr != nil {
+				return fmt.Errorf("publish sync cache: %w; restore cache: %w", err, restoreErr)
+			}
 		}
-		if err := SaveState(syncDir, state); err != nil {
-			return fmt.Errorf("source %q: write sync-state: %w", src.Name, err)
-		}
+		return fmt.Errorf("publish sync cache: %w", err)
+	}
+	if hadPrevious {
+		return os.RemoveAll(backup)
 	}
 	return nil
 }

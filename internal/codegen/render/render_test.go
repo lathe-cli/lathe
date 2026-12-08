@@ -397,3 +397,76 @@ func TestMergeOverlay_GroupDescriptionFollowsGroup(t *testing.T) {
 		testutil.Require(t, merged[0].GroupShort == tc.want, "group %q: description = %q, want %q", tc.group, merged[0].GroupShort, tc.want)
 	}
 }
+
+func TestGeneratedOutputRejectsSymlinks(t *testing.T) {
+	for _, target := range []string{"internal", GeneratedRoot, GeneratedRoot + "/demo", GeneratedRoot + "/demo/demo_gen.go"} {
+		t.Run(target, func(t *testing.T) {
+			chdirWithGoMod(t)
+			outside := t.TempDir()
+			testutil.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
+			dest := outside
+			if strings.HasSuffix(target, ".go") {
+				dest = filepath.Join(outside, "victim.go")
+				testutil.NoError(t, os.WriteFile(dest, []byte("sentinel"), 0o644))
+			}
+			testutil.NoError(t, os.Symlink(dest, target))
+			if err := RenderModule("demo", "demo", nil, nil); err == nil {
+				t.Fatal("accepted symlink output")
+			}
+			entries, err := os.ReadDir(outside)
+			testutil.NoError(t, err)
+			if strings.HasSuffix(target, ".go") {
+				data, err := os.ReadFile(dest)
+				testutil.NoError(t, err)
+				if string(data) != "sentinel" {
+					t.Fatal("changed external file")
+				}
+			} else if len(entries) != 0 {
+				t.Fatal("wrote outside project")
+			}
+		})
+	}
+}
+
+func TestGeneratedRemovalRejectsUnownedFiles(t *testing.T) {
+	for _, root := range []string{WorkflowsDir, SkillBundleDir} {
+		t.Run(root, func(t *testing.T) {
+			chdirWithGoMod(t)
+			testutil.NoError(t, os.MkdirAll(root, 0o755))
+			file := filepath.Join(root, "user.go")
+			testutil.NoError(t, os.WriteFile(file, []byte("package user\n"), 0o644))
+			remove := RemoveWorkflowsPackage
+			if root == SkillBundleDir {
+				remove = RemoveSkillBundlePackage
+			}
+			if err := remove(); err == nil || !strings.Contains(err.Error(), "user.go") {
+				t.Fatalf("removal error: %v", err)
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestSkillBundleOwnershipTracksEveryFile(t *testing.T) {
+	chdirWithGoMod(t)
+	testutil.NoError(t, os.MkdirAll("skills/demo/references", 0o755))
+	testutil.NoError(t, os.WriteFile("skills/demo/SKILL.md", []byte("skill\n"), 0o644))
+	testutil.NoError(t, os.WriteFile("skills/demo/references/api.md", []byte("api\n"), 0o644))
+	testutil.NoError(t, RenderSkillBundlePackage("skills/demo", "demo"))
+	testutil.NoError(t, RenderSkillBundlePackage("skills/demo", "demo"))
+	extra := filepath.Join(SkillBundleDir, "demo/references/user.md")
+	testutil.NoError(t, os.WriteFile(extra, []byte("user data\n"), 0o644))
+	if err := RemoveSkillBundlePackage(); err == nil || !strings.Contains(err.Error(), "user.md") {
+		t.Fatalf("unowned file: %v", err)
+	}
+	testutil.NoError(t, os.Remove(extra))
+	edited := filepath.Join(SkillBundleDir, "demo/SKILL.md")
+	testutil.NoError(t, os.WriteFile(edited, []byte("user edit\n"), 0o644))
+	if err := RenderSkillBundlePackage("skills/demo", "demo"); err == nil || !strings.Contains(err.Error(), "SKILL.md") {
+		t.Fatalf("edited file: %v", err)
+	}
+	testutil.NoError(t, os.WriteFile(edited, []byte("skill\n"), 0o644))
+	testutil.NoError(t, RemoveSkillBundlePackage())
+}

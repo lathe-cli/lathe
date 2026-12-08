@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 
@@ -61,6 +62,11 @@ func runCodegen(sourcesPath string, manifestPath string, cacheRoot string, overl
 }
 
 func buildGeneratedApp(cfg *sourceconfig.Config, overlays map[string]overlay.Module, syncRoot string, manifest *config.Manifest, skillDir string, skillInclude render.SkillInclude, output io.Writer) (*app.App, error) {
+	for _, name := range slices.Sorted(maps.Keys(overlays)) {
+		if _, ok := cfg.Sources[name]; !ok {
+			return nil, fmt.Errorf("overlay module %q has no declared source in specs/sources.yaml", name)
+		}
+	}
 	generated := &app.App{Manifest: manifest}
 	if skillDir != "" {
 		generated.Skill = &app.Skill{Dir: skillDir, Include: skillInclude, Bundle: manifest.Skill.Bundle}
