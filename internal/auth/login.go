@@ -33,6 +33,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SetContext(runtime.WithAccessSession(cmd.Context()))
 			input := cmd.InOrStdin()
+			cmd.SetContext(runtime.WithBodyInput(cmd.Context(), input))
 			reader := bufio.NewReader(input)
 			hostname := rootString(cmd, "hostname")
 			hostEnvPresent := false

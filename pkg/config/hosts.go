@@ -153,9 +153,9 @@ func saveSnapshot(path string, data []byte, snapshot *fileSnapshot) error {
 }
 
 func WithHostRefreshLock(ctx context.Context, hostname string, refresh func() error) error {
-	normalized, err := ParseHostname(hostname)
-	if err != nil {
-		return err
+	normalized := NormalizeHostname(hostname)
+	if normalized == "" {
+		return errors.New("invalid hostname")
 	}
 	dir, err := configDir()
 	if err != nil {

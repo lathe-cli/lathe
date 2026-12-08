@@ -578,13 +578,19 @@ func requestCredentialRedactor(req *http.Request, opts ClientOptions) func(strin
 			}
 		}
 	}
-	if value := req.Header.Get("Authorization"); value != "" {
-		scheme, token, _ := strings.Cut(value, " ")
-		add(token)
-		if strings.EqualFold(scheme, "Basic") {
-			if decoded, err := base64.StdEncoding.DecodeString(token); err == nil {
-				_, password, _ := strings.Cut(string(decoded), ":")
-				add(password)
+
+	for _, cookie := range req.Cookies() {
+		add(cookie.Value)
+	}
+	for _, name := range []string{"Authorization", "Proxy-Authorization"} {
+		if value := req.Header.Get(name); value != "" {
+			scheme, token, _ := strings.Cut(value, " ")
+			add(token)
+			if strings.EqualFold(scheme, "Basic") {
+				if decoded, err := base64.StdEncoding.DecodeString(token); err == nil {
+					_, password, _ := strings.Cut(string(decoded), ":")
+					add(password)
+				}
 			}
 		}
 	}

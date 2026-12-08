@@ -21,7 +21,11 @@ func ReadBody(path string) ([]byte, error) {
 // returns ctx.Err() in the latter case.
 func ReadBodyContext(ctx context.Context, path string) ([]byte, error) {
 	if path == "-" {
-		return readStdin(ctx, os.Stdin)
+		input := io.Reader(os.Stdin)
+		if bound, ok := ctx.Value(bodyInputKey{}).(io.Reader); ok && bound != nil {
+			input = bound
+		}
+		return readStdin(ctx, input)
 	}
 	return os.ReadFile(path)
 }
@@ -52,6 +56,12 @@ func readStdin(ctx context.Context, r io.Reader) ([]byte, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+type bodyInputKey struct{}
+
+func WithBodyInput(ctx context.Context, input io.Reader) context.Context {
+	return context.WithValue(ctx, bodyInputKey{}, input)
 }
 
 type bodyValue struct {
