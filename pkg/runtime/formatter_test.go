@@ -6,9 +6,11 @@ import (
 	"errors"
 	"github.com/spf13/cobra"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"unicode"
 
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
@@ -346,5 +348,58 @@ func TestTableEmptyListContract(t *testing.T) {
 		if strings.TrimSpace(out.String()) != data {
 			t.Fatalf("non-list changed: %q", out.String())
 		}
+	}
+}
+
+func TestTableFallbackTerminalSafety(t *testing.T) {
+	bad := "before\u009d52;c;clipboard\u009c\u202eafter"
+	cases := []struct {
+		name  string
+		value any
+		path  string
+	}{
+		{"scalar", bad, ""},
+		{"primitive array", []string{bad}, ""},
+		{"nested object", map[string]any{"nested": []string{bad}}, ""},
+		{"nested rows", []any{map[string]any{"nested": []string{bad}}}, ""},
+		{"missing path", map[string]any{"other": bad}, "rows"},
+		{"non-array path", map[string]any{"rows": bad}, "rows"},
+		{"object key", map[string]any{bad: []string{"safe"}}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err := FormatOutput(data, "table", &out, OutputHints{ListPath: tc.path}); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range out.String() {
+				if r != '\n' && (!unicode.IsGraphic(r)) {
+					t.Fatalf("unsafe fallback: %q", out.String())
+				}
+			}
+			var before, after any
+			if err := json.Unmarshal(data, &before); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(out.Bytes(), &after); err != nil {
+				t.Fatalf("invalid fallback JSON: %q: %v", out.String(), err)
+			}
+			if !reflect.DeepEqual(before, after) {
+				t.Fatalf("fallback lost data: %q", out.String())
+			}
+			for _, format := range []string{"json", "raw"} {
+				out.Reset()
+				if err := FormatOutput(data, format, &out, OutputHints{ListPath: tc.path}); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(out.String(), "\u202e") {
+					t.Fatalf("%s machine output changed: %q", format, out.String())
+				}
+			}
+		})
 	}
 }

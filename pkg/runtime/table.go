@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,13 +45,30 @@ func renderTable(data []byte, w io.Writer, hints OutputHints) error {
 			}
 			return nil
 		}
-		return renderJSON(data, w)
+		return renderTableJSON(data, w)
 	}
 	cols := chooseColumns(rows, hints)
 	if len(cols) == 0 {
-		return renderJSON(data, w)
+		return renderTableJSON(data, w)
 	}
 	return writeTable(cols, rows, hints, w)
+}
+
+func renderTableJSON(data []byte, w io.Writer) error {
+	var encoded bytes.Buffer
+	if err := renderJSON(data, &encoded); err != nil {
+		return err
+	}
+	var safe strings.Builder
+	for _, r := range encoded.String() {
+		if r != '\n' && terminalControlRune(r) {
+			fmt.Fprintf(&safe, "\\u%04x", r)
+		} else {
+			safe.WriteRune(r)
+		}
+	}
+	_, err := io.WriteString(w, safe.String())
+	return err
 }
 
 func chooseColumns(rows []map[string]any, hints OutputHints) []string {
@@ -373,10 +391,14 @@ func sanitizeCell(value string) string {
 			out.WriteByte(' ')
 			continue
 		}
-		if unicode.IsControl(r) || r == 0x061c || r == 0x200e || r == 0x200f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
+		if terminalControlRune(r) {
 			continue
 		}
 		out.WriteRune(r)
 	}
 	return out.String()
+}
+
+func terminalControlRune(r rune) bool {
+	return unicode.IsControl(r) || r == 0x061c || r == 0x200e || r == 0x200f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069
 }
