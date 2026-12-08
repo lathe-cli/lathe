@@ -93,7 +93,7 @@ func RenderModulesGenWithOptions(modules []ModuleMount, opts ModulesGenOptions) 
 
 func RenderWorkflows(specs []runtime.WorkflowSpec) error {
 	var output Output
-	if err := output.goFile(filepath.Join(WorkflowsDir, "workflows_gen.go"), workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion}); err != nil {
+	if err := output.workflows(specs); err != nil {
 		return err
 	}
 	return output.Write()
@@ -145,6 +145,7 @@ func RenderSkillBundlePackage(skillDir, cliName string) error {
 }
 
 type Output struct {
+	reports    []string
 	files      map[string][]byte
 	remove     []string
 	skillRoot  string
@@ -174,7 +175,12 @@ func (o *Output) Module(name, cliName string, specs []runtime.CommandSpec) error
 	if cliName == "" {
 		cliName = name
 	}
-	return o.goFile(filepath.Join(GeneratedRoot, name, name+"_gen.go"), moduleTmpl, moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Ops: specs})
+	path := filepath.Join(GeneratedRoot, name, name+"_gen.go")
+	if err := o.goFile(path, moduleTmpl, moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Ops: specs}); err != nil {
+		return err
+	}
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d commands", path, len(specs)))
+	return nil
 }
 
 func (o *Output) ModulesGen(modules []ModuleMount, opts ModulesGenOptions) error {
@@ -182,13 +188,18 @@ func (o *Output) ModulesGen(modules []ModuleMount, opts ModulesGenOptions) error
 	if err != nil {
 		return err
 	}
-	return o.goFile(ModulesGenFile, modulesTmpl, struct {
+	err = o.goFile(ModulesGenFile, modulesTmpl, struct {
 		Prefix      string
 		Modules     []ModuleMount
 		SkillBundle *SkillBundleMount
 		Workflows   bool
 		Sources     []runtime.SourceProvenance
 	}{mp + "/internal/generated/", modules, opts.SkillBundle, opts.Workflows, opts.Sources})
+	if err != nil {
+		return err
+	}
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d modules", ModulesGenFile, len(modules)))
+	return nil
 }
 
 func (o *Output) Workflows(specs []runtime.WorkflowSpec) error {
@@ -196,7 +207,16 @@ func (o *Output) Workflows(specs []runtime.WorkflowSpec) error {
 		o.remove = append(o.remove, WorkflowsDir)
 		return nil
 	}
-	return o.goFile(filepath.Join(WorkflowsDir, "workflows_gen.go"), workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion})
+	return o.workflows(specs)
+}
+
+func (o *Output) workflows(specs []runtime.WorkflowSpec) error {
+	path := filepath.Join(WorkflowsDir, "workflows_gen.go")
+	if err := o.goFile(path, workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion}); err != nil {
+		return err
+	}
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d workflows", path, len(specs)))
+	return nil
 }
 
 func (o *Output) Skill(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude, bundle bool) error {
@@ -204,11 +224,12 @@ func (o *Output) Skill(root string, manifest *config.Manifest, modules []SkillMo
 		o.remove = append(o.remove, SkillBundleDir)
 		return nil
 	}
-	files, _, err := prepareSkillDirectory(root, manifest, modules, include)
+	files, count, err := prepareSkillDirectory(root, manifest, modules, include)
 	if err != nil {
 		return err
 	}
 	o.skillRoot, o.skillFiles = root, files
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d modules", filepath.Clean(root), count))
 	if !bundle {
 		o.remove = append(o.remove, SkillBundleDir)
 		return nil
@@ -248,6 +269,7 @@ func (o *Output) bundle(files map[string]skillFile, cliName string) error {
 	}
 	o.files[filepath.Join(SkillBundleDir, root, bundleOwnerFile)] = append(data, '\n')
 	o.remove = append(o.remove, filepath.Join(SkillBundleDir, root))
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s", SkillBundleDir))
 	return nil
 }
 
@@ -428,6 +450,9 @@ func (o *Output) Write() error {
 		if err := os.WriteFile(path, o.files[path], 0o644); err != nil {
 			return err
 		}
+	}
+	for _, report := range o.reports {
+		fmt.Fprintln(os.Stderr, report)
 	}
 	return nil
 }
