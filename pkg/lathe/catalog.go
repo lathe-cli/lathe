@@ -1,11 +1,14 @@
 package lathe
 
 import (
-	"encoding/json"
 	"fmt"
+	"io"
+	"slices"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/lathe-cli/lathe/internal/diagnostic"
 	"github.com/lathe-cli/lathe/pkg/config"
@@ -16,13 +19,34 @@ func commandsCmd(m *config.Manifest) *cobra.Command {
 	var jsonOut bool
 	var includeHidden bool
 	cmd := &cobra.Command{
-		Use:   "commands",
+		Use:   "commands [<prefix...>]",
 		Short: "List generated commands",
-		Args:  runtime.UsageArgs(cobra.NoArgs),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+
+		RunE: func(cmd *cobra.Command, args []string) error {
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
+			}
 			catalog := runtime.BuildCatalog(cmd.Root(), catalogOptions(m, includeHidden))
-			if jsonOut {
-				return writeJSON(cmd, catalog)
+			if len(args) > 0 {
+				prefix := strings.Fields(strings.Join(args, " "))
+				filtered := make([]runtime.CatalogCommand, 0)
+				for _, entry := range catalog.Commands {
+					paths := [][]string{entry.Path, append([]string{entry.Service}, entry.Path...)}
+					for _, path := range paths {
+						if len(prefix) > 0 && len(path) >= len(prefix) && slices.Equal(path[:len(prefix)], prefix) {
+							filtered = append(filtered, entry)
+							break
+						}
+					}
+				}
+				if len(filtered) == 0 {
+					return runtime.NewUsageFault(cmd, "no generated commands match that prefix", fmt.Sprintf("run `%s commands` to list paths, or `%s search \"<intent>\"` to find a command", diagnostic.Identifier(cmd.Root().Name()), diagnostic.Identifier(cmd.Root().Name())))
+				}
+				catalog.Commands = filtered
+			}
+			if format != "table" {
+				return runtime.WriteStructuredOutput(cmd, catalog, format)
 			}
 			for i, entry := range catalog.Commands {
 				if i > 0 {
@@ -47,7 +71,7 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 		Short: "Show one generated command",
 		Args:  runtime.UsageArgs(cobra.MinimumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			entry, ok := runtime.FindCatalogCommand(cmd.Root(), args, catalogOptions(m, includeHidden))
+			entry, ok := runtime.FindCatalogCommand(cmd.Root(), strings.Fields(strings.Join(args, " ")), catalogOptions(m, includeHidden))
 			if !ok {
 				name := diagnostic.Identifier(cmd.Root().Name())
 				return runtime.UsageError(cmd, runtime.WithUsageDetail(
@@ -55,26 +79,14 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 					fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
 				))
 			}
-			if jsonOut {
-				return writeJSON(cmd, entry)
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
 			}
-			writeCommandSummary(cmd, entry)
-			if len(entry.Flags) > 0 {
-				fmt.Fprintln(cmd.OutOrStdout())
-				fmt.Fprintln(cmd.OutOrStdout(), "Flags:")
-				for _, flag := range entry.Flags {
-					required := ""
-					if flag.Required {
-						required = " required"
-					}
-					syntax := "--" + flag.Flag
-					if flag.Position > 0 {
-						syntax = fmt.Sprintf("[%s] | %s", flag.Argument, syntax)
-					}
-					fmt.Fprintf(cmd.OutOrStdout(), "  %s %s%s  %s\n", syntax, flag.Type, required, flag.Help)
-				}
+			if format != "table" {
+				return runtime.WriteStructuredOutput(cmd, entry, format)
 			}
-			return nil
+			return writeCommandContract(cmd, entry)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit command JSON")
@@ -82,16 +94,139 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 	return cmd
 }
 
+func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) error {
+	var content strings.Builder
+	w := &content
+	fmt.Fprintln(w, strings.Join(entry.Path, " "))
+	if entry.Summary != "" {
+		fmt.Fprintf(w, "  %s\n", entry.Summary)
+	}
+	if entry.Description != "" && entry.Description != entry.Summary {
+		fmt.Fprintf(w, "\n%s\n", entry.Description)
+	}
+	if len(entry.Aliases) > 0 {
+		fmt.Fprintf(w, "\nAliases: %s\n", strings.Join(entry.Aliases, ", "))
+	}
+	if len(entry.Shortcuts) > 0 {
+		fmt.Fprintln(w, "\nShortcuts:")
+		for _, s := range entry.Shortcuts {
+			fmt.Fprintf(w, "  %s\n", s.Use)
+		}
+	}
+	if entry.HTTP.Method != "" {
+		fmt.Fprintf(w, "\nHTTP: %s %s\n", entry.HTTP.Method, entry.HTTP.PathTemplate)
+		if entry.HTTP.DefaultHostname != "" {
+			fmt.Fprintf(w, "  Host: %s\n", entry.HTTP.DefaultHostname)
+		}
+	}
+	if entry.Workflow != nil {
+		fmt.Fprintln(w, "\nWorkflow:")
+		for _, step := range entry.Workflow.Steps {
+			fmt.Fprintf(w, "  %s  %s %s\n", step.ID, step.HTTP.Method, step.HTTP.PathTemplate)
+		}
+	}
+	fmt.Fprintf(w, "\nAuth: required=%t\n", entry.Auth.Required)
+	for _, requirement := range entry.Auth.Requirements {
+		for _, scheme := range requirement.Schemes {
+			fmt.Fprintf(w, "  %s\n", scheme.String())
+		}
+	}
+	if len(entry.Auth.Scopes) > 0 {
+		fmt.Fprintf(w, "  Scopes: %s\n", strings.Join(entry.Auth.Scopes, ", "))
+	}
+	fmt.Fprintf(w, "\nExecution: %s\n", entry.Mutation)
+	if entry.DryRun != nil {
+		fmt.Fprintf(w, "  Preview: --%s (%s)\n", entry.DryRun.Flag, entry.DryRun.Mode)
+	}
+
+	target, _, _ := cmd.Root().Find(entry.Path)
+	if len(entry.Flags) > 0 || target != nil && target.Flags().HasAvailableFlags() {
+		fmt.Fprintln(w, "\nFlags:")
+		table := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		for _, f := range entry.Flags {
+			syntax := "--" + f.Flag
+			if f.Position > 0 {
+				syntax = f.Argument + " | " + syntax
+			}
+			details := []string{}
+			if f.Required {
+				details = append(details, "required")
+			}
+			if f.Default != "" {
+				details = append(details, "default="+f.Default)
+			}
+			if len(f.Enum) > 0 {
+				details = append(details, "enum="+strings.Join(f.Enum, ","))
+			}
+			if len(f.InputModes) > 0 {
+				details = append(details, "input_modes="+strings.Join(f.InputModes, ","))
+			}
+			fmt.Fprintf(table, "  %s\t%s\t%s\t%s\n", syntax, f.Type, strings.Join(details, "; "), f.Help)
+		}
+		if target != nil {
+			target.Flags().VisitAll(func(flag *pflag.Flag) {
+				if flag.Hidden || flag.Name == "help" {
+					return
+				}
+				for _, catalogFlag := range entry.Flags {
+					if catalogFlag.Flag == flag.Name {
+						return
+					}
+				}
+				fmt.Fprintf(table, "  --%s\t%s\t\t%s\n", flag.Name, flag.Value.Type(), flag.Usage)
+			})
+		}
+		_ = table.Flush()
+	}
+	if entry.Body != nil {
+		fmt.Fprintf(w, "\nBody: required=%t, %s\n", entry.Body.Required, entry.Body.MediaType)
+		for _, f := range entry.Flags {
+			if f.Location == "body" || f.Flag == "file" || f.Flag == "set" || f.Flag == "set-str" {
+				fmt.Fprintf(w, "  --%s\n", f.Flag)
+			}
+		}
+		if len(entry.Body.SetOnlyFields) > 0 {
+			fmt.Fprintf(w, "  set_only_fields: %s\n", strings.Join(entry.Body.SetOnlyFields, ", "))
+		}
+	}
+	if entry.Example != "" {
+		fmt.Fprintf(w, "\nExamples:\n%s\n", entry.Example)
+	}
+	for _, example := range entry.Examples {
+		fmt.Fprintf(w, "  %s\n", example.Command)
+	}
+	_, err := io.WriteString(cmd.OutOrStdout(), content.String())
+	if err != nil {
+		return runtime.NewOperationalError(runtime.StageLocal, "cannot write the command contract", "inspect the output destination", err)
+	}
+	return nil
+}
+
 func commandsSchemaCmd() *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "schema",
-		Short: "Print command catalog schema",
-		Args:  runtime.UsageArgs(cobra.NoArgs),
+		Short: "Print the catalog meta-schema, not a command contract",
+		Long:  "Print the catalog meta-schema. To inspect one command, run commands show <path...> --json.",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return nil
+			}
+			name := diagnostic.Identifier(cmd.Root().Name())
+			hint := fmt.Sprintf("run `%s commands schema` for the catalog meta-schema, or `%s search \"<intent>\"` to find a command", name, name)
+			if entry, ok := runtime.FindCatalogCommand(cmd.Root(), strings.Fields(strings.Join(args, " ")), runtime.CatalogOptions{}); ok {
+				hint = fmt.Sprintf("run `%s commands show %s --json` to inspect that command", name, diagnostic.Identifier(strings.Join(entry.Path, " ")))
+			}
+			return runtime.NewUsageFault(cmd, name+" commands schema takes no arguments and prints the catalog meta-schema", hint)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			schema := runtime.CatalogSchemaDocument()
-			if jsonOut {
-				return writeJSON(cmd, schema)
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
+			}
+			if format != "table" {
+				return runtime.WriteStructuredOutput(cmd, schema, format)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "catalog schema %d\n", schema.CatalogSchemaVersion)
 			return nil
@@ -120,8 +255,16 @@ func searchCmd(m *config.Manifest) *cobra.Command {
 				CatalogOptions: catalogOptions(m, false),
 				Limit:          limit,
 			})
-			if jsonOut {
-				return writeJSON(cmd, results)
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
+			}
+			if format != "table" {
+				return runtime.WriteStructuredOutput(cmd, results, format)
+			}
+			if len(results) == 0 {
+				fmt.Fprintln(cmd.ErrOrStderr(), "No matching commands found.")
+				return nil
 			}
 			for i, result := range results {
 				if i > 0 {
@@ -153,10 +296,4 @@ func writeCommandSummary(cmd *cobra.Command, entry runtime.CatalogCommand) {
 	if entry.HTTP.Method != "" || entry.HTTP.PathTemplate != "" {
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s %s\n", entry.HTTP.Method, entry.HTTP.PathTemplate)
 	}
-}
-
-func writeJSON(cmd *cobra.Command, v any) error {
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
 }

@@ -110,8 +110,8 @@ func TestBuild_StreamOutputFlagCombinations(t *testing.T) {
 		wantErr    string
 		wantOutput string
 	}{
-		{name: "live with json", args: []string{"-o", "json", "demo", "events", "watch", "--stream"}, wantErr: "live stream output does not support -o json"},
-		{name: "live with wait", args: []string{"demo", "events", "watch", "--stream", "--wait"}, wantErr: "live stream output does not support wait polling"},
+		{name: "live with json", args: []string{"-o", "json", "demo", "events", "watch", "--stream"}, wantErr: "live stream output requires --output table"},
+		{name: "live with wait", args: []string{"demo", "events", "watch", "--stream", "--wait"}, wantErr: "live stream output cannot be combined with wait polling"},
 		{name: "raw with wait", args: []string{"-o", "raw", "demo", "events", "watch", "--wait"}, wantOutput: response},
 	}
 	for _, tc := range cases {

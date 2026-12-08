@@ -44,13 +44,13 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Root().PersistentFlags().GetString("output")
 			if _, ok := lookupFormatter(format); !ok {
-				return UsageError(cmd, WithUsageDetail(fmt.Errorf("unsupported output format"), outputFormatDetail()))
+				return UsageError(cmd, InvalidOutputFormat(cmd))
 			}
 			if liveStream && format != "table" {
-				return UsageError(cmd, fmt.Errorf("live stream output does not support -o %s", format))
+				return NewUsageFault(cmd, "live stream output requires --output table", "")
 			}
 			if liveStream && waitPoll {
-				return UsageError(cmd, fmt.Errorf("live stream output does not support wait polling"))
+				return NewUsageFault(cmd, "live stream output cannot be combined with wait polling", "")
 			}
 			changed := operationChangedFlags(cmd, s.Params)
 			if err := bindPositionalArgs(cmd, args, positionals, changed); err != nil {
@@ -138,7 +138,10 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 			if output.raw != nil || output.live != nil {
 				return nil
 			}
-			return FormatOutput(result.Data, format, cmd.OutOrStdout(), s.Output)
+			if err := FormatCommandOutput(cmd, result.Data, format, s.Output); err != nil {
+				return NewOperationalError(StageRemoteSucceeded, "cannot render the response", "", err)
+			}
+			return nil
 		},
 	}
 	if len(positionals) > 0 {
@@ -208,7 +211,11 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		cmd.Deprecated = "this command is deprecated"
 	}
 	if s.Security != nil && len(s.Security.Scopes) > 0 {
-		cmd.Long = fmt.Sprintf("%s\n\nRequired scopes: %s", cmd.Short, strings.Join(s.Security.Scopes, ", "))
+		description := cmd.Long
+		if description == "" {
+			description = cmd.Short
+		}
+		cmd.Long = fmt.Sprintf("%s\n\nRequired scopes: %s", description, strings.Join(s.Security.Scopes, ", "))
 	}
 	return cmd
 }
@@ -230,9 +237,7 @@ func binaryOutputUsage(cmd *cobra.Command, flag string, cause error) error {
 }
 
 func binaryCommitError(cause error) error {
-	le := NewError(CodeGeneral, ExitGeneral, "command failed", defaultErrorHint(CodeGeneral), cause)
-	le.Detail = sanitizeErrorDetail("the request completed and the file was not written")
-	return le
+	return NewOperationalError(StageRemoteSucceeded, "the request completed and the file was not written", "", cause)
 }
 
 func inputError(cmd *cobra.Command, err error) error {
@@ -273,10 +278,6 @@ func requiredFlagsDetail(cmd *cobra.Command) string {
 		return ""
 	}
 	return "missing required: " + strings.Join(missing, ", ")
-}
-
-func outputFormatDetail() string {
-	return "--output accepts: " + strings.Join(FormatterNames(), ", ")
 }
 
 func controlFlagName(cmd *cobra.Command, name string, parent *cobra.Command) string {

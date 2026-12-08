@@ -57,21 +57,29 @@ func updateCmd(m *config.Manifest) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Update without prompting")
+	cmd.Flags().Bool("json", false, "Emit update JSON")
 	return cmd
 }
 
 func runGitHubUpdate(cmd *cobra.Command, m *config.Manifest, yes bool) error {
+	format, err := runtime.OutputMode(cmd, false)
+	if err != nil {
+		return err
+	}
 	currentVersion, _, _ := updateVersionInfo()
 	release, err := fetchLatestGitHubRelease(cmd.Context(), *m.Update.GitHub)
 	if err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StagePreRequest, "cannot read the latest GitHub release", "inspect the release endpoint and network", err)
 	}
 	if release.TagName == "" {
-		return fmt.Errorf("latest release has no tag_name")
+		return runtime.NewOperationalError(runtime.StagePreRequest, "latest release does not declare a version tag", "publish a release with a version tag", nil)
 	}
 	cmp, err := compareVersions(currentVersion, release.TagName)
 	if err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StageLocal, "cannot compare the installed and release versions", "use a versioned build to enable updates", err)
+	}
+	if cmp >= 0 && format != "table" {
+		return runtime.WriteStructuredOutput(cmd, map[string]any{"current_version": currentVersion, "latest_version": release.TagName, "update_available": false}, format)
 	}
 	if cmp == 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s is up to date (%s)\n", m.CLI.Name, release.TagName)
@@ -82,38 +90,44 @@ func runGitHubUpdate(cmd *cobra.Command, m *config.Manifest, yes bool) error {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s is newer than latest release (%s > %s)\n", m.CLI.Name, currentVersion, release.TagName)
 		return nil
 	}
-	if !yes && !confirmUpdate(cmd, m.CLI.Name, currentVersion, release.TagName) {
-		fmt.Fprintln(cmd.OutOrStdout(), "Update cancelled.")
-		return nil
-	}
 
 	assetName, err := renderUpdateAssetName(m.CLI.Name, m.Update.GitHub.Asset, release.TagName)
 	if err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StageLocal, "cannot resolve a release asset for this platform", "inspect the update asset template in cli.yaml", err)
 	}
 	asset, ok := findReleaseAsset(release, assetName)
 	if !ok {
-		return fmt.Errorf("release %s has no asset %q", release.TagName, assetName)
+		return runtime.NewOperationalError(runtime.StagePreRequest, "release has no asset for this platform", "inspect the release assets and supported platforms", nil)
 	}
 	digest, ok := sha256Digest(asset.Digest)
 	if !ok {
-		return fmt.Errorf("release asset %q is missing a sha256 digest", asset.Name)
+		return runtime.NewOperationalError(runtime.StagePreRequest, "release asset does not declare a SHA-256 digest", "publish an asset with a SHA-256 digest before updating", nil)
+	}
+	if format != "table" && !yes {
+		return runtime.WriteStructuredOutput(cmd, map[string]any{"current_version": currentVersion, "latest_version": release.TagName, "update_available": true, "asset": asset.Name, "sha256": digest, "url": release.HTMLURL}, format)
+	}
+	if !yes && !confirmUpdate(cmd, m.CLI.Name, currentVersion, release.TagName) {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Update canceled.")
+		return nil
 	}
 	archivePath, err := downloadReleaseAsset(cmd.Context(), asset, digest)
 	if err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StagePreRequest, "cannot download and validate the release asset", "inspect the release assets, network, and SHA-256 digest", err)
 	}
 	defer func() { _ = os.Remove(archivePath) }()
 
 	binaryPath, err := updatePayloadPath(archivePath, asset.Name, m.CLI.Name)
 	if err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StageLocal, "release archive does not contain a usable executable", "inspect the release archive for this platform", err)
 	}
 	if binaryPath != archivePath {
 		defer func() { _ = os.Remove(binaryPath) }()
 	}
 	if err := installUpdate(binaryPath); err != nil {
-		return err
+		return runtime.NewOperationalError(runtime.StageLocal, "cannot replace the current executable", "inspect executable permissions and available disk space", err)
+	}
+	if format != "table" {
+		return runtime.WriteStructuredOutput(cmd, map[string]any{"version": release.TagName, "updated": true}, format)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Updated %s to %s\n", m.CLI.Name, release.TagName)
 	printSkillStatusHint(cmd, m.CLI.Name)
@@ -209,7 +223,7 @@ func fetchLatestGitHubRelease(ctx context.Context, gh config.GitHubUpdate) (gith
 }
 
 func confirmUpdate(cmd *cobra.Command, name, current, latest string) bool {
-	fmt.Fprintf(cmd.OutOrStdout(), "Update %s from %s to %s? [y/N] ", name, current, latest)
+	fmt.Fprintf(cmd.ErrOrStderr(), "Update %s from %s to %s? [y/N] ", name, current, latest)
 	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 	answer := strings.TrimSpace(line)
 	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
@@ -428,6 +442,7 @@ func replaceExecutable(src string) error {
 	tmpPath := tmp.Name()
 	_, copyErr := io.Copy(tmp, in)
 	chmodErr := tmp.Chmod(info.Mode().Perm())
+	syncErr := tmp.Sync()
 	closeErr := tmp.Close()
 	if copyErr != nil {
 		_ = os.Remove(tmpPath)
@@ -437,6 +452,10 @@ func replaceExecutable(src string) error {
 		_ = os.Remove(tmpPath)
 		return chmodErr
 	}
+	if syncErr != nil {
+		_ = os.Remove(tmpPath)
+		return syncErr
+	}
 	if closeErr != nil {
 		_ = os.Remove(tmpPath)
 		return closeErr
@@ -444,6 +463,20 @@ func replaceExecutable(src string) error {
 	if err := replaceUpdateFile(tmpPath, target, stdruntime.GOOS == "windows", os.Rename); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("replace %s: %w", target, err)
+	}
+	if stdruntime.GOOS != "windows" {
+		directory, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		syncErr := directory.Sync()
+		closeErr := directory.Close()
+		if syncErr != nil {
+			return syncErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
 	}
 	return nil
 }

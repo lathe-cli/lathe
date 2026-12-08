@@ -2,7 +2,6 @@ package auth
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -18,19 +17,11 @@ func newUse() *cobra.Command {
 			"The selection is recorded against the logged-in host and is always overridden\n" +
 			"by --hostname or the host environment variable. Logging out of the selected\n" +
 			"host releases it.",
-		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) == 1 {
-				return nil
-			}
-			return runtime.NewError(runtime.CodeUsage, runtime.ExitUsage,
-				"host is required",
-				fmt.Sprintf("run `%s <host>`", cmd.CommandPath()),
-				nil)
-		},
+		Args: runtime.UsageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			hostname := config.NormalizeHostname(args[0])
 			if hostname == "" {
-				return runtime.UsageError(cmd, fmt.Errorf("host is required"))
+				return runtime.InvalidHostname(cmd)
 			}
 			if err := config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {
 				if _, ok := hosts.Get(hostname); !ok {
@@ -38,11 +29,7 @@ func newUse() *cobra.Command {
 					if len(names) == 0 {
 						return runtime.NewNotAuthenticatedError()
 					}
-					cli := config.Active().CLI.Name
-					return runtime.NewError(runtime.CodeUsage, runtime.ExitUsage,
-						fmt.Sprintf("host %q is not logged in", hostname),
-						fmt.Sprintf("run `%s auth login --hostname %s`, or choose from: %s", cli, hostname, strings.Join(names, ", ")),
-						nil)
+					return runtime.NewUsageFault(cmd, "the host is not logged in", "run `auth login --hostname <host>` before selecting the host")
 				}
 				hosts.Select(hostname)
 				return nil

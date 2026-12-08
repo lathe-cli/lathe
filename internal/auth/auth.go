@@ -3,7 +3,6 @@ package auth
 import (
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -14,7 +13,7 @@ func NewCommand(m *config.Manifest) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "auth",
 		Short: fmt.Sprintf("Authenticate %s with a host", m.CLI.Name),
-		Args:  runtime.UsageArgs(cobra.NoArgs),
+		Args:  runtime.UsageSubcommands,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -58,18 +57,18 @@ type authStatusHost struct {
 }
 
 func newStatus() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "View authentication status",
 		Args:  runtime.UsageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateContextOutput(cmd); err != nil {
-				return err
+				return runtime.NewOperationalError(runtime.StageLocal, "cannot read authentication configuration", "inspect hosts.yml and its permissions", err)
 			}
 			hostname := rootString(cmd, "hostname")
 			hosts, err := config.LoadHosts()
 			if err != nil {
-				return err
+				return runtime.NewOperationalError(runtime.StageLocal, "cannot read authentication configuration", "inspect hosts.yml and its permissions", err)
 			}
 			names := hosts.Names()
 			if len(names) == 0 {
@@ -95,7 +94,7 @@ func newStatus() *cobra.Command {
 				out.Hosts = append(out.Hosts, authStatusHost{Hostname: n, User: e.User, Auth: authTypeLabel(e), CloudflareAccess: e.CloudflareAccess, Insecure: e.Insecure})
 			}
 
-			if format := rootString(cmd, "output"); format == "json" || format == "yaml" {
+			if format, _ := runtime.OutputMode(cmd, true); format != "table" {
 				return writeContextOutput(cmd, out, runtime.OutputHints{
 					ListPath:       "hosts",
 					DefaultColumns: []string{"hostname", "user", "auth"},
@@ -109,6 +108,8 @@ func newStatus() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().Bool("json", false, "Emit authentication status JSON")
+	return cmd
 }
 
 func newLogout() *cobra.Command {
@@ -127,10 +128,12 @@ func newLogout() *cobra.Command {
 				return runtime.NewNotAuthenticatedError()
 			}
 			if hostname == "" {
-				if len(names) == 1 {
+				if selected := hosts.Selected(); selected != "" {
+					hostname = selected
+				} else if len(names) == 1 {
 					hostname = names[0]
 				} else {
-					return fmt.Errorf("multiple hosts configured, specify --hostname (have: %s)", strings.Join(names, ", "))
+					return runtime.NewUsageFault(cmd, "multiple hosts are configured and no host is selected", "select a host with `auth use <host>` or pass --hostname")
 				}
 			}
 			if _, ok := hosts.Get(hostname); !ok {

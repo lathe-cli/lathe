@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/spf13/cobra"
 	"io"
 	"strings"
 	"sync"
@@ -285,4 +286,65 @@ func TestRegisterFormatter_ConcurrentAccess(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestTableTerminalSafety(t *testing.T) {
+	for _, sequence := range []string{"\x1b[31mred\x1b[0m", "\x1b]52;c;clipboard\a", "\x1b]52;c;clipboard\x1b\\", "\u009d52;c;clipboard\u009c", "\u009b31mred\u009b0m", "\u202e\u2066\u2069\x00\x07"} {
+		var fallback bytes.Buffer
+		if err := FormatOutput([]byte("before"+sequence+"after"), "table", &fallback, OutputHints{}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(fallback.String(), "\x1b\a\u009b\u009d\u009c\u202e\u2066\u2069\x00") || strings.Contains(fallback.String(), "clipboard") {
+			t.Fatalf("unsafe non-JSON table: %q", fallback.String())
+		}
+		data, err := json.Marshal([]map[string]string{{"name": "before" + sequence + "after\r\n\tend", "state": "ok"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := FormatOutput(data, "table", &out, OutputHints{DefaultColumns: []string{"name", "state"}, ColumnLabels: map[string]string{"name": "\x1b[31mName\x1b[0m"}}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(out.String(), "\x1b\x00\x07\u009b\u009d\u009c\u202e\u2066\u2069\r\t") || strings.Contains(out.String(), "clipboard") || strings.Count(out.String(), "\n") != 2 {
+			t.Fatalf("unsafe table: %q", out.String())
+		}
+		lines := strings.Split(out.String(), "\n")
+		if strings.Index(lines[0], "STATE") != strings.Index(lines[1], "ok") {
+			t.Fatalf("unaligned sanitized cells: %q", out.String())
+		}
+	}
+}
+
+func TestTableEmptyListContract(t *testing.T) {
+	for _, data := range []string{`[]`, `{"items":[]}`, `{"data":{"rows":[]}}`} {
+		path := ""
+		if strings.Contains(data, "data") {
+			path = "data.rows"
+		}
+		for _, columns := range [][]string{nil, {"id", "name"}} {
+			var out, stderr bytes.Buffer
+			cmd := &cobra.Command{Use: "demo"}
+			cmd.SetOut(&out)
+			cmd.SetErr(&stderr)
+			if err := FormatCommandOutput(cmd, []byte(data), "table", OutputHints{ListPath: path, DefaultColumns: columns}); err != nil {
+				t.Fatal(err)
+			}
+			if len(columns) > 0 {
+				if out.String() != "ID  NAME\n" || stderr.Len() != 0 {
+					t.Fatalf("out=%q stderr=%q", out.String(), stderr.String())
+				}
+			} else if out.Len() != 0 || stderr.String() != "No items found.\n" {
+				t.Fatalf("out=%q stderr=%q", out.String(), stderr.String())
+			}
+		}
+	}
+	for _, data := range []string{`{}`, `42`, `"scalar"`, `null`} {
+		var out bytes.Buffer
+		if err := FormatOutput([]byte(data), "table", &out, OutputHints{}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(out.String()) != data {
+			t.Fatalf("non-list changed: %q", out.String())
+		}
+	}
 }
