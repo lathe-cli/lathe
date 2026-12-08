@@ -742,6 +742,8 @@ indexes, and joins are not supported.
 
 ### Pagination
 
+Read the actual pagination control names from `output.pagination.all_flag` and `output.pagination.max_pages_flag`.
+The names below are defaults.
 Generated list commands with pagination metadata expose `--all` to collect
 pages and `--max-pages` to cap the number of requests. With offset pagination,
 `--all` starts at the offset sent in the first request, including an explicit
@@ -752,6 +754,7 @@ items.
 
 ### Long-Running Operations
 
+Read `output.wait_flag` for the actual polling control name. `--wait` is the default.
 Generated mutation commands expose `--wait` to follow a `202 Accepted`
 response's `Location` until polling returns another successful status. Polling
 has a five-minute total timeout, including HTTP requests and backoff waits.
@@ -782,7 +785,7 @@ commands:
 ```
 
 Reducers are `first`, `last`, `concat`, and `append`. JSON/YAML returns one
-collected document, raw output preserves wire events, and `--stream` prints the
+collected document, raw output preserves wire events, and `--<output.streaming.flag>` prints the
 configured live field in the default output mode. A pause is a successful
 terminal outcome; a workflow stops before its next step.
 
