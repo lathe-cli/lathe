@@ -51,7 +51,7 @@ func collectStream(r io.Reader, hint *StreamingHint, live io.Writer, outcome *st
 			}
 		}
 		if slices.Contains(policy.Collect.ErrorEvents, event) {
-			return newAPIError(streamEventError(event, payload), 0)
+			return streamEventError(event, payload)
 		}
 		if slices.Contains(policy.Collect.PauseEvents, event) {
 			*outcome = OperationOutcomePaused
@@ -91,6 +91,7 @@ func collectStream(r io.Reader, hint *StreamingHint, live io.Writer, outcome *st
 }
 
 const maxSSELineBytes = 1 << 20
+const maxSSEEventBytes = 4 << 20
 
 func readSSE(r io.Reader, handle func(string, []byte) error) error {
 	reader := bufio.NewReader(r)
@@ -122,9 +123,11 @@ func readSSE(r io.Reader, handle func(string, []byte) error) error {
 			}
 		}
 	}
+	eventBytes := 0
 	var event string
 	var data [][]byte
 	dispatch := func() error {
+		eventBytes = 0
 		if len(data) == 0 {
 			event = ""
 			return nil
@@ -142,6 +145,10 @@ func readSSE(r io.Reader, handle func(string, []byte) error) error {
 				return nil
 			}
 			return fmt.Errorf("read sse stream: %w", err)
+		}
+		eventBytes += len(line) + 1
+		if eventBytes > maxSSEEventBytes {
+			return fmt.Errorf("sse event exceeds %d bytes", maxSSEEventBytes)
 		}
 		if firstLine {
 			line = strings.TrimPrefix(line, "\ufeff")
@@ -165,22 +172,23 @@ func readSSE(r io.Reader, handle func(string, []byte) error) error {
 }
 
 func readNDJSON(r io.Reader, handle func(string, []byte) error) error {
-	reader := bufio.NewReader(r)
-	for {
-		line, err := reader.ReadBytes('\n')
-		line = bytes.TrimSpace(line)
-		if len(line) > 0 {
-			if handleErr := handle("", line); handleErr != nil {
-				return handleErr
-			}
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), maxSSELineBytes+2)
+	for scanner.Scan() {
+		if len(scanner.Bytes()) > maxSSELineBytes {
+			return fmt.Errorf("ndjson line exceeds %d bytes", maxSSELineBytes)
 		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) > 0 {
+			if err := handle("", line); err != nil {
+				return err
 			}
-			return fmt.Errorf("read ndjson stream: %w", err)
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read ndjson stream: %w", err)
+	}
+	return nil
 }
 
 func streamFieldValue(payload any, field StreamFieldRule) (any, bool) {
@@ -250,12 +258,20 @@ func writeStreamValue(w io.Writer, value any) error {
 }
 
 func streamEventError(event string, payload any) error {
+	detail := "stream event reported an API error"
 	for _, path := range []string{"message", "error.message", "error"} {
 		if value, ok := getNestedPath(payload, path); ok {
 			if text, ok := value.(string); ok && text != "" {
-				return fmt.Errorf("stream event %q: %s", event, text)
+				detail = text
+				break
 			}
 		}
 	}
-	return fmt.Errorf("stream event %q reported an error", event)
+	err := NewError(CodeAPIError, ExitAPIError, "API stream reported an error", "inspect the API error and the request before continuing", &streamEventFailure{detail: detail})
+	err.Detail = sanitizeErrorDetail(detail)
+	return err
 }
+
+type streamEventFailure struct{ detail string }
+
+func (*streamEventFailure) Error() string { return "API stream reported an error" }

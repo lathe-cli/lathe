@@ -58,11 +58,20 @@ func resolveHost(cmd *cobra.Command, defaultHostname string) (HostResolution, er
 
 func resolveHostFrom(cmd *cobra.Command, hosts *config.Hosts, defaultHostname string) (HostResolution, error) {
 	cli := config.Active().CLI
-	if h, _ := cmd.Root().PersistentFlags().GetString("hostname"); h != "" {
-		return HostResolution{Hostname: config.NormalizeHostname(h), Source: HostSourceFlag}, nil
+
+	if h, _ := cmd.Root().PersistentFlags().GetString("hostname"); h != "" || cmd.Root().PersistentFlags().Changed("hostname") {
+		parsed, err := config.ParseHostname(h)
+		if err != nil {
+			return HostResolution{}, InvalidHostname(cmd)
+		}
+		return HostResolution{Hostname: parsed, Source: HostSourceFlag}, nil
 	}
-	if h := os.Getenv(cli.HostEnv); h != "" {
-		return HostResolution{Hostname: config.NormalizeHostname(h), Source: HostSourceEnv}, nil
+	if h, present := os.LookupEnv(cli.HostEnv); present {
+		parsed, err := config.ParseHostname(h)
+		if err != nil {
+			return HostResolution{}, InvalidHostname(cmd)
+		}
+		return HostResolution{Hostname: parsed, Source: HostSourceEnv}, nil
 	}
 	return resolveConfiguredHost(hosts, defaultHostname)
 }
@@ -156,8 +165,11 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh, optional b
 		refreshed, err := refreshHostAuthIfNeeded(cmd.Context(), res.Hostname, entry, opts)
 		if err == nil {
 			entry = refreshed
-		} else if !optional {
-			return res, ClientOptions{}, err
+		} else {
+			var op *OperationalError
+			if !optional || errors.As(err, &op) && op.Stage == StageRemoteSucceeded {
+				return res, ClientOptions{}, err
+			}
 		}
 	}
 	opts.Auth, err = NewAuthFromHost(entry)

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,7 +125,14 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 	if interval <= 0 {
 		interval = 5
 	}
-	deadline := time.Now().Add(time.Duration(expiresIn) * time.Second)
+	if expiresIn > 86400 {
+		expiresIn = 86400
+	}
+	if interval > 86400 {
+		interval = 86400
+	}
+	pollCtx, cancel := context.WithTimeout(cmd.Context(), time.Duration(expiresIn)*time.Second)
+	defer cancel()
 	body, err := oauthDeviceRequest(login.PollRequest, map[string]string{"device_code": start.DeviceCode}, map[string]string{
 		config.AuthLoginHostname:    hostname,
 		config.AuthLoginProvider:    provider,
@@ -135,10 +143,13 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 		return oauthDeviceTokenResponse{}, err
 	}
 	for {
-		if time.Now().After(deadline) {
+		if pollCtx.Err() != nil {
+			if cmd.Context().Err() != nil {
+				return oauthDeviceTokenResponse{}, cmd.Context().Err()
+			}
 			return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
 		}
-		data, err := runtime.DoRaw(cmd.Context(), hostname, "POST", login.TokenPath, body, opts)
+		data, err := runtime.DoRaw(pollCtx, hostname, "POST", login.TokenPath, body, opts)
 		var token oauthDeviceTokenResponse
 		if len(data) > 0 {
 			var decodeErr error
@@ -168,18 +179,26 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 			}
 			timer := time.NewTimer(time.Duration(interval) * time.Second)
 			select {
-			case <-cmd.Context().Done():
+			case <-pollCtx.Done():
 				timer.Stop()
-				return oauthDeviceTokenResponse{}, cmd.Context().Err()
+				if cmd.Context().Err() != nil {
+					return oauthDeviceTokenResponse{}, cmd.Context().Err()
+				}
+				return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
 			case <-timer.C:
 			}
 		case "slow_down":
-			interval += 5
+			if interval < 86400-5 {
+				interval += 5
+			}
 			timer := time.NewTimer(time.Duration(interval) * time.Second)
 			select {
-			case <-cmd.Context().Done():
+			case <-pollCtx.Done():
 				timer.Stop()
-				return oauthDeviceTokenResponse{}, cmd.Context().Err()
+				if cmd.Context().Err() != nil {
+					return oauthDeviceTokenResponse{}, cmd.Context().Err()
+				}
+				return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
 			case <-timer.C:
 			}
 		case "denied", "access_denied":

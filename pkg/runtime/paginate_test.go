@@ -165,7 +165,7 @@ func TestPaginateAll_Offset(t *testing.T) {
 		if end > len(allItems) {
 			end = len(allItems)
 		}
-		var page []map[string]any
+		page := []map[string]any{}
 		if off < len(allItems) {
 			page = allItems[off:end]
 		}
@@ -281,7 +281,7 @@ func TestPaginateAll_MaxPages(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"items":           []any{map[string]any{"id": "x"}},
-			"next_page_token": "always",
+			"next_page_token": r.URL.Query().Get("page_token") + "x",
 		})
 	}))
 	defer srv.Close()

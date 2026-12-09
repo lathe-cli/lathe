@@ -33,8 +33,18 @@ func newLogin(m *config.Manifest) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SetContext(runtime.WithAccessSession(cmd.Context()))
 			input := cmd.InOrStdin()
+			cmd.SetContext(runtime.WithBodyInput(cmd.Context(), input))
 			reader := bufio.NewReader(input)
 			hostname := rootString(cmd, "hostname")
+			hostEnvPresent := false
+			if hostname == "" && !cmd.Root().PersistentFlags().Changed("hostname") {
+				hostname, hostEnvPresent = os.LookupEnv(m.CLI.HostEnv)
+			}
+			if cmd.Root().PersistentFlags().Changed("hostname") || hostname != "" || hostEnvPresent {
+				if _, err := config.ParseHostname(hostname); err != nil {
+					return runtime.InvalidHostname(cmd)
+				}
+			}
 			insecure := rootBool(cmd, "insecure")
 			if hostname == "" && !withToken {
 				fmt.Fprint(cmd.ErrOrStderr(), "? Hostname: ")
@@ -47,10 +57,11 @@ func newLogin(m *config.Manifest) *cobra.Command {
 			if hostname == "" {
 				return runtime.InvalidHostname(cmd)
 			}
-			hostname = config.NormalizeHostname(hostname)
-			if hostname == "" {
+			parsed, err := config.ParseHostname(hostname)
+			if err != nil {
 				return runtime.InvalidHostname(cmd)
 			}
+			hostname = parsed
 			authType = strings.ToLower(strings.TrimSpace(authType))
 			if deviceAuth {
 				if cmd.Flags().Changed("auth-type") && authType != "oauth" {
@@ -82,7 +93,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 			entry := config.HostEntry{AuthType: authType, Insecure: insecure, CloudflareAccess: chosenAccess}
 			switch authType {
 			case "", "bearer":
-				token, err := readSecret(input, reader, cmd.ErrOrStderr(), "authentication token", withToken)
+				token, err := readSecret(cmd.Context(), input, reader, cmd.ErrOrStderr(), "authentication token", withToken)
 				if err != nil {
 					return err
 				}
@@ -91,7 +102,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				}
 				entry.OAuthToken = token
 			case "apikey":
-				key, err := readSecret(input, reader, cmd.ErrOrStderr(), "API key", withToken)
+				key, err := readSecret(cmd.Context(), input, reader, cmd.ErrOrStderr(), "API key", withToken)
 				if err != nil {
 					return err
 				}
@@ -127,7 +138,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				if entry.BasicUser == "" {
 					return runtime.NewUsageFault(cmd, "username must not be empty", "")
 				}
-				pass, err := readSecret(input, reader, cmd.ErrOrStderr(), "Password", false)
+				pass, err := readSecret(cmd.Context(), input, reader, cmd.ErrOrStderr(), "Password", false)
 				if err != nil {
 					return err
 				}
@@ -207,14 +218,14 @@ func newLogin(m *config.Manifest) *cobra.Command {
 	return cmd
 }
 
-func readSecret(input io.Reader, reader *bufio.Reader, stderr io.Writer, prompt string, fromStdin bool) (string, error) {
+func readSecret(ctx context.Context, input io.Reader, reader *bufio.Reader, stderr io.Writer, prompt string, fromStdin bool) (string, error) {
 	if fromStdin {
-		data, err := io.ReadAll(reader)
+		data, err := runtime.ReadBodyContext(ctx, "-")
 		return strings.TrimSpace(string(data)), err
 	}
 	if file, ok := input.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
 		fmt.Fprintf(stderr, "? Paste your %s: ", prompt)
-		value, err := readPasswordRobust(file)
+		value, err := readPasswordRobust(file, ctx)
 		fmt.Fprintln(stderr)
 		return value, err
 	}
@@ -222,13 +233,36 @@ func readSecret(input io.Reader, reader *bufio.Reader, stderr io.Writer, prompt 
 	return strings.TrimSpace(line), err
 }
 
-func readPasswordRobust(input *os.File) (s string, err error) {
+func readPasswordRobust(input *os.File, contexts ...context.Context) (s string, err error) {
+	ctx := context.Background()
+	if len(contexts) > 0 {
+		ctx = contexts[0]
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	fd := int(input.Fd())
 	state, rawErr := term.MakeRaw(fd)
 	if rawErr != nil {
 
-		b, err := term.ReadPassword(fd)
-		return strings.TrimSpace(string(b)), err
+		type result struct {
+			data []byte
+			err  error
+		}
+		results := make(chan result, 1)
+		go func() { data, err := term.ReadPassword(fd); results <- result{data, err} }()
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case res := <-results:
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			if strings.ContainsRune(string(res.data), 3) {
+				return "", context.Canceled
+			}
+			return cleanSecret(string(res.data)), res.err
+		}
 	}
 	defer func() {
 		if rerr := term.Restore(fd, state); rerr != nil && err == nil {
@@ -236,19 +270,35 @@ func readPasswordRobust(input *os.File) (s string, err error) {
 		}
 	}()
 
+	type byteResult struct {
+		value byte
+		err   error
+	}
+	readByte := func() (byte, error) {
+		results := make(chan byteResult, 1)
+		go func() { var b [1]byte; _, err := input.Read(b[:]); results <- byteResult{b[0], err} }()
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case res := <-results:
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+			return res.value, res.err
+		}
+	}
 	var buf []byte
-	scratch := make([]byte, 1)
 	for {
-		_, err := input.Read(scratch)
+		value, err := readByte()
 		if err != nil {
 			if err == io.EOF {
 				break
 			}
 			return "", err
 		}
-		switch scratch[0] {
+		switch value {
 		case '\r', '\n':
-			return strings.TrimSpace(string(buf)), nil
+			return cleanSecret(string(buf)), nil
 		case 3:
 			return "", context.Canceled
 		case 4:
@@ -258,10 +308,12 @@ func readPasswordRobust(input *os.File) (s string, err error) {
 				buf = buf[:len(buf)-1]
 			}
 		default:
-			buf = append(buf, scratch[0])
+			if value >= 32 {
+				buf = append(buf, value)
+			}
 		}
 	}
-	return strings.TrimSpace(string(buf)), nil
+	return cleanSecret(string(buf)), nil
 }
 
 func readLine(r io.Reader) (string, error) {
@@ -274,4 +326,13 @@ func readLine(r io.Reader) (string, error) {
 		return "", err
 	}
 	return line, nil
+}
+
+func cleanSecret(value string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 32 || r >= 127 && r <= 159 {
+			return -1
+		}
+		return r
+	}, value))
 }

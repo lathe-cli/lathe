@@ -16,7 +16,7 @@ const (
 	pollMaxBackoff     = 30 * time.Second
 )
 
-func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOptions, timeout time.Duration) ([]byte, error) {
+func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOptions, timeout time.Duration, requestURI ...string) ([]byte, error) {
 	if timeout <= 0 {
 		timeout = DefaultPollTimeout
 	}
@@ -52,9 +52,17 @@ func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOp
 			return ""
 		}
 	}
-	baseURL.Path += "/"
-	if baseURL.RawPath != "" {
-		baseURL.RawPath += "/"
+	if len(requestURI) > 0 {
+		initial, parseErr := url.Parse(base + requestURI[0])
+		if parseErr != nil {
+			return nil, newAPIError(fmt.Errorf("invalid initial polling request URI"), 0)
+		}
+		baseURL = initial
+	} else {
+		baseURL.Path += "/"
+		if baseURL.RawPath != "" {
+			baseURL.RawPath += "/"
+		}
 	}
 	origin := baseURL.Scheme + "://" + baseURL.Host
 	opts.checkRedirect = func(req *http.Request, _ []*http.Request) error {
@@ -75,7 +83,7 @@ func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOp
 			return nil, newAPIError(fmt.Errorf("parse polling location: %w", redactClientError(err, opts.sensitiveQueryParams)), 0)
 		}
 		resolved := baseURL.ResolveReference(loc)
-		if !strings.EqualFold(resolved.Scheme, baseURL.Scheme) || !strings.EqualFold(resolved.Hostname(), baseURL.Hostname()) || port(resolved) != port(baseURL) {
+		if !strings.EqualFold(resolved.Scheme, baseURL.Scheme) || !strings.EqualFold(resolved.Hostname(), baseURL.Hostname()) || port(resolved) != port(baseURL) || resolved.User != nil || resolved.Fragment != "" {
 			return nil, newAPIError(fmt.Errorf("cross-host polling location %q", redactDebugURLString(location, opts.sensitiveQueryParams)), 0)
 		}
 		location = resolved.RequestURI()

@@ -173,7 +173,7 @@ func TestCollectStream_NestedErrorMessage(t *testing.T) {
 	}}
 	outcome := OperationOutcomeCompleted
 	_, err := collectStream(strings.NewReader("event: failed\ndata: {\"error\":{\"message\":\"quota exhausted\"}}\n\n"), hint, nil, &outcome)
-	if err == nil || !strings.Contains(err.Error(), "quota exhausted") {
+	if err == nil || !strings.Contains(ClassifyError(err).Detail, "quota exhausted") {
 		t.Fatalf("nested API error was lost: %v", err)
 	}
 	if classified := ClassifyError(err); classified == nil || classified.ExitCode != ExitAPIError {

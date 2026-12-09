@@ -80,7 +80,7 @@ func buildWorkflowCmd(spec WorkflowSpec) *cobra.Command {
 				return UsageError(cmd, InvalidOutputFormat(cmd))
 			}
 			if err := resolveSafeInputFlags(cmd, spec.Params, vals); err != nil {
-				return UsageError(cmd, err)
+				return inputError(cmd, err)
 			}
 			changed := operationChangedFlags(cmd, spec.Params)
 			if err := validateRequiredParams(spec.Params, false, changed); err != nil {

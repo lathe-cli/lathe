@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/lathe-cli/lathe/pkg/config"
@@ -54,6 +56,27 @@ func refreshHostAuthIfNeeded(ctx context.Context, hostname string, entry config.
 }
 
 func refreshHostAuth(ctx context.Context, hostname string, entry config.HostEntry, parentOpts ClientOptions) (config.HostEntry, error) {
+	updated := entry
+	err := config.WithHostRefreshLock(ctx, hostname, func() error {
+		hosts, err := config.LoadHosts()
+		if err != nil {
+			return err
+		}
+		current, ok := hosts.Get(hostname)
+		if !ok {
+			return notAuthenticatedToHost(hostname)
+		}
+		if current.OAuthToken != "" && current.OAuthToken != entry.OAuthToken {
+			updated = current
+			return nil
+		}
+		updated, err = refreshHostAuthLocked(ctx, hostname, current, parentOpts)
+		return err
+	})
+	return updated, err
+}
+
+func refreshHostAuthLocked(ctx context.Context, hostname string, entry config.HostEntry, parentOpts ClientOptions) (config.HostEntry, error) {
 	login := config.Active().Auth.Login
 	if login == nil || login.RefreshPath == "" || entry.OAuthRefreshToken == "" {
 		return entry, fmt.Errorf("refresh token unavailable; run `%s auth login --auth-type oauth --hostname %s`", config.Active().CLI.Name, hostname)
@@ -63,6 +86,7 @@ func refreshHostAuth(ctx context.Context, hostname string, entry config.HostEntr
 		return entry, err
 	}
 	opts.Timeout = 10 * time.Second
+	opts.Transport = parentOpts.Transport
 	opts.AccessLoginAvailable = parentOpts.AccessLoginAvailable
 	data, err := DoRaw(ctx, hostname, "POST", login.RefreshPath, map[string]string{
 		"refresh_token": entry.OAuthRefreshToken,
@@ -80,30 +104,54 @@ func refreshHostAuth(ctx context.Context, hostname string, entry config.HostEntr
 	if token.AccessToken == "" {
 		return entry, fmt.Errorf("refresh token response missing access_token")
 	}
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	updated := entry
-	err = config.MutateHosts(ctx, func(hosts *config.Hosts) error {
-		current, ok := hosts.Get(hostname)
-		if !ok {
-			return notAuthenticatedToHost(hostname)
-		}
-		if current.OAuthToken != entry.OAuthToken || current.OAuthRefreshToken != entry.OAuthRefreshToken {
+	save := func() error {
+		return config.MutateHosts(persistCtx, func(hosts *config.Hosts) error {
+			current, ok := hosts.Get(hostname)
+			if !ok {
+				return notAuthenticatedToHost(hostname)
+			}
+			if current.OAuthToken != entry.OAuthToken || current.OAuthRefreshToken != entry.OAuthRefreshToken {
+				updated = current
+				return nil
+			}
+			current.AuthType = "bearer"
+			current.OAuthToken = token.AccessToken
+			if token.RefreshToken != "" {
+				current.OAuthRefreshToken = token.RefreshToken
+			}
+			if token.ExpiresIn > 0 {
+				current.OAuthExpiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second).Unix()
+			} else {
+				current.OAuthExpiresAt = 0
+			}
 			updated = current
+			hosts.Set(hostname, current)
 			return nil
+		})
+	}
+persist:
+	for attempt := 0; attempt < 3; attempt++ {
+		err = save()
+		if err == nil {
+			break
 		}
-		current.AuthType = "bearer"
-		current.OAuthToken = token.AccessToken
-		if token.RefreshToken != "" {
-			current.OAuthRefreshToken = token.RefreshToken
+		var pathErr *fs.PathError
+		if !errors.As(err, &pathErr) {
+			break
 		}
-		if token.ExpiresIn > 0 {
-			current.OAuthExpiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second).Unix()
-		} else {
-			current.OAuthExpiresAt = 0
+		select {
+		case <-persistCtx.Done():
+			err = persistCtx.Err()
+			break persist
+		case <-time.After(time.Duration(attempt+1) * 25 * time.Millisecond):
 		}
-		updated = current
-		hosts.Set(hostname, current)
-		return nil
-	})
+	}
+	if err != nil {
+		return updated, NewOperationalError(StageRemoteSucceeded, "the OAuth token rotated but the new credentials could not be saved", "", err)
+	}
 	return updated, err
 }
 

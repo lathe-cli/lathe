@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,8 @@ import (
 
 	"github.com/lathe-cli/lathe/pkg/config"
 )
+
+type requestAuthValuesKey struct{}
 
 type ClientOptions struct {
 	Auth                 Authenticator
@@ -39,6 +42,7 @@ type ClientOptions struct {
 
 	sensitiveQueryParams map[string]bool
 	checkRedirect        func(*http.Request, []*http.Request) error
+	redactCredential     func(string) string
 }
 
 func baseURL(hostname string) (string, error) {
@@ -366,6 +370,14 @@ func newRequest(ctx context.Context, method, u string, body []byte, contentType 
 		if err := opts.Auth.Apply(req); err != nil {
 			return nil, fmt.Errorf("apply auth: %w", err)
 		}
+		var credentials []string
+		for _, values := range req.Header {
+			credentials = append(credentials, values...)
+		}
+		for _, values := range req.URL.Query() {
+			credentials = append(credentials, values...)
+		}
+		req = req.WithContext(context.WithValue(req.Context(), requestAuthValuesKey{}, credentials))
 		for name := range req.Header {
 			if err := validateAuthHeader(name); err != nil {
 				return nil, err
@@ -396,6 +408,7 @@ func newRequest(ctx context.Context, method, u string, body []byte, contentType 
 
 func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsumer) (*RawResult, error) {
 	method := req.Method
+	opts.redactCredential = requestCredentialRedactor(req, opts)
 	redirected := false
 	if opts.htmlResponseGuard {
 		checkRedirect := opts.checkRedirect
@@ -424,7 +437,7 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		data, err := io.ReadAll(resp.Body)
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxServerErrorBodyBytes+1))
 		if err != nil {
 			return nil, newAPIError(fmt.Errorf("read response: %w", err), resp.StatusCode)
 		}
@@ -432,11 +445,12 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 			data = opts.access.redact(data)
 		}
 		return nil, &HTTPError{
-			Method:      method,
-			URL:         redactDebugURL(req.URL, opts.sensitiveQueryParams),
-			Status:      resp.StatusCode,
-			ContentType: resp.Header.Get("Content-Type"),
-			Body:        data,
+			Method:           method,
+			URL:              redactDebugURL(req.URL, opts.sensitiveQueryParams),
+			Status:           resp.StatusCode,
+			ContentType:      resp.Header.Get("Content-Type"),
+			Body:             data,
+			redactCredential: opts.redactCredential,
 		}
 	}
 	if opts.htmlResponseGuard && redirected && mediaTypeValue(resp.Header.Get("Content-Type")) == "text/html" {
@@ -453,6 +467,18 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 	if consume != nil {
 		data, err := consume(resp.Body)
 		if err != nil {
+			var le *LatheError
+			if errors.As(err, &le) {
+				copy := *le
+				var eventFailure *streamEventFailure
+				if errors.As(err, &eventFailure) {
+					copy.Detail = eventFailure.detail
+				}
+				copy.Detail = sanitizeErrorDetail(opts.redactCredential(copy.Detail))
+				copy.Message = opts.redactCredential(le.Message)
+				copy.Hint = opts.redactCredential(le.Hint)
+				return nil, &copy
+			}
 			return nil, err
 		}
 		return &RawResult{Body: data, StatusCode: resp.StatusCode, Header: resp.Header}, nil
@@ -526,13 +552,75 @@ func DoRaw(ctx context.Context, hostname, method, path string, body any, opts Cl
 }
 
 type HTTPError struct {
-	Method      string
-	URL         string
-	Status      int
-	ContentType string
-	Body        []byte
+	Method           string
+	URL              string
+	Status           int
+	ContentType      string
+	Body             []byte
+	redactCredential func(string) string
 }
 
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("%s request failed with HTTP %d", e.Method, e.Status)
+}
+
+func requestCredentialRedactor(req *http.Request, opts ClientOptions) func(string) string {
+	var secrets []string
+	add := func(value string) {
+		if value != "" {
+			secrets = append(secrets, value)
+		}
+	}
+	for name, values := range req.Header {
+		if isSensitiveDebugName(name) {
+			for _, value := range values {
+				add(value)
+			}
+		}
+	}
+
+	for _, cookie := range req.Cookies() {
+		add(cookie.Value)
+		if decoded, err := url.QueryUnescape(cookie.Value); err == nil {
+			add(decoded)
+		}
+	}
+	for _, name := range []string{"Authorization", "Proxy-Authorization"} {
+		if value := req.Header.Get(name); value != "" {
+			scheme, token, _ := strings.Cut(value, " ")
+			add(token)
+			if strings.EqualFold(scheme, "Basic") {
+				if decoded, err := base64.StdEncoding.DecodeString(token); err == nil {
+					_, password, _ := strings.Cut(string(decoded), ":")
+					add(password)
+				}
+			}
+		}
+	}
+	for key, values := range req.URL.Query() {
+		if opts.sensitiveQueryParams[strings.ToLower(key)] || isSensitiveDebugQueryName(key) {
+			for _, value := range values {
+				add(value)
+			}
+		}
+	}
+
+	if values, ok := req.Context().Value(requestAuthValuesKey{}).([]string); ok {
+		for _, value := range values {
+			add(value)
+		}
+	}
+	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+	return func(detail string) string {
+		if opts.redactCredential != nil {
+			detail = opts.redactCredential(detail)
+		}
+		for _, secret := range secrets {
+			detail = strings.ReplaceAll(detail, secret, "***")
+		}
+		if opts.access != nil {
+			detail = string(opts.access.redact([]byte(detail)))
+		}
+		return detail
+	}
 }

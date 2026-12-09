@@ -3,11 +3,11 @@ package lathe
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
+	"github.com/lathe-cli/lathe/pkg/skillbundle"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/spf13/cobra"
 
@@ -101,56 +101,30 @@ func TestRunVerifyGeneratedJSON(t *testing.T) {
 	}
 }
 
-func TestVerifyGeneratedSkillInstall(t *testing.T) {
-	t.Setenv("USERPROFILE", t.TempDir())
-	originalProfile := os.Getenv("USERPROFILE")
-	root := NewApp(testManifest())
-	testutil.NoError(t, runtime.Build(root, "demo", []runtime.CommandSpec{{
-		Group:   "Users",
-		Use:     "get-user",
-		Method:  "GET",
-		PathTpl: "/users/{id}",
-	}}))
-	runtime.AttachCapability(root, runtime.CapabilitySkillBundle)
-	skill := &cobra.Command{Use: "skill"}
-	hookRan := false
-	install := &cobra.Command{
-		Use: "install",
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			hookRan = true
-			return nil
-		},
-		RunE: func(_ *cobra.Command, _ []string) error {
-			if !hookRan {
-				return errors.New("pre-run hook did not run")
-			}
-			if os.Getenv("USERPROFILE") != os.Getenv("HOME") || os.Getenv("USERPROFILE") == originalProfile {
-				return errors.New("USERPROFILE is not isolated")
-			}
-			target := filepath.Join(os.Getenv("HOME"), ".agents", "skills", "myctl")
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(filepath.Join(target, "SKILL.md"), []byte("skill"), 0o644); err != nil {
-				return err
-			}
-			return os.WriteFile(filepath.Join(target, ".kitup.json"), []byte("{}"), 0o644)
-		},
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && (os.Args[1] == "auth" || os.Args[1] == "skill") {
+		root := NewApp(testManifest())
+		skillbundle.Mount(root, fstest.MapFS{"SKILL.md": {Data: []byte("---\nname: myctl\ndescription: Test CLI\n---\nUse myctl.\n")}}, ".")
+		root.SetArgs(os.Args[1:])
+		os.Exit(runtime.Execute(root))
 	}
-	install.Flags().String("scope", "", "")
-	install.Flags().String("agent", "", "")
-	install.Flags().Bool("yes", false, "")
-	skill.AddCommand(install)
-	root.AddCommand(skill)
+	os.Exit(m.Run())
+}
 
+func TestVerifyGeneratedSkillInstall(t *testing.T) {
+	root := NewApp(testManifest())
+	if err := runtime.Build(root, "demo", []runtime.CommandSpec{{Group: "Users", Use: "get-user", Method: "GET", PathTpl: "/users/{id}"}}); err != nil {
+		t.Fatal(err)
+	}
+	skillbundle.Mount(root, fstest.MapFS{"SKILL.md": {Data: []byte("---\nname: myctl\ndescription: Test CLI\n---\nUse myctl.\n")}}, ".")
+	original := config.Active()
+	home, profile := os.Getenv("HOME"), os.Getenv("USERPROFILE")
 	m := testManifest()
-	m.CLI.HostEnv = "MYCTL_HOST"
 	m.CLI.ConfigDirEnv = "MYCTL_CONFIG_DIR"
 	report := verifyGenerated(root, m)
-	testutil.Require(t, verifyReportHasCheck(report, "skill_install"), "report missing skill_install: %+v", report.Checks)
-	testutil.Require(t, hookRan, "skill install hook did not run")
-	testutil.Require(t, os.Getenv("USERPROFILE") == originalProfile, "USERPROFILE was not restored")
-	testutil.Require(t, report.OK, "verify failed: %+v", report)
+	if !report.OK || config.Active() != original || os.Getenv("HOME") != home || os.Getenv("USERPROFILE") != profile {
+		t.Fatalf("verification changed process state or failed: %+v", report)
+	}
 }
 
 func TestVerifyGeneratedHiddenWorkflowContract(t *testing.T) {
