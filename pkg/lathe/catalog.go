@@ -181,9 +181,12 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 	if entry.Body != nil {
 		fmt.Fprintf(w, "\nBody: required=%t, %s\n", entry.Body.Required, entry.Body.MediaType)
 		for _, f := range entry.Flags {
-			if f.Location == "body" || f.Flag == "file" || f.Flag == "set" || f.Flag == "set-str" {
+			if f.Location == "body" {
 				fmt.Fprintf(w, "  --%s\n", f.Flag)
 			}
+		}
+		if flags := entry.Body.Flags; flags != nil {
+			fmt.Fprintf(w, "  --%s, --%s, --%s\n", flags.File, flags.Set, flags.SetStr)
 		}
 		if len(entry.Body.SetOnlyFields) > 0 {
 			fmt.Fprintf(w, "  set_only_fields: %s\n", strings.Join(entry.Body.SetOnlyFields, ", "))

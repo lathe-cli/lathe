@@ -174,6 +174,7 @@ func catalogFlags(params []ParamSpec) []CatalogFlag {
 			Style:         p.Style,
 			Explode:       p.Explode,
 			AllowReserved: p.AllowReserved,
+			PathPattern:   p.PathPattern,
 		})
 	}
 	return flags

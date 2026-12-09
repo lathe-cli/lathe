@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 24
+const SchemaVersion = 25
 
 type CommandSpec struct {
 	Group           string
@@ -61,6 +61,7 @@ type CommandShortcut struct {
 }
 
 type ParamSpec struct {
+	PathPattern   string `json:",omitempty"`
 	Name          string
 	Flag          string
 	Aliases       []string `json:",omitempty"`

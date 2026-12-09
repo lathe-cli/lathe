@@ -13,16 +13,24 @@ const catalogCommandAnnotation = "lathe.catalog.command"
 
 const catalogCapabilitiesAnnotation = "lathe.catalog.capabilities"
 
-const catalogDryRunWiredAnnotation = "lathe.dry_run.wired"
-
-const catalogBinaryOutputAnnotation = "lathe.output.binary"
-
 func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) {
 	entry := catalogCommand(service, spec, nil)
 	if flag := WiredDryRunFlag(cmd); flag != "" {
 		entry.DryRun = &CatalogDryRun{Mode: DryRunHTTPPreview, Flag: flag}
 	}
-	if flag := cmd.Annotations[catalogBinaryOutputAnnotation]; flag != "" {
+	controls := CommandControls(cmd)
+	if entry.Body != nil {
+		entry.Body.Flags = controls.Body
+	}
+	if entry.Output.Pagination != nil {
+		entry.Output.Pagination.AllFlag = controls.All
+		entry.Output.Pagination.MaxPagesFlag = controls.MaxPages
+	}
+	if entry.Output.Streaming != nil {
+		entry.Output.Streaming.Flag = controls.Stream
+	}
+	entry.Output.WaitFlag = controls.Wait
+	if flag := controls.OutputFile; flag != "" {
 		entry.Output.Binary = &CatalogBinaryOutput{Flag: flag}
 	}
 	raw, err := json.Marshal(entry)
@@ -39,7 +47,7 @@ func WiredDryRunFlag(cmd *cobra.Command) string {
 	if cmd == nil || cmd.Annotations == nil {
 		return ""
 	}
-	return cmd.Annotations[catalogDryRunWiredAnnotation]
+	return CommandControls(cmd).DryRun
 }
 
 func attachCatalogWorkflowCommand(cmd *cobra.Command, spec WorkflowSpec) {

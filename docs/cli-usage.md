@@ -132,12 +132,12 @@ Host resolution order is `--hostname`, `$ACMECTL_HOST`, the selected host,
 `http.default_hostname`, then the single logged-in host. With several hosts and
 none of the above, the command fails and lists them.
 
-Swagger `basePath` values are now part of generated operation paths. If an older
-CLI used a hostname with the same prefix, regenerate the CLI and remove that
-prefix from the hostname. Keep any other deployment path prefix. The runtime
-appends the operation path to the hostname path without removing duplicate
-prefixes. For example, `https://api.example.com/api/v1` plus
-`/api/v1/users` sends a request to `/api/v1/api/v1/users`, which can return 404.
+Explicit `--hostname`, `$ACMECTL_HOST`, and `auth login --hostname` inputs accept a server hostname or an HTTP(S) origin.
+Credentials, deployment paths, queries, and fragments are rejected. An optional port is accepted.
+Programmatic host inputs and existing stored hosts retain compatibility with deployment path prefixes.
+For those inputs, the runtime appends the operation path without removing duplicate prefixes.
+Swagger `basePath` belongs to the generated operation path. Regenerate an older CLI before removing a duplicate stored prefix.
+For example, stored `https://api.example.com/api/v1` plus `/api/v1/users` sends `/api/v1/api/v1/users`, which can return 404.
 
 ```sh
 bin/acmectl auth use api.acme.com
@@ -554,6 +554,29 @@ JSON body properties with typed flags are not renamed. Codegen rejects body flag
 
 Regenerate and rebuild generated CLIs to use the renamed flags.
 
+### Command Discovery and Output
+
+Use `commands [<prefix...>]` to list all generated commands or filter by a path prefix.
+Use `commands show <path...> --json` to inspect one command before execution. A quoted space-separated path also works.
+Use `commands schema --json` for the catalog meta-schema. Do not append an operation path to `commands schema`.
+The human `commands show` view lists required parameters, actual control flags, body requirements, and examples.
+
+API operations accept `-o` or `--output` with `table`, `json`, `yaml`, `yml`, or `raw`. `yml` means `yaml`.
+Catalog commands accept table, JSON, and YAML. Their `--json` flag selects JSON for success and errors.
+An explicit `--json` with another explicit output format fails with a JSON usage error.
+Use `-o json` for generated API operations. Their business parameter named `json` retains its API meaning.
+HTTP previews always print JSON. JSON and YAML errors appear on stderr as error envelopes.
+Table and raw modes print human-readable errors on stderr.
+
+Table output removes terminal escape sequences, OSC-52 clipboard sequences, C0/C1 controls, and bidirectional controls from data and column labels.
+JSON, YAML, and raw output preserve the data. Empty lists print declared column headers.
+If no columns are declared, an empty list leaves stdout empty and prints `No items found.` on stderr.
+Usage error detail comes from declared command and flag metadata. It never echoes input tokens or values.
+
+If an error says that the remote request succeeded, inspect the remote result before another write.
+`StageRemoteSucceeded` identifies failures after a successful request, such as response rendering, context storage, or final file publication.
+These errors exit 1. Do not blindly retry the request.
+
 ### Parameter Serialization
 
 Path array flags are comma-separated. Each item is escaped on its own, then joined in the path. Header array values are entered already joined, and the runtime copies that string into the header. Cookie flags are sent together in one `Cookie` header, appended after authentication cookies.
@@ -562,9 +585,22 @@ Query arrays follow the declared style: repeated keys when the style is exploded
 
 These shapes fail codegen: object parameters, a style the location does not support, `spaceDelimited` or `pipeDelimited` on a non-array, array cookies, and Swagger `collectionFormat: tsv`. The check runs after overlays. `ignore: true` on that command, or an OpenAPI `expose` list that leaves the operation out, removes the failure. Swagger array query parameters with no `collectionFormat` send one comma-separated value, which is the `csv` default.
 
-Regenerate modules for SchemaVersion 21 and CatalogSchemaVersion 28 before upgrading the runtime. Catalog flags include `style`, `explode`, and `allow_reserved` only when they differ from the location default.
+Regenerate modules for SchemaVersion 25 and CatalogSchemaVersion 32 before upgrading the runtime. Catalog flags include `style`, `explode`, and `allow_reserved` only when they differ from the location default.
+
+Protobuf `google.api.http` templates preserve explicit variable patterns in catalog `flags[].path_pattern`.
+For `/v1/{name=projects/*/locations/*}`, pass `--name projects/my-proj/locations/us-west1`.
+The runtime matches literal segments and one segment for each `*`. A final `**` matches zero or more segments.
+Empty segments and `.` or `..` segments fail before HTTP execution. Only a complete `**` variable accepts an empty value.
+The runtime escapes each segment separately and keeps `/` separators. Ordinary single-segment parameters still escape a slash as `%2F`.
 
 ### JSON Body Flags
+
+Read `body.flags.file`, `body.flags.set`, and `body.flags.set_str` from `commands show <path...> --json` for body control names.
+Add `--` to each name. Business parameters can rename the controls to names such as `lathe-file` or `lathe-set`.
+The examples below use the default names. `body.flags` is absent for multipart and form-data commands.
+The catalog and `__lathe verify` use the same bindings as the executor.
+Read `dry_run.flag` and other output control fields from the same command detail.
+SchemaVersion 25 and CatalogSchemaVersion 32 require regeneration and rebuilt CLIs.
 
 Opt in per command to turn a flat JSON object body into typed flags. Default
 codegen is unchanged.
@@ -706,6 +742,8 @@ indexes, and joins are not supported.
 
 ### Pagination
 
+Read the actual pagination control names from `output.pagination.all_flag` and `output.pagination.max_pages_flag`.
+The names below are defaults.
 Generated list commands with pagination metadata expose `--all` to collect
 pages and `--max-pages` to cap the number of requests. With offset pagination,
 `--all` starts at the offset sent in the first request, including an explicit
@@ -716,6 +754,7 @@ items.
 
 ### Long-Running Operations
 
+Read `output.wait_flag` for the actual polling control name. `--wait` is the default.
 Generated mutation commands expose `--wait` to follow a `202 Accepted`
 response's `Location` until polling returns another successful status. Polling
 has a five-minute total timeout, including HTTP requests and backoff waits.
@@ -746,7 +785,7 @@ commands:
 ```
 
 Reducers are `first`, `last`, `concat`, and `append`. JSON/YAML returns one
-collected document, raw output preserves wire events, and `--stream` prints the
+collected document, raw output preserves wire events, and `--<output.streaming.flag>` prints the
 configured live field in the default output mode. A pause is a successful
 terminal outcome; a workflow stops before its next step.
 

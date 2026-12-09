@@ -44,7 +44,10 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 			for _, m := range svc.Method {
 				rules := extractHTTPRules(m)
 				for _, rule := range rules {
-					op, extraSchemas, ok := idx.buildOperation(file, svc, m, rule)
+					op, extraSchemas, ok, err := idx.buildOperation(file, svc, m, rule)
+					if err != nil {
+						return nil, fmt.Errorf("method %s: %w", m.GetName(), err)
+					}
 					if !ok {
 						continue
 					}
@@ -116,32 +119,27 @@ func patternOf(r *annotations.HttpRule) (httpPattern, bool) {
 }
 
 var pathVarRE = regexp.MustCompile(`\{([^{}]+)\}`)
+var pathFieldRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*$`)
 
 func (idx *index) buildOperation(
 	file *descriptorpb.FileDescriptorProto,
 	svc *descriptorpb.ServiceDescriptorProto,
 	method *descriptorpb.MethodDescriptorProto,
 	rule httpPattern,
-) (rawir.RawOperation, map[string]*rawir.RawSchema, bool) {
+) (rawir.RawOperation, map[string]*rawir.RawSchema, bool, error) {
 	if rule.path == "" || rule.method == "" {
-		return rawir.RawOperation{}, nil, false
+		return rawir.RawOperation{}, nil, false, nil
 	}
 	reqMsg := idx.messages[method.GetInputType()]
 	respMsg := idx.messages[method.GetOutputType()]
 
-	pathParamNames, cleanedPath := parsePathVars(rule.path)
-	pathParamSet := map[string]bool{}
-	for _, n := range pathParamNames {
-		pathParamSet[rootOf(n)] = true
+	pathVars, cleanedPath, err := parsePathVars(rule.path)
+	if err != nil {
+		return rawir.RawOperation{}, nil, false, err
 	}
-	for _, n := range pathParamNames {
-		rootName := rootOf(n)
-		if fieldDesc := findField(reqMsg, rootName); fieldDesc != nil {
-			jn := jsonName(fieldDesc)
-			if jn != rootName {
-				cleanedPath = strings.ReplaceAll(cleanedPath, "{"+rootName+"}", "{"+jn+"}")
-			}
-		}
+	pathParamSet := map[string]bool{}
+	for _, v := range pathVars {
+		pathParamSet[rootOf(v.name)] = true
 	}
 
 	op := rawir.RawOperation{
@@ -153,21 +151,28 @@ func (idx *index) buildOperation(
 		Responses:   map[string]*rawir.RawResponse{},
 	}
 
-	for _, name := range pathParamNames {
-		rootName := rootOf(name)
-		displayName := rootName
+	for _, v := range pathVars {
 		desc := ""
-		if fieldDesc := findField(reqMsg, rootName); fieldDesc != nil {
-			displayName = jsonName(fieldDesc)
-			desc = fieldComment(reqMsg, fieldDesc)
+		current := reqMsg
+		parts := strings.Split(v.name, ".")
+		for i, part := range parts {
+			field := findField(current, part)
+			if field == nil {
+				return rawir.RawOperation{}, nil, false, fmt.Errorf("path field %q does not exist", v.name)
+			}
+			if field.GetLabel() == descriptorpb.FieldDescriptorProto_LABEL_REPEATED {
+				return rawir.RawOperation{}, nil, false, fmt.Errorf("path field %q must be scalar", v.name)
+			}
+			parts[i] = jsonName(field)
+			desc = fieldComment(current, field)
+			current = idx.messages[field.GetTypeName()]
+			if i == len(parts)-1 && (field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE || field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_GROUP) {
+				return rawir.RawOperation{}, nil, false, fmt.Errorf("path field %q must be scalar", v.name)
+			}
 		}
-		op.Parameters = append(op.Parameters, rawir.RawParameter{
-			Name:        displayName,
-			In:          "path",
-			Required:    true,
-			Type:        "string",
-			Description: desc,
-		})
+		displayName := strings.Join(parts, ".")
+		op.Path = strings.ReplaceAll(op.Path, "{"+v.name+"}", "{"+displayName+"}")
+		op.Parameters = append(op.Parameters, rawir.RawParameter{Name: displayName, In: "path", Required: true, Type: "string", Description: desc, PathPattern: v.pattern})
 	}
 
 	extra := map[string]*rawir.RawSchema{}
@@ -204,19 +209,48 @@ func (idx *index) buildOperation(
 		op.Responses["200"] = &rawir.RawResponse{Schema: respSchema}
 	}
 
-	return op, extra, true
+	return op, extra, true, nil
 }
 
-func parsePathVars(pattern string) ([]string, string) {
-	var names []string
+type pathVariable struct{ name, pattern string }
+
+func parsePathVars(pattern string) ([]pathVariable, string, error) {
+	var vars []pathVariable
+	var parseErr error
+	if !strings.HasPrefix(pattern, "/") {
+		return nil, "", fmt.Errorf("HTTP path must start with /")
+	}
 	cleaned := pathVarRE.ReplaceAllStringFunc(pattern, func(s string) string {
 		inner := s[1 : len(s)-1]
-		name, _, _ := strings.Cut(inner, "=")
-		names = append(names, name)
-		root := rootOf(name)
-		return "{" + root + "}"
+		name, template, explicit := strings.Cut(inner, "=")
+		if !pathFieldRE.MatchString(name) {
+			parseErr = fmt.Errorf("invalid HTTP path field %q", name)
+		}
+		if explicit {
+			for i, segment := range strings.Split(template, "/") {
+				if segment == "" || segment == "." || segment == ".." || strings.ContainsAny(segment, "{}?:") || strings.Contains(segment, "*") && segment != "*" && segment != "**" || segment == "**" && i != len(strings.Split(template, "/"))-1 {
+					parseErr = fmt.Errorf("invalid HTTP path pattern %q", template)
+				}
+			}
+			if strings.HasSuffix(template, "**") {
+				end := strings.Index(pattern, s) + len(s)
+				if end < len(pattern) && !strings.HasPrefix(pattern[end:], ":") {
+					parseErr = fmt.Errorf("** must end the HTTP path before its verb")
+				}
+			}
+		}
+		for _, v := range vars {
+			if v.name == name {
+				parseErr = fmt.Errorf("duplicate HTTP path field %q", name)
+			}
+		}
+		vars = append(vars, pathVariable{name: name, pattern: template})
+		return "{" + name + "}"
 	})
-	return names, cleaned
+	if strings.ContainsAny(pathVarRE.ReplaceAllString(pattern, ""), "{}") {
+		parseErr = fmt.Errorf("invalid HTTP path variables")
+	}
+	return vars, cleaned, parseErr
 }
 
 func rootOf(pathExpr string) string {

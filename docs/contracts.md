@@ -10,7 +10,7 @@ internals. The defining constants and structs in code remain authoritative.
 `runtime.CommandSpec` literals to the runtime that executes them.
 `runtime.AssertSchema` checks the version when generated modules mount and
 fails with a regeneration instruction on mismatch. The check requires exact equality,
-not a minimum version. The current generated schema is 24.
+not a minimum version. The current generated schema is 25.
 
 Across `v1.x`, `pkg/**` follows SemVer 2.0.0. Generated mount code is pinned
 to `runtime.SchemaVersion`. After a schema bump, run `lathe codegen` and rebuild
@@ -34,7 +34,7 @@ occurs in multiple locations, use a qualified key or a unique flag name.
 An ambiguous key fails before HTTP execution. A value for one location never
 supplies a parameter in another location.
 
-Catalog 31 exposes `flags[].key` alongside `name`, `flag`, and `location`.
+Catalog 32 exposes `flags[].key` alongside `name`, `flag`, and `location`.
 A parameter with overlay `hidden: true` remains executable by its explicit
 flag. Default help, `commands`, `commands show`, and generated Skill module
 references omit the flag. `--include-hidden` includes it in the catalog with
@@ -61,7 +61,7 @@ Command names and aliases must remain unique within each group after overrides.
 ## Capability contract
 
 The runtime catalog is the agent-facing capability contract. Its version is
-`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 31.
+`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 32.
 The `error` and `__lathe verify` JSON envelopes are versioned independently.
 They are not catalog surfaces, and a catalog version does not version them.
 Agents must read
@@ -73,6 +73,11 @@ the contract from the running CLI:
 <cli> commands schema --json
 <cli> search "<intent>" --json
 ```
+
+`commands [<prefix...>]` filters the catalog by command path prefix. A quoted path and separate path tokens are both accepted.
+`commands show <path...> --json` returns one operation contract. Its human view shows parameters, controls, body requirements, and examples.
+`commands schema` returns the catalog meta-schema. It does not accept an operation path.
+If a path follows `schema`, the error hint points to `commands show`.
 
 `commands schema --json` reports `catalog_schema_version`, the committed
 `surfaces`, and `dry_run.result`. `dry_run.result=http_preview` means a
@@ -112,6 +117,17 @@ so a single curated term surfaces the command without outranking exact
 command-name or operation-id matches. Generated Skill module references list
 them per operation. Downstream CLIs must be regenerated to pick up
 `search_terms` (SchemaVersion 15, CatalogSchemaVersion 22).
+
+Catalog 32 exposes actual control names as bare flag names. Add `--` when you invoke a control.
+`body.flags` contains `file`, `set`, and `set_str` for commands with JSON body controls.
+Multipart and form-data parameters use `flags` instead and omit `body.flags`.
+Business parameters can force control names such as `lathe-file` or `lathe-file-2`.
+Read the names from command detail instead of guessing them.
+The executor, catalog, and `__lathe verify` use the same compiled control bindings.
+Verification rejects a business flag that masks a missing body control.
+
+Other wired controls use `dry_run.flag`, `output.binary.flag`, `output.pagination.all_flag`, `output.pagination.max_pages_flag`, `output.wait_flag`, and `output.streaming.flag`.
+Absent control fields mean that the command does not expose those controls.
 
 When JSON body flags are enabled, `body.set_only_fields` lists body fields
 that received no typed flag (nested object properties); they remain settable
@@ -281,6 +297,19 @@ records the sanitized `repo_url`, and codegen rejects a state whose recorded
 `repo_url` differs from the configured one. Generated code from earlier releases still mounts
 without regeneration.
 
+## Output formats
+
+`-o` and `--output` select `table`, `json`, `yaml`, or `raw` for API payloads. `yml` is an alias for `yaml`.
+Framework catalog commands accept `table`, `json`, and `yaml`. Their `--json` flag selects JSON for success and error envelopes.
+An explicit `--json` with another explicit output format is a usage error in JSON format.
+Generated API operations use `-o json`. A business parameter named `json` remains a business parameter.
+HTTP previews always print request JSON, independent of the selected output format.
+JSON and YAML errors go to stderr. Table and raw modes use human-readable errors on stderr.
+
+Table output removes ANSI escapes, OSC sequences including OSC-52, C0/C1 controls, and bidirectional controls from displayed data and labels.
+Structured JSON and YAML preserve data. Raw mode preserves response bytes.
+An empty list with declared columns prints its headers. Without declared columns, stdout is empty and stderr contains `No items found.`.
+
 ## Structured errors
 
 `pkg/runtime/errors.go` defines machine-readable errors and exit codes. JSON
@@ -292,8 +321,14 @@ errors are excluded.
 using only spec metadata and command flag names. It never echoes user values,
 undeclared map keys, or types inferred from user values. It is one line of at
 most 240 runes, sanitized by `sanitizeErrorDetail`. Human-readable output
-prints it as a `Detail:` line between `Error:` and `Hint:`. Cobra unknown
-command and unknown flag errors never carry a detail.
+prints it as a `Detail:` line between `Error:` and `Hint:`. Usage errors, including unknown commands and flags, carry static detail from the command tree and declared flag metadata.
+User-supplied tokens and flag values never appear in this detail.
+
+`OperationalError` records whether a failure occurred locally or after the remote request succeeded.
+`StageRemoteSucceeded` covers response rendering, active-context persistence, and final publication of a downloaded file after a successful response.
+These failures return `general` with exit 1 and static detail that identifies the completed request.
+Their hint warns that the remote request succeeded. Do not blindly retry a write after such an error.
+The stage belongs to the runtime error type. It is not a new field in the error envelope.
 
 For ordinary API failures, `message` stays `API request failed`.
 Cloudflare Access failures can return a specific local message and recovery hint.
@@ -373,14 +408,26 @@ fails before any response byte is written. Declared `application/octet-stream`,
 and non-2xx responses leave no output file. A process killed by another signal
 may leave a hidden `.<name>.*.part` file next to the target. A failure while
 publishing the file, after the response completed, is `general` / exit 1: the
-request was sent and the output file is not written. Generated `SchemaVersion`
-is 20 and `CatalogSchemaVersion` is 27: regenerate modules before linking the
+request was sent and the output file is not written. This binary contract began at `SchemaVersion`
+20 and `CatalogSchemaVersion` 27: regenerate modules before linking the
 new runtime. Old modules fail mounting with a regeneration instruction.
 Workflow steps cannot consume binary responses. `runtime.InvokeOperation`
 still buffers the response body; streaming applies to the generated command
 path. An OpenAPI operation with a 2xx response that declares its own JSON or
 event/ndjson media type is not binary. Swagger `produces` does not apply that
 block.
+
+## Protobuf path templates
+
+SchemaVersion 25 preserves explicit `google.api.http` variable patterns in `ParamSpec.PathPattern` and catalog `flags[].path_pattern`.
+For `/v1/{name=projects/*/locations/*}`, supply `projects/my-proj/locations/us-west1` as the parameter value.
+Literal segments must match. `*` matches one nonempty segment. A final `**` matches zero or more segments.
+The runtime rejects leading, trailing, or interior empty segments and all `.` and `..` segments before a request.
+The empty value is valid only when the complete variable pattern is `**`.
+Each segment uses `url.PathEscape`. Literal `/` separators remain in the URL.
+Percent signs are escaped as data. Already encoded separators or traversal text are not decoded into path structure.
+Ordinary OpenAPI, Swagger, and implicit single-segment Proto parameters retain their existing serialization, including `%2F` for a slash.
+Regenerate and rebuild all modules before linking runtime SchemaVersion 25. `runtime.AssertSchema(24)` fails against this runtime.
 
 ## Parameter serialization
 
