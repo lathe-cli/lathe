@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -52,9 +51,6 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	if format == "json" || format == "yaml" {
-		_ = root.PersistentFlags().Lookup("output").Value.Set(format)
-	}
 	root.SetContext(ctx)
 
 	if opts.Mount != nil {
@@ -67,14 +63,7 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	if matched, _, _ := root.Find(args); matched != nil {
-		path := strings.Fields(strings.TrimPrefix(matched.CommandPath(), root.Name()+" "))
-		if _, generated := runtime.FindCatalogCommand(root, path, runtime.CatalogOptions{IncludeHidden: true}); generated && matched.Flags().Lookup("json") != nil {
-			_ = root.PersistentFlags().Lookup("output").Value.Set(runtime.ErrorOutputFormat(args, false))
-		}
-	}
-
-	return runtime.Execute(root)
+	return runtime.ExecuteArgs(root, args)
 }
 
 // releaseInterruptOnCancel calls stop as soon as ctx is done. The first

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"io"
 	"slices"
 	"sort"
@@ -157,12 +158,40 @@ func FormatCommandOutput(cmd *cobra.Command, data []byte, format string, hints O
 
 func ErrorOutputFormat(args []string, jsonAlias ...bool) string {
 	allowJSON := len(jsonAlias) == 0 || jsonAlias[0]
+	return scanOutputFormat(nil, args, allowJSON)
+}
+
+func errorOutputFormatForCommand(matched *cobra.Command, args []string) string {
+	allowJSON := matched == nil || matched.Annotations[catalogCommandAnnotation] == "" || matched.Flags().Lookup("json") == nil
+	return scanOutputFormat(matched, args, allowJSON)
+}
+
+func scanOutputFormat(matched *cobra.Command, args []string, allowJSON bool) string {
 	format := "table"
 	jsonOut := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
 			break
+		}
+		if matched != nil && strings.HasPrefix(arg, "--") && len(arg) > 2 && !strings.Contains(arg, "=") {
+			name := arg[2:]
+			if name != "output" && (name != "json" || !allowJSON) {
+				if f := lookupCommandFlag(matched, name); f != nil && f.NoOptDefVal == "" && isStringFlagType(f.Value.Type()) {
+					if i+1 < len(args) {
+						i++
+					}
+					continue
+				}
+			}
+		}
+		if matched != nil && strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && len(arg) > 1 {
+			if skipNext, consumed := consumeShortFlag(matched, arg[1:]); consumed {
+				if skipNext && i+1 < len(args) {
+					i++
+				}
+				continue
+			}
 		}
 		value := ""
 		switch {
@@ -193,4 +222,57 @@ func ErrorOutputFormat(args []string, jsonAlias ...bool) string {
 		return format
 	}
 	return "table"
+}
+
+func lookupCommandFlag(cmd *cobra.Command, name string) *pflag.Flag {
+	if f := cmd.Flags().Lookup(name); f != nil {
+		return f
+	}
+	if f := cmd.InheritedFlags().Lookup(name); f != nil {
+		return f
+	}
+	return cmd.Root().PersistentFlags().Lookup(name)
+}
+
+func lookupCommandShorthand(cmd *cobra.Command, short string) *pflag.Flag {
+	if f := cmd.Flags().ShorthandLookup(short); f != nil {
+		return f
+	}
+	if f := cmd.InheritedFlags().ShorthandLookup(short); f != nil {
+		return f
+	}
+	return cmd.Root().PersistentFlags().ShorthandLookup(short)
+}
+
+func isStringFlagType(typ string) bool {
+	switch typ {
+	case "string", "stringSlice", "stringArray", "stringToString":
+		return true
+	default:
+		return false
+	}
+}
+
+func consumeShortFlag(cmd *cobra.Command, cluster string) (skipNext, consumed bool) {
+	for idx := 0; idx < len(cluster); idx++ {
+		ch := cluster[idx : idx+1]
+		if ch == "o" {
+			return false, false
+		}
+		f := lookupCommandShorthand(cmd, ch)
+		if f == nil {
+			return false, false
+		}
+		if f.NoOptDefVal != "" {
+			continue
+		}
+		if !isStringFlagType(f.Value.Type()) {
+			return false, false
+		}
+		if idx == len(cluster)-1 {
+			return true, true
+		}
+		return false, true
+	}
+	return false, false
 }

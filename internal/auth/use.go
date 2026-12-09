@@ -19,8 +19,8 @@ func newUse() *cobra.Command {
 			"host releases it.",
 		Args: runtime.UsageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			hostname := config.NormalizeHostname(args[0])
-			if hostname == "" {
+			hostname, err := config.ParseHostname(args[0])
+			if err != nil {
 				return runtime.InvalidHostname(cmd)
 			}
 			if err := config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {

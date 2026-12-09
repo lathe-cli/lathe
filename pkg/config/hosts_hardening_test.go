@@ -145,13 +145,21 @@ func TestHardeningSnapshotContentConflict(t *testing.T) {
 }
 
 func TestHardeningParseHostname(t *testing.T) {
-	for raw, want := range map[string]string{"HTTPS://API.Example.COM:443/": "api.example.com", "HTTP://API.Example.COM:80/": "http://api.example.com", "localhost:8080": "localhost:8080", "https://[::1]:443": "[::1]"} {
+	for raw, want := range map[string]string{
+		"HTTPS://API.Example.COM:443/":    "api.example.com",
+		"HTTP://API.Example.COM:80/":      "http://api.example.com",
+		"localhost:8080":                  "localhost:8080",
+		"https://[::1]:443":               "[::1]",
+		"https://api.example/api/v1/":     "api.example/api/v1",
+		"http://127.0.0.1:8787/api":       "http://127.0.0.1:8787/api",
+		"https://api.mosoo.ai:443/api/v2": "api.mosoo.ai/api/v2",
+	} {
 		got, err := ParseHostname(raw)
 		if err != nil || got != want {
 			t.Fatalf("ParseHostname(%q) = %q, %v", raw, got, err)
 		}
 	}
-	for _, raw := range []string{"", "https://api.example///", "https://api.example/path", "https://user:secret@api.example", "api.example?secret=key", "api.example#fragment", "bad_host", "-bad.example"} {
+	for _, raw := range []string{"", "https://api.example///", "https://api.example/a//b", "https://api.example/../secret", "https://api.example/./v1", "https://api.example/%2e%2e/secret", "https://api.example/v1%3Fsecret=key", "https://api.example/v1%23frag", "https://api.example/%252e%252e/admin", "https://api.example/v1\u202e", "https://user:secret@api.example", "api.example?secret=key", "api.example#fragment", "bad_host", "-bad.example"} {
 		_, err := ParseHostname(raw)
 		if err == nil || strings.Contains(err.Error(), "secret") {
 			t.Fatalf("invalid hostname did not fail safely: %q", raw)

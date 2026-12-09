@@ -101,8 +101,8 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 	if entry.Summary != "" {
 		fmt.Fprintf(w, "  %s\n", entry.Summary)
 	}
-	if entry.Description != "" && entry.Description != entry.Summary {
-		fmt.Fprintf(w, "\n%s\n", entry.Description)
+	if desc := strings.TrimSpace(entry.Description); desc != "" && desc != strings.TrimSpace(entry.Summary) {
+		fmt.Fprintf(w, "\n%s\n", desc)
 	}
 	if len(entry.Aliases) > 0 {
 		fmt.Fprintf(w, "\nAliases: %s\n", strings.Join(entry.Aliases, ", "))
@@ -136,7 +136,11 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 	}
 	fmt.Fprintf(w, "\nExecution: %s\n", entry.Mutation)
 	if entry.DryRun != nil {
-		fmt.Fprintf(w, "  Preview: --%s (%s)\n", entry.DryRun.Flag, entry.DryRun.Mode)
+		if entry.DryRun.Flag != "" {
+			fmt.Fprintf(w, "  Preview: --%s (%s)\n", entry.DryRun.Flag, entry.DryRun.Mode)
+		} else {
+			fmt.Fprintf(w, "  Preview: %s\n", entry.DryRun.Mode)
+		}
 	}
 
 	target, _, _ := cmd.Root().Find(entry.Path)
@@ -192,17 +196,92 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 			fmt.Fprintf(w, "  set_only_fields: %s\n", strings.Join(entry.Body.SetOnlyFields, ", "))
 		}
 	}
-	if entry.Example != "" {
-		fmt.Fprintf(w, "\nExamples:\n%s\n", entry.Example)
-	}
-	for _, example := range entry.Examples {
-		fmt.Fprintf(w, "  %s\n", example.Command)
-	}
+	writeCommandExamples(w, entry)
 	_, err := io.WriteString(cmd.OutOrStdout(), content.String())
 	if err != nil {
 		return runtime.NewOperationalError(runtime.StageLocal, "cannot write the command contract", "inspect the output destination", err)
 	}
 	return nil
+}
+
+func writeCommandExamples(w io.Writer, entry runtime.CatalogCommand) {
+	examples := entry.Examples
+	if len(examples) == 0 && strings.TrimSpace(entry.Example) != "" {
+		examples = []runtime.CommandExample{{Command: entry.Example}}
+	}
+	filtered := make([]runtime.CommandExample, 0, len(examples))
+	for _, ex := range examples {
+		cmdText := strings.TrimRight(ex.Command, "\r\n")
+		summary := strings.TrimSpace(ex.Summary)
+		if strings.TrimSpace(cmdText) == "" && summary == "" {
+			continue
+		}
+		if len(filtered) > 0 && summary == "" && strings.TrimSpace(filtered[len(filtered)-1].Summary) == "" && strings.TrimSpace(filtered[len(filtered)-1].Command) == strings.TrimSpace(cmdText) {
+			continue
+		}
+		filtered = append(filtered, runtime.CommandExample{Summary: summary, Command: cmdText})
+	}
+	if len(filtered) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "\nExamples:")
+	for _, ex := range filtered {
+		if ex.Summary != "" && !strings.HasPrefix(strings.TrimSpace(ex.Command), "# "+ex.Summary) {
+			fmt.Fprintf(w, "  # %s\n", ex.Summary)
+		}
+		lines := normalizeExampleLines(ex.Command)
+		for _, line := range lines {
+			if line == "" {
+				fmt.Fprintln(w)
+				continue
+			}
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+	}
+}
+
+func normalizeExampleLines(raw string) []string {
+	raw = strings.ReplaceAll(raw, "\r\n", "\n")
+	lines := strings.Split(raw, "\n")
+	start := 0
+	for start < len(lines) && strings.TrimSpace(lines[start]) == "" {
+		start++
+	}
+	end := len(lines)
+	for end > start && strings.TrimSpace(lines[end-1]) == "" {
+		end--
+	}
+	lines = lines[start:end]
+	if len(lines) == 0 {
+		return nil
+	}
+	commonIndent := -1
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		indent := 0
+		for indent < len(line) && line[indent] == ' ' {
+			indent++
+		}
+		if commonIndent == -1 || indent < commonIndent {
+			commonIndent = indent
+		}
+	}
+	if commonIndent > 0 {
+		for i, line := range lines {
+			if len(line) >= commonIndent {
+				lines[i] = strings.TrimRight(line[commonIndent:], " \t")
+			} else {
+				lines[i] = ""
+			}
+		}
+	} else {
+		for i, line := range lines {
+			lines[i] = strings.TrimRight(line, " \t")
+		}
+	}
+	return lines
 }
 
 func commandsSchemaCmd() *cobra.Command {

@@ -188,7 +188,7 @@ func TestHardeningStageHonesty(t *testing.T) {
 func TestHardeningHostnameUsage(t *testing.T) {
 	config.Bind(&config.Manifest{CLI: config.CLIInfo{Name: "hardening", HostEnv: "HARDENING_HOST"}})
 	hosts := &config.Hosts{}
-	for _, raw := range []string{"", "user:secret@api.example", "api.example/path", "api.example?key=secret", "-bad.example"} {
+	for _, raw := range []string{"", "user:secret@api.example", "api.example/../secret", "https://api.example///", "api.example?key=secret", "-bad.example"} {
 		root := &cobra.Command{Use: "hardening"}
 		root.PersistentFlags().String("hostname", "", "")
 		_ = root.PersistentFlags().Set("hostname", raw)
@@ -197,6 +197,13 @@ func TestHardeningHostnameUsage(t *testing.T) {
 		if FormatError(err, "json", &out) != ExitUsage || strings.Contains(out.String(), "secret") {
 			t.Fatalf("hostname did not fail safely: %s", out.String())
 		}
+	}
+	validRoot := &cobra.Command{Use: "hardening"}
+	validRoot.PersistentFlags().String("hostname", "", "")
+	_ = validRoot.PersistentFlags().Set("hostname", "http://127.0.0.1:8787/api/v1")
+	res, err := resolveHostFrom(validRoot, hosts, "")
+	if err != nil || res.Hostname != "http://127.0.0.1:8787/api/v1" {
+		t.Fatalf("valid base-path host rejected: %+v, %v", res, err)
 	}
 	t.Setenv("HARDENING_HOST", "user:secret@api.example")
 	root := &cobra.Command{Use: "hardening"}

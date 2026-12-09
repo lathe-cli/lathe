@@ -182,6 +182,52 @@ func TestSearchEmptyQueryUsageError(t *testing.T) {
 	testutil.Require(t, le.Detail == "search query must not be empty", "detail = %q", le.Detail)
 }
 
+func TestCommandsShowHumanFormatting(t *testing.T) {
+	root := NewApp(testManifest())
+	mustBuild(t, root, "demo", []runtime.CommandSpec{
+		{
+			Group:   "Billing",
+			Use:     "balance",
+			Short:   "Show balance",
+			Long:    "Shows available credit balance.\n\n",
+			Example: "myctl demo billing balance\nmyctl demo billing balance -o json\n",
+			Method:  "GET",
+			PathTpl: "/billing/balance",
+		},
+		{
+			Group: "Upstreams",
+			Use:   "import",
+			Short: "Import model",
+			Examples: []runtime.CommandExample{
+				{Summary: "Import from JSON", Command: "myctl demo upstreams import --file req.json -o json"},
+			},
+			Method:  "POST",
+			PathTpl: "/upstreams/import",
+		},
+	})
+	testutil.NoError(t, runtime.BuildWorkflows(root, []runtime.WorkflowSpec{{
+		Use:   "sync-all",
+		Short: "Run sync workflow",
+	}}))
+
+	out, err := execute(root, "commands", "show", "demo", "billing", "balance")
+	testutil.Require(t, err == nil, "%v", err)
+	testutil.Require(t, strings.Count(out, "Examples:") == 1, "examples header count:\n%s", out)
+	testutil.Require(t, strings.Count(out, "myctl demo billing balance -o json") == 1, "duplicated example:\n%s", out)
+	testutil.Require(t, strings.Contains(out, "\nExamples:\n  myctl demo billing balance\n  myctl demo billing balance -o json\n"), "indented examples:\n%s", out)
+	testutil.Require(t, !strings.Contains(out, "\n\n\n"), "double blank line:\n%s", out)
+	testutil.Require(t, strings.Contains(out, "  Preview: --dry-run (http_preview)\n"), "preview line:\n%s", out)
+
+	out, err = execute(root, "commands", "show", "demo", "upstreams", "import")
+	testutil.Require(t, err == nil, "%v", err)
+	testutil.Require(t, strings.Contains(out, "\nExamples:\n  # Import from JSON\n  myctl demo upstreams import --file req.json -o json\n"), "structured example:\n%s", out)
+
+	out, err = execute(root, "commands", "show", "sync-all")
+	testutil.Require(t, err == nil, "%v", err)
+	testutil.Require(t, strings.Contains(out, "  Preview: unsupported\n"), "unsupported preview:\n%s", out)
+	testutil.Require(t, !strings.Contains(out, "Preview: --"), "broken preview flag:\n%s", out)
+}
+
 func execute(root *cobra.Command, args ...string) (string, error) {
 	var buf bytes.Buffer
 	root.SetOut(&buf)
