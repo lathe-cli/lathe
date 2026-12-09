@@ -72,7 +72,7 @@ func NormalizeHostname(s string) string {
 
 func ParseHostname(raw string) (string, error) {
 	normalized := NormalizeHostname(raw)
-	invalid := errors.New("invalid hostname: use an HTTP or HTTPS hostname without credentials, a path, a query, or a fragment")
+	invalid := errors.New("invalid hostname: use an HTTP or HTTPS host without credentials, a query, a fragment, or relative path segments")
 	if normalized == "" {
 		return "", invalid
 	}
@@ -81,7 +81,7 @@ func ParseHostname(raw string) (string, error) {
 		value = "https://" + value
 	}
 	u, err := url.Parse(value)
-	if err != nil || u.Path != "" && u.Path != "/" || u.RawPath != "" {
+	if err != nil || !validHostnamePath(u) {
 		return "", invalid
 	}
 	host := strings.ToLower(u.Hostname())
@@ -101,6 +101,33 @@ func ParseHostname(raw string) (string, error) {
 		}
 	}
 	return normalized, nil
+}
+
+func validHostnamePath(u *url.URL) bool {
+	if u.RawPath != "" || u.EscapedPath() != u.Path {
+		return false
+	}
+	if u.Path == "" || u.Path == "/" {
+		return true
+	}
+	if strings.ContainsAny(u.Path, "%?#\\") {
+		return false
+	}
+	for _, r := range u.Path {
+		if r < 0x21 || r > 0x7e {
+			return false
+		}
+	}
+	trimmed := strings.TrimSuffix(u.Path, "/")
+	if !strings.HasPrefix(trimmed, "/") || trimmed == "" || strings.Contains(trimmed, "//") {
+		return false
+	}
+	for _, seg := range strings.Split(trimmed[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 type fileSnapshot struct {

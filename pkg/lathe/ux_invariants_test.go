@@ -7,6 +7,8 @@ import (
 	"github.com/lathe-cli/lathe/pkg/skillbundle"
 	"gopkg.in/yaml.v3"
 	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -146,4 +148,76 @@ func TestGeneratedJSONFlagDoesNotSelectOutputMode(t *testing.T) {
 	if code != 2 || out.Len() != 0 || json.Valid(stderr.Bytes()) || !strings.Contains(stderr.String(), "Detail:") || strings.Contains(stderr.String(), "unknown-secret-command") {
 		t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), stderr.String())
 	}
+}
+
+func TestStringFlagValueDoesNotFlipOutputMode(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query().Get("q")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+
+	manifest := []byte("cli:\n  name: demo\n  config_dir_env: FLAG_VAL_CONFIG_DIR\n")
+	mount := func(root *cobra.Command) error {
+		return runtime.BuildFlat(root, "demo", []runtime.CommandSpec{
+			{
+				Group:    "Repository",
+				Use:      "repo-search",
+				Method:   "GET",
+				PathTpl:  "/search",
+				Security: &runtime.SecurityHint{Public: true},
+				Params:   []runtime.ParamSpec{{Name: "q", Flag: "q", In: runtime.InQuery, GoType: "string"}},
+			},
+			{
+				Group:   "Repository",
+				Use:     "private-search",
+				Method:  "GET",
+				PathTpl: "/private-search",
+				Params:  []runtime.ParamSpec{{Name: "q", Flag: "q", In: runtime.InQuery, GoType: "string"}},
+			},
+		})
+	}
+	t.Setenv("FLAG_VAL_CONFIG_DIR", t.TempDir())
+
+	for _, value := range []string{"--json", "-ojson"} {
+		t.Run("success/"+value, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			code := run(RunOptions{Manifest: manifest, Mount: mount}, []string{"repository", "repo-search", "--hostname", srv.URL, "--q", value}, &out, &stderr)
+			if code != runtime.ExitOK || stderr.Len() != 0 {
+				t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), stderr.String())
+			}
+			if gotQuery != value {
+				t.Fatalf("query=%q want %q", gotQuery, value)
+			}
+			if json.Valid(out.Bytes()) || !strings.Contains(out.String(), "OK") {
+				t.Fatalf("expected table output, got %q", out.String())
+			}
+		})
+	}
+
+	t.Run("auth failure keeps human format", func(t *testing.T) {
+		var out, stderr bytes.Buffer
+		code := run(RunOptions{Manifest: manifest, Mount: mount}, []string{"repository", "private-search", "--q", "--json"}, &out, &stderr)
+		if code != runtime.ExitNotAuthenticated || out.Len() != 0 || json.Valid(stderr.Bytes()) || !strings.Contains(stderr.String(), "Error:") {
+			t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), stderr.String())
+		}
+	})
+
+	t.Run("flag parse failure skips string flag value", func(t *testing.T) {
+		var out, stderr bytes.Buffer
+		code := run(RunOptions{Manifest: manifest, Mount: mount}, []string{"repository", "repo-search", "--q", "--json", "--unknown-flag"}, &out, &stderr)
+		if code != runtime.ExitUsage || out.Len() != 0 || json.Valid(stderr.Bytes()) || !strings.Contains(stderr.String(), "Error:") {
+			t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), stderr.String())
+		}
+	})
+
+	t.Run("flag parse failure honors explicit output json after string flag", func(t *testing.T) {
+		var out, stderr bytes.Buffer
+		code := run(RunOptions{Manifest: manifest, Mount: mount}, []string{"repository", "repo-search", "--q", "--json", "--unknown-flag", "-o", "json"}, &out, &stderr)
+		if code != runtime.ExitUsage || out.Len() != 0 || !json.Valid(stderr.Bytes()) {
+			t.Fatalf("exit=%d out=%q stderr=%q", code, out.String(), stderr.String())
+		}
+	})
 }

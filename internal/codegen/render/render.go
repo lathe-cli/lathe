@@ -138,6 +138,7 @@ func RenderSkillBundlePackage(skillDir, cliName string) error {
 		return err
 	}
 	var output Output
+	output.legacySkillRoot = skillDir
 	if err := output.bundle(files, cliName); err != nil {
 		return err
 	}
@@ -145,11 +146,12 @@ func RenderSkillBundlePackage(skillDir, cliName string) error {
 }
 
 type Output struct {
-	reports    []string
-	files      map[string][]byte
-	remove     []string
-	skillRoot  string
-	skillFiles map[string]skillFile
+	reports         []string
+	files           map[string][]byte
+	remove          []string
+	skillRoot       string
+	legacySkillRoot string
+	skillFiles      map[string]skillFile
 }
 
 func (o *Output) goFile(path string, tmpl *template.Template, data any) error {
@@ -321,10 +323,121 @@ func hasGeneratedMarker(data []byte) bool {
 }
 
 func validateOwnedPackage(root string) error {
+	return validateOwnedPackageWithSkillRoot(root, "")
+}
+
+type legacyBundlePolicy struct {
+	active bool
+	files  map[string][][sha256.Size]byte
+}
+
+func loadLegacyBundlePolicy(bundleRoot, skillRoot string) (legacyBundlePolicy, error) {
+	genPath := filepath.Join(SkillBundleDir, "skillbundle_gen.go")
+	info, err := os.Lstat(genPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return legacyBundlePolicy{}, nil
+		}
+		return legacyBundlePolicy{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return legacyBundlePolicy{}, nil
+	}
+	genData, err := os.ReadFile(genPath)
+	if err != nil {
+		return legacyBundlePolicy{}, err
+	}
+	if !hasGeneratedMarker(genData) || !bytes.Contains(genData, []byte(fmt.Sprintf("\nconst Root = %q\n", filepath.Base(bundleRoot)))) {
+		return legacyBundlePolicy{}, nil
+	}
+	candidates := []string{}
+	if skillRoot != "" {
+		candidates = append(candidates, skillRoot)
+	}
+	defaultSkillRoot := filepath.Join("skills", filepath.Base(bundleRoot))
+	if defaultSkillRoot != skillRoot {
+		candidates = append(candidates, defaultSkillRoot)
+	}
+	for _, candidate := range candidates {
+		info, err := os.Lstat(candidate)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return legacyBundlePolicy{}, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return legacyBundlePolicy{}, nil
+		}
+		if err := verifySkillDirectoryOwned(candidate); err != nil {
+			return legacyBundlePolicy{}, nil
+		}
+		allowed := map[string][][sha256.Size]byte{}
+		if err := filepath.WalkDir(candidate, func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if path == candidate {
+				return nil
+			}
+			if strings.HasPrefix(entry.Name(), ".") {
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if !entry.Type().IsRegular() {
+				return nil
+			}
+			rel, err := filepath.Rel(candidate, path)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			slash := filepath.ToSlash(rel)
+			digests := [][sha256.Size]byte{sha256.Sum256(data)}
+			if filepath.Ext(rel) == ".md" {
+				digests = append(digests, sha256.Sum256(normalizeSkillMarkdown(data)))
+			}
+			allowed[slash] = digests
+			return nil
+		}); err != nil {
+			return legacyBundlePolicy{}, err
+		}
+		return legacyBundlePolicy{active: true, files: allowed}, nil
+	}
+	return legacyBundlePolicy{active: true}, nil
+}
+
+func isLegacySkillBundleDir(rel string) bool {
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	switch {
+	case rel == "agents", strings.HasPrefix(rel, "agents/"),
+		rel == "assets", strings.HasPrefix(rel, "assets/"),
+		rel == "references", strings.HasPrefix(rel, "references/"),
+		rel == "scripts", strings.HasPrefix(rel, "scripts/"):
+		return true
+	default:
+		return false
+	}
+}
+
+func validateOwnedPackageWithSkillRoot(root, skillRoot string) error {
 	if err := validateGeneratedPath(root); err != nil {
 		return err
 	}
 	ownership := bundleOwnership{}
+	legacy := legacyBundlePolicy{}
 	if filepath.Dir(root) == SkillBundleDir {
 		path := filepath.Join(root, bundleOwnerFile)
 		info, err := os.Lstat(path)
@@ -339,7 +452,12 @@ func validateOwnedPackage(root string) error {
 			if err := json.Unmarshal(data, &ownership); err != nil || ownership.Marker != generatedMarker {
 				return fmt.Errorf("invalid Skill bundle ownership file: %s", path)
 			}
-		} else if !os.IsNotExist(err) {
+		} else if os.IsNotExist(err) {
+			legacy, err = loadLegacyBundlePolicy(root, skillRoot)
+			if err != nil {
+				return err
+			}
+		} else {
 			return err
 		}
 	}
@@ -363,13 +481,24 @@ func validateOwnedPackage(root string) error {
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
 			if root == SkillBundleDir && filepath.Dir(path) == root {
-				if err := validateOwnedPackage(path); err != nil {
+				if err := validateOwnedPackageWithSkillRoot(path, skillRoot); err != nil {
 					return err
 				}
 				return filepath.SkipDir
 			}
 			for file := range ownership.Files {
 				if strings.HasPrefix(file, rel+"/") {
+					return nil
+				}
+			}
+			if legacy.active {
+				if legacy.files != nil {
+					for file := range legacy.files {
+						if strings.HasPrefix(file, rel+"/") {
+							return nil
+						}
+					}
+				} else if isLegacySkillBundleDir(rel) {
 					return nil
 				}
 			}
@@ -387,6 +516,15 @@ func validateOwnedPackage(root string) error {
 		}
 		if hash, ok := ownership.Files[rel]; ok && hash == fmt.Sprintf("%x", sha256.Sum256(data)) {
 			return nil
+		}
+		if legacy.active {
+			if legacy.files != nil {
+				if digests, ok := legacy.files[rel]; ok && slices.Contains(digests, sha256.Sum256(data)) {
+					return nil
+				}
+			} else if _, err := normalizeSkillRel(rel); err == nil {
+				return nil
+			}
 		}
 		if filepath.Dir(rel) == "." && hasGeneratedMarker(data) {
 			return nil
@@ -406,8 +544,12 @@ func (o *Output) Write() error {
 	if err := validateGeneratedTree(); err != nil {
 		return err
 	}
+	legacySkillRoot := o.skillRoot
+	if legacySkillRoot == "" {
+		legacySkillRoot = o.legacySkillRoot
+	}
 	for _, root := range o.remove {
-		if err := validateOwnedPackage(root); err != nil {
+		if err := validateOwnedPackageWithSkillRoot(root, legacySkillRoot); err != nil {
 			return err
 		}
 	}

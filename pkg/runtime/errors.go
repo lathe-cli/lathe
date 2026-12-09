@@ -74,9 +74,10 @@ func NewError(code string, exitCode int, message, hint string, cause error) *Lat
 }
 
 type UsageFault struct {
-	Detail string
-	Hint   string
-	cause  error
+	Detail    string
+	Hint      string
+	cause     error
+	flagParse bool
 }
 
 func (e *UsageFault) Error() string { return e.Detail }
@@ -104,7 +105,7 @@ func InvalidOutputFormat(cmd *cobra.Command, formats ...string) *UsageFault {
 }
 
 func InvalidHostname(cmd *cobra.Command) *UsageFault {
-	return NewUsageFault(cmd, "--hostname requires a valid server hostname without credentials, a path, or a query", "")
+	return NewUsageFault(cmd, "--hostname requires a valid server host without credentials, a query, a fragment, or relative path segments", "")
 }
 
 func UnknownSubcommand(cmd *cobra.Command, token string) *UsageFault {
@@ -185,6 +186,7 @@ func FlagUsageFault(cmd *cobra.Command, cause error) error {
 	}
 	fault := NewUsageFault(cmd, detail, "")
 	fault.cause = cause
+	fault.flagParse = true
 	return fault
 }
 
@@ -547,6 +549,10 @@ func FormatError(err error, format string, w io.Writer) int {
 }
 
 func Execute(cmd *cobra.Command) int {
+	return ExecuteArgs(cmd, nil)
+}
+
+func ExecuteArgs(cmd *cobra.Command, args []string) int {
 	cmd.SilenceErrors = true
 	matched, err := cmd.ExecuteC()
 	if err == nil {
@@ -559,9 +565,15 @@ func Execute(cmd *cobra.Command) int {
 	if matched == nil {
 		matched = cmd
 	}
-	format, _ := OutputMode(matched, true)
-	if format == "" {
-		format, _ = cmd.Root().PersistentFlags().GetString("output")
+	var fault *UsageFault
+	if ((errors.As(err, &fault) && fault.flagParse) || matched.DisableFlagParsing) && len(args) > 0 {
+		return FormatError(err, errorOutputFormatForCommand(matched, args), cmd.ErrOrStderr())
+	}
+	format, modeErr := OutputMode(matched, true)
+	if modeErr != nil || format == "" {
+		if out, _ := cmd.Root().PersistentFlags().GetString("output"); out != "" {
+			format = NormalizeOutputFormat(out)
+		}
 	}
 	return FormatError(err, format, cmd.ErrOrStderr())
 }
