@@ -22,9 +22,27 @@ type swaggerDoc struct {
 	Produces            []string                           `json:"produces"`
 	Definitions         map[string]*schemaNode             `json:"definitions"`
 	SecurityDefinitions map[string]document.SecurityScheme `json:"securityDefinitions"`
-	Paths               map[string]map[string]operation    `json:"paths"`
+	Paths               map[string]*pathItem               `json:"paths"`
 	Security            []map[string][]string              `json:"security"`
 	BasePath            string                             `json:"basePath"`
+}
+
+type pathItem struct {
+	Parameters []parameter `json:"parameters"`
+	Get        *operation  `json:"get"`
+	Post       *operation  `json:"post"`
+	Put        *operation  `json:"put"`
+	Delete     *operation  `json:"delete"`
+	Patch      *operation  `json:"patch"`
+	Head       *operation  `json:"head"`
+	Options    *operation  `json:"options"`
+}
+
+func (p *pathItem) operations() map[string]*operation {
+	if p == nil {
+		return nil
+	}
+	return map[string]*operation{"get": p.Get, "post": p.Post, "put": p.Put, "delete": p.Delete, "patch": p.Patch, "head": p.Head, "options": p.Options}
 }
 
 type operationPath struct {
@@ -138,11 +156,10 @@ func applyEffectiveSecurity(doc *swaggerDoc) {
 		return
 	}
 	security := doc.Security
-	for _, methods := range doc.Paths {
-		for method, op := range methods {
-			if op.Security == nil {
+	for _, item := range doc.Paths {
+		for _, op := range item.operations() {
+			if op != nil && op.Security == nil {
 				op.Security = &security
-				methods[method] = op
 			}
 		}
 	}
@@ -157,7 +174,11 @@ func mergeDoc(dst *swaggerDoc, paths map[operationPath]map[string]operation, add
 	document.MergeNamed(dst.Definitions, add.Definitions, "definition", module, origin)
 	document.MergeNamed(dst.SecurityDefinitions, add.SecurityDefinitions, "security scheme", module, origin)
 	for _, path := range slices.Sorted(maps.Keys(add.Paths)) {
-		methods := add.Paths[path]
+		item := add.Paths[path]
+		if item == nil {
+			continue
+		}
+		methods := item.operations()
 		key := operationPath{path: path, basePath: basePath}
 		bucket, ok := paths[key]
 		if !ok {
@@ -165,7 +186,22 @@ func mergeDoc(dst *swaggerDoc, paths map[operationPath]map[string]operation, add
 			paths[key] = bucket
 		}
 		for _, m := range slices.Sorted(maps.Keys(methods)) {
-			op := methods[m]
+			raw := methods[m]
+			if raw == nil {
+				continue
+			}
+			op := *raw
+			inherited := make([]parameter, 0, len(item.Parameters))
+			seen := map[string]bool{}
+			for _, p := range op.Parameters {
+				seen[p.In+"\x00"+p.Name] = true
+			}
+			for _, p := range item.Parameters {
+				if !seen[p.In+"\x00"+p.Name] {
+					inherited = append(inherited, p)
+				}
+			}
+			op.Parameters = append(append([]parameter(nil), op.Parameters...), inherited...)
 			if _, exists := bucket[m]; exists {
 				fmt.Fprintf(os.Stderr, "warn: %s: duplicate %s %s in %s (kept first)\n", module, strings.ToUpper(m), path, origin)
 				continue
@@ -191,7 +227,7 @@ func toRawIR(name string, doc *swaggerDoc, paths map[operationPath]map[string]op
 		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.basePath, b.basePath))
 	}) {
 		methods := paths[path]
-		for _, m := range []string{"get", "post", "put", "delete", "patch"} {
+		for _, m := range []string{"get", "post", "put", "delete", "patch", "head", "options"} {
 			op, ok := methods[m]
 			if !ok {
 				continue

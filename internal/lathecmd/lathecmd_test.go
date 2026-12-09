@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -514,4 +516,43 @@ paths:
 	testutil.Require(t, strings.Contains(generated, `"Manage accounts"`), "destination tag description missing: %s", generated)
 	module := readCodegenFile(t, "skills/acmectl/references/modules/acme.md")
 	testutil.Require(t, strings.Contains(module, "## Accounts\n\n- Description: Manage accounts\n\n"), "destination tag missing from Skill: %s", module)
+}
+
+func TestCodegenZeroSilentDropProperty(t *testing.T) {
+	t.Chdir(t.TempDir())
+	seedCodegenProject(t, true)
+	original := readCodegenFile(t, "specs/sources.yaml")
+	r := rand.New(rand.NewSource(261))
+	for i := 0; i < 32; i++ {
+		name := fmt.Sprintf("unknown_%x", r.Uint64())
+		for _, body := range []string{original + name + ": true\n", strings.Replace(original, "backend:", name+":", 1), original + "---\n" + name + ": true\n"} {
+			writeCodegenFile(t, "specs/sources.yaml", body)
+			if err := runTestCodegen(); err == nil {
+				t.Fatalf("accepted source %q", body)
+			}
+		}
+		writeCodegenFile(t, "specs/sources.yaml", original)
+		writeCodegenFile(t, "overlays/"+name+".yaml", "commands: {}\n")
+		if err := runTestCodegen("-overlay", "overlays"); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatal(err)
+		}
+		testutil.NoError(t, os.Remove("overlays/"+name+".yaml"))
+		writeCodegenFile(t, "overlays/acme.yaml", "commands:\n  "+name+":\n    short: List users\n")
+		if err := runTestCodegen("-overlay", "overlays"); err == nil {
+			t.Fatalf("accepted selector %q", name)
+		}
+		testutil.NoError(t, os.Remove("overlays/acme.yaml"))
+	}
+	if _, err := os.Stat("internal/generated"); !os.IsNotExist(err) {
+		t.Fatalf("generation mutated output: %v", err)
+	}
+}
+
+func TestVersionRejectsExtraArguments(t *testing.T) {
+	for _, name := range []string{"version", "--version", "-v"} {
+		var out bytes.Buffer
+		if err := RunWithOutput([]string{name, "extra"}, &out); err == nil || out.Len() != 0 {
+			t.Fatalf("%s: %v, %q", name, err, out.String())
+		}
+	}
 }

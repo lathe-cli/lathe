@@ -41,6 +41,9 @@ func runWithOutputs(args []string, stdout io.Writer, stderr io.Writer) error {
 	case "skill":
 		return RunSkill(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
+		if len(args) != 1 {
+			return fmt.Errorf("lathe version accepts no arguments; use lathe version")
+		}
 		version, commit, date := lathe.VersionInfo()
 		fmt.Fprintf(stdout, "lathe %s (%s, %s)\n", version, commit, date)
 		return nil

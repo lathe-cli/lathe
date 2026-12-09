@@ -1,6 +1,8 @@
 package overlay
 
 import (
+	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"testing"
@@ -188,6 +190,22 @@ func TestLoadDirStrictFields(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "api.yaml"), input)
 		if _, err := LoadDir(dir); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestOverlayZeroSilentDropProperty(t *testing.T) {
+	dir := t.TempDir()
+	r := rand.New(rand.NewSource(261))
+	for i := 0; i < 100; i++ {
+		field := fmt.Sprintf("unknown_%x", r.Uint64())
+		for _, body := range []string{field + ": true\n", "commands:\n  List:\n    " + field + ": true\n", "commands: {}\n---\n" + field + ": true\n", "commands: {}\n---\n"} {
+			writeFile(t, filepath.Join(dir, "demo.yaml"), body)
+			_, first := LoadDir(dir)
+			_, second := LoadDir(dir)
+			if first == nil || second == nil || first.Error() != second.Error() {
+				t.Fatalf("input %q: %v / %v", body, first, second)
+			}
 		}
 	}
 }

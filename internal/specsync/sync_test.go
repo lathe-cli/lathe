@@ -287,3 +287,49 @@ printf 'x\n' >> "$LATHE_FAKE_BUF_LOG"
 		t.Fatalf("digest mismatch error = %v", err)
 	}
 }
+
+func TestFailedSyncPreservesPublishedCache(t *testing.T) {
+	root := t.TempDir()
+	cache := t.TempDir()
+	testutil.NoError(t, os.WriteFile(filepath.Join(root, "api.json"), []byte("valid"), 0o644))
+	src := &sourceconfig.Source{Name: "demo", LocalPath: root, Backend: sourceconfig.BackendSwagger, Swagger: &sourceconfig.SwaggerConfig{Files: []string{"api.json"}}}
+	cfg := &sourceconfig.Config{Sources: map[string]*sourceconfig.Source{"demo": src}}
+	testutil.NoError(t, Sync(cfg, Options{CacheRoot: cache}))
+	file := filepath.Join(cache, SyncSubdir, "demo", "api.json")
+	before, err := os.ReadFile(filepath.Join(cache, SyncSubdir, "demo", StateFile))
+	testutil.NoError(t, err)
+	testutil.NoError(t, os.Remove(filepath.Join(root, "api.json")))
+	if err := Sync(cfg, Options{CacheRoot: cache}); err == nil {
+		t.Fatal("missing source accepted")
+	}
+	data, err := os.ReadFile(file)
+	testutil.NoError(t, err)
+	if string(data) != "valid" {
+		t.Fatalf("old cache: %q", data)
+	}
+	after, err := os.ReadFile(filepath.Join(cache, SyncSubdir, "demo", StateFile))
+	testutil.NoError(t, err)
+	if !bytes.Equal(before, after) {
+		t.Fatal("failed sync changed state")
+	}
+}
+
+func TestInterruptedSyncRestoresBackupBeforeFailure(t *testing.T) {
+	root, cache := t.TempDir(), t.TempDir()
+	src := &sourceconfig.Source{Name: "demo", LocalPath: root, Backend: sourceconfig.BackendSwagger, Swagger: &sourceconfig.SwaggerConfig{Files: []string{"api.json"}}}
+	cfg := &sourceconfig.Config{Sources: map[string]*sourceconfig.Source{"demo": src}}
+	testutil.NoError(t, os.WriteFile(filepath.Join(root, "api.json"), []byte("valid"), 0o644))
+	testutil.NoError(t, Sync(cfg, Options{CacheRoot: cache}))
+	dir := filepath.Join(cache, SyncSubdir, "demo")
+	testutil.NoError(t, os.Rename(dir, filepath.Join(cache, SyncSubdir, ".demo.previous")))
+	testutil.NoError(t, os.Remove(filepath.Join(root, "api.json")))
+	if err := Sync(cfg, Options{CacheRoot: cache}); err == nil {
+		t.Fatal("missing source accepted")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "api.json"))
+	testutil.NoError(t, err)
+	if string(data) != "valid" {
+		t.Fatalf("restored cache: %q", data)
+	}
+	testutil.NoError(t, VerifyState(dir, src))
+}

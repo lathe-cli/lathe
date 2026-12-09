@@ -1,7 +1,3 @@
-// Package app models the generated CLI application that one codegen run is
-// about to emit. Outputs are collected into an App first and written together,
-// so a failing input never leaves partially generated output behind. The model
-// is internal to codegen; it is not a stable extension API.
 package app
 
 import (
@@ -15,7 +11,6 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-// App is the complete set of generated outputs for one codegen run.
 type App struct {
 	Manifest  *config.Manifest
 	Modules   []Module
@@ -23,7 +18,6 @@ type App struct {
 	Skill     *Skill
 }
 
-// Module is one generated command module and how it mounts on the root command.
 type Module struct {
 	Source     string
 	CLIName    string
@@ -32,7 +26,6 @@ type Module struct {
 	Provenance runtime.SourceProvenance
 }
 
-// Skill is the optional generated Skill directory output.
 type Skill struct {
 	Dir     string
 	Include render.SkillInclude
@@ -209,10 +202,11 @@ func (a *App) Write() error {
 	if err := a.Validate(); err != nil {
 		return err
 	}
+	var output render.Output
 	mounts := make([]render.ModuleMount, 0, len(a.Modules))
 	sources := make([]runtime.SourceProvenance, 0, len(a.Modules))
 	for _, m := range a.Modules {
-		if err := render.RenderModule(m.Source, m.CLIName, m.Specs, nil); err != nil {
+		if err := output.Module(m.Source, m.CLIName, m.Specs); err != nil {
 			return err
 		}
 		mounts = append(mounts, render.ModuleMount{Name: m.Source, Flat: m.Flat})
@@ -222,25 +216,19 @@ func (a *App) Write() error {
 	if a.Skill != nil && a.Skill.Bundle {
 		opts.SkillBundle = &render.SkillBundleMount{Root: render.SkillDirName(a.Manifest.CLI.Name)}
 	}
-	if len(a.Workflows) > 0 {
-		opts.Workflows = true
-		if err := render.RenderWorkflows(a.Workflows); err != nil {
-			return err
-		}
-	} else if err := render.RemoveWorkflowsPackage(); err != nil {
+	opts.Workflows = len(a.Workflows) > 0
+	if err := output.Workflows(a.Workflows); err != nil {
 		return err
 	}
-	if err := render.RenderModulesGenWithOptions(mounts, opts); err != nil {
+	if err := output.ModulesGen(mounts, opts); err != nil {
 		return err
 	}
 	if a.Skill == nil {
-		return render.RemoveSkillBundlePackage()
-	}
-	if err := render.RenderSkillDirectoryWithInclude(a.Skill.Dir, a.Manifest, a.Skill.Modules, a.Skill.Include); err != nil {
+		if err := output.Skill("", nil, nil, render.SkillInclude{}, false); err != nil {
+			return err
+		}
+	} else if err := output.Skill(a.Skill.Dir, a.Manifest, a.Skill.Modules, a.Skill.Include, a.Skill.Bundle); err != nil {
 		return err
 	}
-	if !a.Skill.Bundle {
-		return render.RemoveSkillBundlePackage()
-	}
-	return render.RenderSkillBundlePackage(a.Skill.Dir, a.Manifest.CLI.Name)
+	return output.Write()
 }

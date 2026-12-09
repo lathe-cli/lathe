@@ -113,6 +113,9 @@ func toRawIR(name string, doc *oas3Doc, paths map[operationPath]map[string]*oper
 	for _, path := range keys {
 		for _, method := range slices.Sorted(maps.Keys(paths[path])) {
 			op := paths[path][method]
+			if op == nil {
+				continue
+			}
 			mod.Operations = append(mod.Operations, convertOp(op, method, path.path, op.pathParams, doc.Security, schemes))
 		}
 	}
