@@ -27,24 +27,35 @@ func newSkillCommand(opts kitupcobra.Options) *cobra.Command {
 	info := kitup.ValidateSkillBundle(opts.Bundle)
 	opts.SkillName = info.SkillName
 	cmd := kitupcobra.NewSkillCommand(opts)
+	cmd.Args = runtime.UsageSubcommands
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+	install, _, _ := cmd.Find([]string{"install"})
+	install.Args = runtime.UsageArgs(cobra.NoArgs)
+	install.Flags().Bool("json", false, "Emit installation JSON")
+	install.RunE = func(cmd *cobra.Command, _ []string) error { return runInstall(cmd, opts) }
 	oldStatus, _, _ := cmd.Find([]string{"status"})
 	cmd.RemoveCommand(oldStatus)
 	var captured bytes.Buffer
 	statusOpts := opts
 	statusOpts.Out = &captured
 	status := kitupcobra.NewStatusCommand(statusOpts)
+	status.Args = runtime.UsageArgs(cobra.NoArgs)
 	run := status.RunE
 	status.RunE = func(cmd *cobra.Command, args []string) error {
 		out := opts.Out
 		if out == nil {
 			out = cmd.OutOrStdout()
 		}
+		format, err := runtime.OutputMode(cmd, false)
+		if err != nil {
+			return err
+		}
 		jsonOutput, _ := cmd.Flags().GetBool("json")
 		var report kitup.StatusReport
 		var runErr error
 		if !info.Valid {
 			report = kitup.StatusReport{Installed: []kitup.InstalledTarget{}, Missing: []kitup.TargetResult{}, Conflicts: []kitup.TargetStatus{}, Errors: []kitup.ReportError{{Reason: info.ErrorCode}}}
-			runErr = fmt.Errorf("invalid bundled Skill: %s", info.ErrorCode)
+			runErr = runtime.NewOperationalError(runtime.StageLocal, "the bundled Skill is invalid", "rebuild the CLI with a valid Skill bundle", fmt.Errorf("invalid bundled Skill: %s", info.ErrorCode))
 		} else {
 			captured.Reset()
 			if err := cmd.Flags().Set("json", "true"); err != nil {
@@ -59,8 +70,12 @@ func newSkillCommand(opts kitupcobra.Options) *cobra.Command {
 				return err
 			}
 		}
-		if jsonOutput {
-			if err := json.NewEncoder(out).Encode(report); err != nil {
+		if format != "table" {
+			data, err := json.Marshal(report)
+			if err != nil {
+				return err
+			}
+			if err := runtime.FormatOutput(data, format, out, runtime.OutputHints{}); err != nil {
 				return err
 			}
 		} else {
@@ -113,4 +128,56 @@ func renderSkillStatus(out io.Writer, report kitup.StatusReport) {
 	for _, item := range report.Errors {
 		fmt.Fprintf(out, "error\t%s\n", item.Reason)
 	}
+}
+
+func runInstall(cmd *cobra.Command, opts kitupcobra.Options) error {
+	format, err := runtime.OutputMode(cmd, false)
+	if err != nil {
+		return err
+	}
+	scope, _ := cmd.Flags().GetString("scope")
+	agents, _ := cmd.Flags().GetStringArray("agent")
+	force, _ := cmd.Flags().GetBool("force")
+	yes, _ := cmd.Flags().GetBool("yes")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	parsed := kitup.ParseInstallFlags(kitup.InstallFlagValues{Scope: scope, ScopeSet: cmd.Flags().Changed("scope"), Agents: agents, Force: force, Yes: yes, DryRun: dryRun})
+	if err := kitup.InstallFlagError(parsed.Errors); err != nil {
+		return runtime.NewUsageFault(cmd, "invalid Skill installation options; inspect --scope and --agent", "")
+	}
+	out := opts.Out
+	if out == nil {
+		out = cmd.OutOrStdout()
+	}
+	stderr := opts.Err
+	if stderr == nil {
+		stderr = cmd.ErrOrStderr()
+	}
+	input := opts.In
+	if input == nil {
+		input = cmd.InOrStdin()
+	}
+	workflowOut := out
+	if format != "table" {
+		workflowOut = stderr
+	}
+	report, err := kitup.RunBundledSkillInstall(kitup.InstallWorkflowOptions{
+		InstallOptions: kitup.InstallOptions{BaseOptions: kitup.BaseOptions{Home: opts.Home, CWD: opts.CWD, HostsFile: opts.HostsFile}, AppID: opts.AppID, SkillBundle: opts.Bundle, Scope: parsed.Scope, Agents: parsed.Agents, Force: parsed.Force},
+		Yes:            parsed.Yes, DryRun: parsed.DryRun, StdinTTY: opts.StdinTTY, CurrentAgent: opts.CurrentAgent, DefaultScope: opts.DefaultScope, ScopeSet: cmd.Flags().Changed("scope"), PromptScope: true, In: input, Out: workflowOut, Err: stderr,
+	})
+	if err != nil {
+		return runtime.NewOperationalError(runtime.StageLocal, "Skill installation failed", "inspect the install target and its permissions", err)
+	}
+	if format != "table" {
+		data, err := json.Marshal(report)
+		if err != nil {
+			return err
+		}
+		if err = runtime.FormatOutput(data, format, out, runtime.OutputHints{}); err != nil {
+			return err
+		}
+	}
+	if err := kitup.InstallWorkflowError(report); err != nil {
+		return runtime.NewOperationalError(runtime.StageLocal, "Skill installation did not complete", "inspect the installation report before continuing", err)
+	}
+	return nil
 }

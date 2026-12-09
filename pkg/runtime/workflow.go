@@ -77,7 +77,7 @@ func buildWorkflowCmd(spec WorkflowSpec) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			format, _ := cmd.Root().PersistentFlags().GetString("output")
 			if _, ok := lookupFormatter(format); !ok {
-				return UsageError(cmd, WithUsageDetail(fmt.Errorf("unsupported output format"), outputFormatDetail()))
+				return UsageError(cmd, InvalidOutputFormat(cmd))
 			}
 			if err := resolveSafeInputFlags(cmd, spec.Params, vals); err != nil {
 				return UsageError(cmd, err)
@@ -100,10 +100,13 @@ func buildWorkflowCmd(spec WorkflowSpec) *cobra.Command {
 				var marshalErr error
 				data, marshalErr = json.Marshal(result)
 				if marshalErr != nil {
-					return marshalErr
+					return NewOperationalError(StageRemoteSucceeded, "cannot encode the workflow result", "", marshalErr)
 				}
 			}
-			return FormatOutput(data, format, cmd.OutOrStdout(), spec.Output)
+			if err := FormatCommandOutput(cmd, data, format, spec.Output); err != nil {
+				return NewOperationalError(StageRemoteSucceeded, "cannot render the workflow result", "", err)
+			}
+			return nil
 		},
 	}
 	configureParamFlagAliases(cmd, spec.Params)
@@ -130,7 +133,15 @@ func executeWorkflow(cmd *cobra.Command, spec WorkflowSpec, vals map[string]any)
 			stepResult.Status = "failed"
 			result.Status = "failed"
 			result.Steps = append(result.Steps, stepResult)
-			return result, nil, &WorkflowError{StepID: step.ID, Err: err, Result: result}
+			known := apiErrorWithKnownDetail(step.Operation, err)
+			classified := ClassifyError(known)
+			detail := classified.Detail
+			if detail == "" {
+				detail = classified.Message
+			}
+			op := NewOperationalError(StageWorkflowStep, detail, "inspect the failed step and completed steps before running the workflow again", known)
+			op.Code, op.ExitCode, op.StepID = classified.Code, classified.ExitCode, step.ID
+			return result, nil, &WorkflowError{StepID: step.ID, Err: op, Result: result}
 		}
 		skip := func() {
 			state.skipped[step.ID] = true
@@ -196,11 +207,11 @@ func executeWorkflow(cmd *cobra.Command, spec WorkflowSpec, vals map[string]any)
 		if errors.Is(err, errStepSkipped) {
 			return result, nil, nil
 		}
-		return result, nil, err
+		return result, nil, NewOperationalError(StageRemoteSucceeded, "cannot resolve the workflow output", "", err)
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
-		return result, nil, err
+		return result, nil, NewOperationalError(StageRemoteSucceeded, "cannot resolve the workflow output", "", err)
 	}
 	return result, data, nil
 }

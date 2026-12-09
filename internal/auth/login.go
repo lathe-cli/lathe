@@ -2,7 +2,7 @@ package auth
 
 import (
 	"bufio"
-	"errors"
+	"context"
 	"fmt"
 	"io"
 	"maps"
@@ -32,24 +32,29 @@ func newLogin(m *config.Manifest) *cobra.Command {
 		Args:  runtime.UsageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SetContext(runtime.WithAccessSession(cmd.Context()))
+			input := cmd.InOrStdin()
+			reader := bufio.NewReader(input)
 			hostname := rootString(cmd, "hostname")
 			insecure := rootBool(cmd, "insecure")
 			if hostname == "" && !withToken {
-				fmt.Fprint(os.Stderr, "? Hostname: ")
-				line, err := readLine(os.Stdin)
+				fmt.Fprint(cmd.ErrOrStderr(), "? Hostname: ")
+				line, err := readLine(reader)
 				if err != nil {
 					return err
 				}
 				hostname = strings.TrimSpace(line)
 			}
 			if hostname == "" {
-				return runtime.UsageError(cmd, errors.New("hostname is required (use --hostname)"))
+				return runtime.InvalidHostname(cmd)
 			}
 			hostname = config.NormalizeHostname(hostname)
+			if hostname == "" {
+				return runtime.InvalidHostname(cmd)
+			}
 			authType = strings.ToLower(strings.TrimSpace(authType))
 			if deviceAuth {
 				if cmd.Flags().Changed("auth-type") && authType != "oauth" {
-					return runtime.UsageError(cmd, fmt.Errorf("--device-auth cannot be used with --auth-type %s", authType))
+					return runtime.NewUsageFault(cmd, "--device-auth requires --auth-type oauth", "")
 				}
 				authType = "oauth"
 			}
@@ -77,21 +82,21 @@ func newLogin(m *config.Manifest) *cobra.Command {
 			entry := config.HostEntry{AuthType: authType, Insecure: insecure, CloudflareAccess: chosenAccess}
 			switch authType {
 			case "", "bearer":
-				token, err := readSecret("authentication token", withToken)
+				token, err := readSecret(input, reader, cmd.ErrOrStderr(), "authentication token", withToken)
 				if err != nil {
 					return err
 				}
 				if token == "" {
-					return runtime.UsageError(cmd, errors.New("empty token"))
+					return runtime.NewUsageFault(cmd, "authentication token must not be empty", "")
 				}
 				entry.OAuthToken = token
 			case "apikey":
-				key, err := readSecret("API key", withToken)
+				key, err := readSecret(input, reader, cmd.ErrOrStderr(), "API key", withToken)
 				if err != nil {
 					return err
 				}
 				if key == "" {
-					return runtime.UsageError(cmd, errors.New("empty API key"))
+					return runtime.NewUsageFault(cmd, "API key must not be empty", "")
 				}
 				entry.APIKey = key
 				entry.APIKeyHeader = m.Auth.APIKeyHeader
@@ -100,8 +105,8 @@ func newLogin(m *config.Manifest) *cobra.Command {
 					if header == "" {
 						header = "X-API-Key"
 					}
-					fmt.Fprintf(os.Stderr, "? Header name [%s]: ", header)
-					line, err := readLine(os.Stdin)
+					fmt.Fprintf(cmd.ErrOrStderr(), "? Header name [%s]: ", header)
+					line, err := readLine(reader)
 					if err != nil {
 						return err
 					}
@@ -110,23 +115,26 @@ func newLogin(m *config.Manifest) *cobra.Command {
 					}
 				}
 			case "basic":
-				fmt.Fprint(os.Stderr, "? Username: ")
-				uline, err := readLine(os.Stdin)
+				if withToken {
+					return runtime.NewUsageFault(cmd, "--with-token supports bearer and apikey authentication", "")
+				}
+				fmt.Fprint(cmd.ErrOrStderr(), "? Username: ")
+				uline, err := readLine(reader)
 				if err != nil {
 					return err
 				}
 				entry.BasicUser = strings.TrimSpace(uline)
 				if entry.BasicUser == "" {
-					return runtime.UsageError(cmd, errors.New("empty username"))
+					return runtime.NewUsageFault(cmd, "username must not be empty", "")
 				}
-				pass, err := readSecret("Password", false)
+				pass, err := readSecret(input, reader, cmd.ErrOrStderr(), "Password", false)
 				if err != nil {
 					return err
 				}
 				entry.BasicPassword = pass
 			case "oauth":
 				if withToken {
-					return runtime.UsageError(cmd, errors.New("--with-token cannot be used with --auth-type oauth"))
+					return runtime.NewUsageFault(cmd, "--with-token cannot be used with --auth-type oauth", "")
 				}
 				var err error
 				entry, err = oauthDeviceLogin(cmd, m, hostname, provider, opts, chosenAccess, noBrowser)
@@ -134,7 +142,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 					return err
 				}
 			default:
-				return runtime.UsageError(cmd, fmt.Errorf("unknown auth type: %q (use bearer, apikey, basic, or oauth)", authType))
+				return runtime.NewUsageFault(cmd, "--auth-type accepts: bearer, apikey, basic, oauth", "")
 			}
 
 			if !skipValidate {
@@ -145,15 +153,15 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				result, err := validateWithAuth(cmd.Context(), hostname, auth, m.Auth.Validate, opts)
 				if err != nil {
 					if !chosenAccess && !insecure && strings.Contains(err.Error(), "tls:") {
-						return fmt.Errorf("credential validation failed against %s: %w\n\nThe server uses a self-signed or non-standard certificate.\nRe-run with --insecure to skip TLS verification (the choice is persisted per host)", hostname, err)
+						return runtime.NewOperationalError(runtime.StagePreRequest, "credential validation failed because TLS verification failed", "inspect the server certificate and trusted certificate authorities", err)
 					}
-					return fmt.Errorf("credential validation failed against %s: %w", hostname, err)
+					return runtime.NewOperationalError(runtime.StagePreRequest, "credential validation failed", "inspect the hostname, credentials, and server availability", err)
 				}
 				if result.Username != "" {
 					entry.User = result.Username
 				}
 				if entry.User != "" {
-					fmt.Fprintf(os.Stderr, "✓ Authenticated as %s\n", entry.User)
+					fmt.Fprintf(cmd.ErrOrStderr(), "✓ Authenticated as %s\n", entry.User)
 				}
 			}
 
@@ -199,29 +207,23 @@ func newLogin(m *config.Manifest) *cobra.Command {
 	return cmd
 }
 
-func readSecret(prompt string, fromStdin bool) (string, error) {
+func readSecret(input io.Reader, reader *bufio.Reader, stderr io.Writer, prompt string, fromStdin bool) (string, error) {
 	if fromStdin {
-		data, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(string(data)), nil
+		data, err := io.ReadAll(reader)
+		return strings.TrimSpace(string(data)), err
 	}
-	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Fprintf(os.Stderr, "? Paste your %s: ", prompt)
-		s, err := readPasswordRobust()
-		fmt.Fprintln(os.Stderr)
-		return s, err
+	if file, ok := input.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+		fmt.Fprintf(stderr, "? Paste your %s: ", prompt)
+		value, err := readPasswordRobust(file)
+		fmt.Fprintln(stderr)
+		return value, err
 	}
-	line, err := readLine(os.Stdin)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
+	line, err := readLine(reader)
+	return strings.TrimSpace(line), err
 }
 
-func readPasswordRobust() (s string, err error) {
-	fd := int(os.Stdin.Fd())
+func readPasswordRobust(input *os.File) (s string, err error) {
+	fd := int(input.Fd())
 	state, rawErr := term.MakeRaw(fd)
 	if rawErr != nil {
 
@@ -237,7 +239,7 @@ func readPasswordRobust() (s string, err error) {
 	var buf []byte
 	scratch := make([]byte, 1)
 	for {
-		_, err := os.Stdin.Read(scratch)
+		_, err := input.Read(scratch)
 		if err != nil {
 			if err == io.EOF {
 				break
@@ -248,9 +250,9 @@ func readPasswordRobust() (s string, err error) {
 		case '\r', '\n':
 			return strings.TrimSpace(string(buf)), nil
 		case 3:
-			return "", errors.New("interrupted")
+			return "", context.Canceled
 		case 4:
-			return "", errors.New("interrupted")
+			return "", context.Canceled
 		case 127, '\b':
 			if len(buf) > 0 {
 				buf = buf[:len(buf)-1]
@@ -263,7 +265,10 @@ func readPasswordRobust() (s string, err error) {
 }
 
 func readLine(r io.Reader) (string, error) {
-	br := bufio.NewReader(r)
+	br, ok := r.(*bufio.Reader)
+	if !ok {
+		br = bufio.NewReader(r)
+	}
 	line, err := br.ReadString('\n')
 	if err != nil && err != io.EOF {
 		return "", err

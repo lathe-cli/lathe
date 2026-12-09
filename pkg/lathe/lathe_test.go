@@ -212,7 +212,7 @@ func TestRunMachineErrorContract(t *testing.T) {
 				}
 				testutil.NoError(t, yaml.Unmarshal(stderr.Bytes(), &env))
 				testutil.Require(t, env.Error.Code == tc.wantCode && env.Error.Message != "" && env.Error.Hint != "", "error = %#v", env.Error)
-				testutil.Require(t, env.Error.Detail == "", "detail must stay empty for %s errors, got %q", tc.name, env.Error.Detail)
+				testutil.Require(t, tc.wantCode != runtime.CodeUsage || env.Error.Detail != "", "usage detail must be static and non-empty for %s", tc.name)
 				testutil.Require(t, tc.status == 0 || env.Error.HTTP != nil && env.Error.HTTP.Status == tc.status, "http context = %#v, want status %d", env.Error.HTTP, tc.status)
 				for _, secret := range []string{"unknown-secret-command", "upstream-secret", "/private"} {
 					if strings.Contains(stderr.String(), secret) {

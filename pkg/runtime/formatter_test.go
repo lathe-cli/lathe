@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/spf13/cobra"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"unicode"
 
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
@@ -285,4 +288,118 @@ func TestRegisterFormatter_ConcurrentAccess(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestTableTerminalSafety(t *testing.T) {
+	for _, sequence := range []string{"\x1b[31mred\x1b[0m", "\x1b]52;c;clipboard\a", "\x1b]52;c;clipboard\x1b\\", "\u009d52;c;clipboard\u009c", "\u009b31mred\u009b0m", "\u202e\u2066\u2069\x00\x07"} {
+		var fallback bytes.Buffer
+		if err := FormatOutput([]byte("before"+sequence+"after"), "table", &fallback, OutputHints{}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(fallback.String(), "\x1b\a\u009b\u009d\u009c\u202e\u2066\u2069\x00") || strings.Contains(fallback.String(), "clipboard") {
+			t.Fatalf("unsafe non-JSON table: %q", fallback.String())
+		}
+		data, err := json.Marshal([]map[string]string{{"name": "before" + sequence + "after\r\n\tend", "state": "ok"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := FormatOutput(data, "table", &out, OutputHints{DefaultColumns: []string{"name", "state"}, ColumnLabels: map[string]string{"name": "\x1b[31mName\x1b[0m"}}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(out.String(), "\x1b\x00\x07\u009b\u009d\u009c\u202e\u2066\u2069\r\t") || strings.Contains(out.String(), "clipboard") || strings.Count(out.String(), "\n") != 2 {
+			t.Fatalf("unsafe table: %q", out.String())
+		}
+		lines := strings.Split(out.String(), "\n")
+		if strings.Index(lines[0], "STATE") != strings.Index(lines[1], "ok") {
+			t.Fatalf("unaligned sanitized cells: %q", out.String())
+		}
+	}
+}
+
+func TestTableEmptyListContract(t *testing.T) {
+	for _, data := range []string{`[]`, `{"items":[]}`, `{"data":{"rows":[]}}`} {
+		path := ""
+		if strings.Contains(data, "data") {
+			path = "data.rows"
+		}
+		for _, columns := range [][]string{nil, {"id", "name"}} {
+			var out, stderr bytes.Buffer
+			cmd := &cobra.Command{Use: "demo"}
+			cmd.SetOut(&out)
+			cmd.SetErr(&stderr)
+			if err := FormatCommandOutput(cmd, []byte(data), "table", OutputHints{ListPath: path, DefaultColumns: columns}); err != nil {
+				t.Fatal(err)
+			}
+			if len(columns) > 0 {
+				if out.String() != "ID  NAME\n" || stderr.Len() != 0 {
+					t.Fatalf("out=%q stderr=%q", out.String(), stderr.String())
+				}
+			} else if out.Len() != 0 || stderr.String() != "No items found.\n" {
+				t.Fatalf("out=%q stderr=%q", out.String(), stderr.String())
+			}
+		}
+	}
+	for _, data := range []string{`{}`, `42`, `"scalar"`, `null`} {
+		var out bytes.Buffer
+		if err := FormatOutput([]byte(data), "table", &out, OutputHints{}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(out.String()) != data {
+			t.Fatalf("non-list changed: %q", out.String())
+		}
+	}
+}
+
+func TestTableFallbackTerminalSafety(t *testing.T) {
+	bad := "before\u009d52;c;clipboard\u009c\u202eafter"
+	cases := []struct {
+		name  string
+		value any
+		path  string
+	}{
+		{"scalar", bad, ""},
+		{"primitive array", []string{bad}, ""},
+		{"nested object", map[string]any{"nested": []string{bad}}, ""},
+		{"nested rows", []any{map[string]any{"nested": []string{bad}}}, ""},
+		{"missing path", map[string]any{"other": bad}, "rows"},
+		{"non-array path", map[string]any{"rows": bad}, "rows"},
+		{"object key", map[string]any{bad: []string{"safe"}}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err := FormatOutput(data, "table", &out, OutputHints{ListPath: tc.path}); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range out.String() {
+				if r != '\n' && (!unicode.IsGraphic(r)) {
+					t.Fatalf("unsafe fallback: %q", out.String())
+				}
+			}
+			var before, after any
+			if err := json.Unmarshal(data, &before); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(out.Bytes(), &after); err != nil {
+				t.Fatalf("invalid fallback JSON: %q: %v", out.String(), err)
+			}
+			if !reflect.DeepEqual(before, after) {
+				t.Fatalf("fallback lost data: %q", out.String())
+			}
+			for _, format := range []string{"json", "raw"} {
+				out.Reset()
+				if err := FormatOutput(data, format, &out, OutputHints{ListPath: tc.path}); err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(out.String(), "\u202e") {
+					t.Fatalf("%s machine output changed: %q", format, out.String())
+				}
+			}
+		})
+	}
 }

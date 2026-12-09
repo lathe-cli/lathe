@@ -2,7 +2,6 @@ package lathe
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -28,25 +27,23 @@ func NewApp(m *config.Manifest) *cobra.Command {
 		Short:   m.CLI.Short,
 		Long:    agentHint(m.CLI.Name, m.CLI.Short),
 		Version: versionInfo(),
-		Args:    runtime.UsageArgs(cobra.NoArgs),
+		Args:    runtime.UsageSubcommands,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SetContext(runtime.WithAccessSession(cmd.Context()))
-			format, _ := cmd.Root().PersistentFlags().GetString("output")
-			if !slices.Contains(runtime.FormatterNames(), format) {
-				return runtime.UsageError(cmd, runtime.WithUsageDetail(
-					fmt.Errorf("unsupported output format"),
-					"--output accepts: "+strings.Join(runtime.FormatterNames(), ", "),
-				))
+			format, err := runtime.OutputMode(cmd, true)
+			if err != nil {
+				return err
 			}
+			_ = cmd.Root().PersistentFlags().Lookup("output").Value.Set(format)
 			return nil
 		},
 		SilenceUsage: true,
 	}
 	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return runtime.UsageError(cmd, err)
+		return runtime.FlagUsageFault(cmd, err)
 	})
 	cmd.SetVersionTemplate("{{.Use}} {{.Version}}\n")
 	cmd.PersistentFlags().String("hostname", "", fmt.Sprintf("Server hostname (overrides $%s)", m.CLI.HostEnv))
@@ -80,7 +77,7 @@ func metaCmd(m *config.Manifest) *cobra.Command {
 		Use:    metaCommandName,
 		Short:  "Lathe control commands",
 		Hidden: true,
-		Args:   runtime.UsageArgs(cobra.NoArgs),
+		Args:   runtime.UsageSubcommands,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

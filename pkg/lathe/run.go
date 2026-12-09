@@ -53,7 +53,7 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	if format == "json" || format == "yaml" {
-		_ = root.PersistentFlags().Set("output", format)
+		_ = root.PersistentFlags().Lookup("output").Value.Set(format)
 	}
 	root.SetContext(ctx)
 
@@ -64,6 +64,13 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 			}
 			err = runtime.NewError(runtime.CodeGeneral, runtime.ExitGeneral, "generated CLI failed to start", "re-run code generation and rebuild the CLI", err)
 			return runtime.FormatError(err, format, stderr)
+		}
+	}
+
+	if matched, _, _ := root.Find(args); matched != nil {
+		path := strings.Fields(strings.TrimPrefix(matched.CommandPath(), root.Name()+" "))
+		if _, generated := runtime.FindCatalogCommand(root, path, runtime.CatalogOptions{IncludeHidden: true}); generated && matched.Flags().Lookup("json") != nil {
+			_ = root.PersistentFlags().Lookup("output").Value.Set(runtime.ErrorOutputFormat(args, false))
 		}
 	}
 
@@ -82,34 +89,7 @@ func releaseInterruptOnCancel(ctx context.Context, stop context.CancelFunc) {
 }
 
 func errorOutputFormat(args []string) string {
-	format := "table"
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			break
-		}
-		var value string
-		switch {
-		case arg == "--output" || arg == "-o":
-			if i+1 < len(args) {
-				value = args[i+1]
-				i++
-			}
-		case strings.HasPrefix(arg, "--output="):
-			value = strings.TrimPrefix(arg, "--output=")
-		case strings.HasPrefix(arg, "-o="):
-			value = strings.TrimPrefix(arg, "-o=")
-		case strings.HasPrefix(arg, "-o") && len(arg) > 2:
-			value = arg[2:]
-		}
-		if value != "" {
-			format = "table"
-			if value == "json" || value == "yaml" {
-				format = value
-			}
-		}
-	}
-	return format
+	return runtime.ErrorOutputFormat(args)
 }
 
 func setVersionInfo(opts RunOptions) {

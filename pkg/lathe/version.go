@@ -72,12 +72,21 @@ func versionInfo() string {
 }
 
 func versionCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "version",
-		Short: "Print version information",
-		Args:  runtime.UsageArgs(cobra.NoArgs),
-		Run: func(cmd *cobra.Command, _ []string) {
+	cmd := &cobra.Command{
+		Use: "version", Short: "Print version information", Args: runtime.UsageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
+			}
+			if format != "table" {
+				version, commit, date := VersionInfo()
+				return runtime.WriteStructuredOutput(cmd, map[string]string{"name": cmd.Root().Name(), "version": version, "commit": commit, "date": date}, format)
+			}
 			cmd.Printf("%s %s\n", cmd.Root().Use, versionInfo())
+			return nil
 		},
 	}
+	cmd.Flags().Bool("json", false, "Emit version JSON")
+	return cmd
 }

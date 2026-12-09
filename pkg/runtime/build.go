@@ -117,7 +117,7 @@ func helpCommand(use, short string) *cobra.Command {
 		Use:   use,
 		Short: strings.TrimSpace(summary),
 		Long:  short,
-		Args:  UsageArgs(cobra.NoArgs),
+		Args:  UsageSubcommands,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

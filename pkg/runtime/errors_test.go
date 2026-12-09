@@ -108,8 +108,8 @@ func TestUsageErrorLiftsSafeDetail(t *testing.T) {
 	testutil.Require(t, le.Detail == "--range accepts: 7, 30", "detail = %q", le.Detail)
 	wrapped := UsageError(nil, fmt.Errorf("outer: %w", WithUsageDetail(cause, "--range accepts: 7, 30")))
 	testutil.Require(t, wrapped.Detail == "--range accepts: 7, 30", "wrapped detail = %q", wrapped.Detail)
-	if plain := UsageError(nil, cause); plain.Detail != "" {
-		t.Fatalf("plain detail = %q, want empty", plain.Detail)
+	if plain := UsageError(nil, cause); plain.Detail == "" {
+		t.Fatalf("plain detail = %q, want static detail", plain.Detail)
 	}
 }
 
@@ -241,5 +241,24 @@ func TestExecuteSubcommandUsesRootOutput(t *testing.T) {
 	var envelope errorEnvelope
 	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil || envelope.Error.Code != CodeGeneral {
 		t.Fatalf("expected JSON error envelope, got %q: %v", stderr.String(), err)
+	}
+}
+
+func TestOperationalErrorStages(t *testing.T) {
+	cause := errors.New("sk-live-SECRET-9918273")
+	for _, format := range []string{"table", "json", "yaml"} {
+		var out bytes.Buffer
+		err := NewOperationalError(StageRemoteSucceeded, "cannot write local output", "retry the request", cause)
+		FormatError(err, format, &out)
+		if !strings.Contains(out.String(), "remote operation already succeeded") || strings.Contains(out.String(), cause.Error()) || strings.Contains(out.String(), "retry the request") || !strings.Contains(out.String(), "do not repeat the request") {
+			t.Fatalf("output=%q", out.String())
+		}
+	}
+	httpErr := &HTTPError{Status: 503}
+	err := NewOperationalError(StageWorkflowStep, "service unavailable", "inspect completed steps", httpErr)
+	err.Code, err.ExitCode, err.StepID = CodeAPIError, ExitAPIError, "fetch"
+	classified := ClassifyError(err)
+	if classified.HTTP == nil || classified.HTTP.Status != 503 || classified.Code != CodeAPIError || !strings.Contains(classified.Detail, "workflow step fetch") {
+		t.Fatalf("error=%+v", classified)
 	}
 }

@@ -336,3 +336,39 @@ func TestUpdateWindowsReplacementRollback(t *testing.T) {
 		})
 	}
 }
+
+type rejectUpdateInput struct{ t *testing.T }
+
+func (r rejectUpdateInput) Read([]byte) (int, error) {
+	r.t.Fatal("machine update check read stdin")
+	return 0, io.EOF
+}
+
+func TestUpdateValidatesAssetBeforePromptAndMachineCheck(t *testing.T) {
+	oldBase, oldClient, oldVersion := updateGitHubAPIBaseURL, updateHTTPClient, updateVersionInfo
+	t.Cleanup(func() { updateGitHubAPIBaseURL = oldBase; updateHTTPClient = oldClient; updateVersionInfo = oldVersion })
+	updateVersionInfo = func() (string, string, string) { return "v1.0.0", "", "" }
+	release := githubRelease{TagName: "v1.1.0"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(release) }))
+	defer srv.Close()
+	updateGitHubAPIBaseURL, updateHTTPClient = srv.URL, srv.Client()
+	m := &config.Manifest{CLI: config.CLIInfo{Name: "demo"}, Update: config.UpdateInfo{GitHub: &config.GitHubUpdate{Owner: "example", Repo: "demo", Asset: "demo"}}}
+	for _, asset := range []githubAsset{{}, {Name: "demo"}, {Name: "demo", Digest: "sha256:" + strings.Repeat("a", 64)}} {
+		release.Assets = []githubAsset{asset}
+		root := &cobra.Command{Use: "demo"}
+		root.SetContext(context.Background())
+		root.PersistentFlags().String("output", "json", "")
+		root.SetIn(rejectUpdateInput{t})
+		var out, stderr bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&stderr)
+		err := runGitHubUpdate(root, m, false)
+		valid := asset.Digest != ""
+		if valid && (err != nil || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), `"update_available": true`)) {
+			t.Fatalf("out=%q err=%v", out.String(), err)
+		}
+		if !valid && (err == nil || out.Len() != 0 || strings.Contains(stderr.String(), "[y/N]")) {
+			t.Fatalf("invalid asset prompted: out=%q stderr=%q err=%v", out.String(), stderr.String(), err)
+		}
+	}
+}

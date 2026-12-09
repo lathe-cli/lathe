@@ -1,12 +1,14 @@
 package runtime
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/rivo/uniseg"
 )
@@ -32,18 +34,41 @@ const maxColumns = 6
 func renderTable(data []byte, w io.Writer, hints OutputHints) error {
 	v, err := decodeNumberPreserving(data)
 	if err != nil {
-		_, werr := w.Write(data)
+		_, werr := io.WriteString(w, sanitizeCell(string(data)))
 		return werr
 	}
 	rows := extractRows(v, hints.ListPath)
 	if len(rows) == 0 {
-		return renderJSON(data, w)
+		if emptyList(data, hints.ListPath) {
+			if len(hints.DefaultColumns) > 0 {
+				return writeTable(hints.DefaultColumns, nil, hints, w)
+			}
+			return nil
+		}
+		return renderTableJSON(data, w)
 	}
 	cols := chooseColumns(rows, hints)
 	if len(cols) == 0 {
-		return renderJSON(data, w)
+		return renderTableJSON(data, w)
 	}
 	return writeTable(cols, rows, hints, w)
+}
+
+func renderTableJSON(data []byte, w io.Writer) error {
+	var encoded bytes.Buffer
+	if err := renderJSON(data, &encoded); err != nil {
+		return err
+	}
+	var safe strings.Builder
+	for _, r := range encoded.String() {
+		if r != '\n' && terminalControlRune(r) {
+			fmt.Fprintf(&safe, "\\u%04x", r)
+		} else {
+			safe.WriteRune(r)
+		}
+	}
+	_, err := io.WriteString(w, safe.String())
+	return err
 }
 
 func chooseColumns(rows []map[string]any, hints OutputHints) []string {
@@ -249,7 +274,7 @@ func writeTable(cols []string, rows []map[string]any, hints OutputHints, w io.Wr
 	cells := make([][]cell, len(rows))
 	widths := make([]int, len(cols))
 	for col, path := range cols {
-		text := columnHeader(path, hints.ColumnLabels)
+		text := sanitizeCell(columnHeader(path, hints.ColumnLabels))
 		width := uniseg.StringWidth(text)
 		header[col] = cell{text: text, width: width}
 		widths[col] = max(widths[col], width)
@@ -257,7 +282,7 @@ func writeTable(cols []string, rows []map[string]any, hints OutputHints, w io.Wr
 	for row := range rows {
 		rowCells := make([]cell, len(cols))
 		for col, path := range cols {
-			text := lookupPath(rows[row], path, hints.ColumnFormats)
+			text := sanitizeCell(lookupPath(rows[row], path, hints.ColumnFormats))
 			width := uniseg.StringWidth(text)
 			rowCells[col] = cell{text: text, width: width}
 			widths[col] = max(widths[col], width)
@@ -311,4 +336,69 @@ func columnHeader(path string, labels map[string]string) string {
 		return strings.ToUpper(path[i+1:])
 	}
 	return strings.ToUpper(path)
+}
+
+func emptyList(data []byte, path string) bool {
+	v, err := decodeNumberPreserving(data)
+	if err != nil {
+		return false
+	}
+	if m, ok := v.(map[string]any); ok {
+		if path != "" {
+			v, _ = getNestedPath(m, path)
+		} else {
+			v = m["items"]
+		}
+	}
+	items, ok := v.([]any)
+	return ok && len(items) == 0
+}
+
+func sanitizeCell(value string) string {
+	var out strings.Builder
+	runes := []rune(value)
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == '\x1b' || r == '\u009b' || r == '\u009d' {
+			kind := r
+			if r == '\x1b' {
+				i++
+				if i >= len(runes) {
+					break
+				}
+				kind = runes[i]
+			}
+			if kind == '[' || kind == '\u009b' {
+				for i++; i < len(runes); i++ {
+					if runes[i] >= 0x40 && runes[i] <= 0x7e {
+						break
+					}
+				}
+			} else if kind == ']' || kind == '\u009d' {
+				for i++; i < len(runes); i++ {
+					if runes[i] == '\a' || runes[i] == '\u009c' {
+						break
+					}
+					if runes[i] == '\x1b' && i+1 < len(runes) && runes[i+1] == '\\' {
+						i++
+						break
+					}
+				}
+			}
+			continue
+		}
+		if r == '\r' || r == '\n' || r == '\t' {
+			out.WriteByte(' ')
+			continue
+		}
+		if terminalControlRune(r) {
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
+func terminalControlRune(r rune) bool {
+	return unicode.IsControl(r) || r == 0x061c || r == 0x200e || r == 0x200f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069
 }

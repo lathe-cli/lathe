@@ -103,3 +103,57 @@ func TestAuthUseRejectsAHostThatIsNotLoggedIn(t *testing.T) {
 		t.Errorf("selected = %q, want the selection untouched", got)
 	}
 }
+
+func TestLogoutUsesSelectedHost(t *testing.T) {
+	m := &config.Manifest{CLI: config.CLIInfo{Name: "demo", ConfigDir: "demo", ConfigDirEnv: "DEMO_CONFIG_DIR"}}
+	config.Bind(m)
+	t.Setenv("DEMO_CONFIG_DIR", t.TempDir())
+	hosts, err := config.LoadHosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts.Set("first.example.com", config.HostEntry{AuthType: "bearer"})
+	hosts.Set("second.example.com", config.HostEntry{AuthType: "bearer"})
+	hosts.Select("second.example.com")
+	if err := hosts.Save(); err != nil {
+		t.Fatal(err)
+	}
+	root := newAuthRoot(m, "")
+	root.SetArgs([]string{"auth", "logout"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	hosts, err = config.LoadHosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := hosts.Get("second.example.com"); ok {
+		t.Fatal("selected host was not removed")
+	}
+	if _, ok := hosts.Get("first.example.com"); !ok {
+		t.Fatal("other host was removed")
+	}
+}
+
+func TestLoginUsesCommandStreams(t *testing.T) {
+	m := &config.Manifest{CLI: config.CLIInfo{Name: "demo", ConfigDir: "demo", ConfigDirEnv: "DEMO_CONFIG_DIR"}, Auth: config.AuthInfo{DefaultType: "apikey"}}
+	config.Bind(m)
+	t.Setenv("DEMO_CONFIG_DIR", t.TempDir())
+	root := newAuthRoot(m, "")
+	root.SetIn(strings.NewReader("host.example.com\nsecret-key\nX-Test-Key\n"))
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"auth", "login", "--skip-validate"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	hosts, err := config.LoadHosts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, ok := hosts.Get("host.example.com")
+	if !ok || entry.APIKey != "secret-key" || entry.APIKeyHeader != "X-Test-Key" || stdout.Len() != 0 || !strings.Contains(stderr.String(), "? Hostname:") || strings.Contains(stderr.String(), "secret-key") {
+		t.Fatalf("stored=%t stdout=%q stderr=%q", ok, stdout.String(), stderr.String())
+	}
+}

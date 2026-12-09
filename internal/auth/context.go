@@ -2,7 +2,6 @@ package auth
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -30,7 +29,7 @@ func newContextCommand(m *config.Manifest) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "context",
 		Short: "Manage account-scoped command defaults",
-		Args:  runtime.UsageArgs(cobra.NoArgs),
+		Args:  runtime.UsageSubcommands,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -96,13 +95,13 @@ func newContextSet(m *config.Manifest) *cobra.Command {
 			name, value := args[0], strings.TrimSpace(args[1])
 			info, ok := m.Contexts[name]
 			if !ok {
-				return runtime.UsageError(cmd, fmt.Errorf("unknown context %q", name))
+				return runtime.NewUsageFault(cmd, "context name is not declared by this CLI", "")
 			}
 			if !info.LocalSet {
 				return runtime.NewError(runtime.CodeUsage, runtime.ExitUsage, "context is server-managed", "use the generated selector operation or pass the bound flag explicitly", fmt.Errorf("context %q does not allow local set", name))
 			}
 			if value == "" {
-				return runtime.UsageError(cmd, errors.New("context value must not be empty"))
+				return runtime.NewUsageFault(cmd, "context value must not be empty", "")
 			}
 			hostname, _, err := selectedHostEntry(cmd, true)
 			if err != nil {
@@ -127,7 +126,7 @@ func newContextUnset(m *config.Manifest) *cobra.Command {
 			}
 			name := args[0]
 			if _, ok := m.Contexts[name]; !ok {
-				return runtime.UsageError(cmd, fmt.Errorf("unknown context %q", name))
+				return runtime.NewUsageFault(cmd, "context name is not declared by this CLI", "")
 			}
 			hostname, _, err := selectedHostEntry(cmd, true)
 			if err != nil {
@@ -177,7 +176,10 @@ func writeContextOutput(cmd *cobra.Command, value any, hints runtime.OutputHints
 	if err != nil {
 		return err
 	}
-	format := rootString(cmd, "output")
+	format, err := runtime.OutputMode(cmd, true)
+	if err != nil {
+		return err
+	}
 	if format == "" {
 		format = "table"
 	}
@@ -185,10 +187,6 @@ func writeContextOutput(cmd *cobra.Command, value any, hints runtime.OutputHints
 }
 
 func validateContextOutput(cmd *cobra.Command) error {
-	switch format := rootString(cmd, "output"); format {
-	case "", "table", "json", "yaml", "raw":
-		return nil
-	default:
-		return runtime.UsageError(cmd, fmt.Errorf("unsupported output format %q", format))
-	}
+	_, err := runtime.OutputMode(cmd, true)
+	return err
 }

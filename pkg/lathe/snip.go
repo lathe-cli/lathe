@@ -98,7 +98,7 @@ func snipSetCmd(m *config.Manifest) *cobra.Command {
 		Use:   "set <name> <command...>",
 		Short: "Save or update a command snip",
 		Example: fmt.Sprintf(
-			"  %[1]s snip set active-users \"users list --status active --limit 20\" -d \"Active users\"\n  %[1]s snip set get-user \"users get --id $1\"\n  %[1]s snip set create-user -- users create --set role=member",
+			"  %[1]s snip set active-users \"users list --status active --limit 20\" -d \"Active users\"\n  %[1]s snip set get-user 'users get --id $1'\n  %[1]s snip set create-user -- users create --set role=member",
 			cliName,
 		),
 		Args: runtime.UsageArgs(cobra.MinimumNArgs(2)),
@@ -237,6 +237,9 @@ func executeNamedSnip(cmd *cobra.Command, m *config.Manifest, rawArgs []string, 
 	}
 	if err != nil {
 		return runtime.UsageError(cmd, err)
+	}
+	if err := root.PersistentFlags().Parse(leadingFlags); err != nil {
+		return runtime.FlagUsageFault(cmd, err)
 	}
 	if helpRequested {
 		return cmd.Help()
@@ -468,7 +471,7 @@ func validateLeadingOutputFlag(cmd *cobra.Command, leadingFlags []string) error 
 			val = arg[2:]
 			hasVal = true
 		}
-		if hasVal && !slices.Contains(runtime.FormatterNames(), val) {
+		if hasVal && !slices.Contains(runtime.FormatterNames(), runtime.NormalizeOutputFormat(val)) {
 			return runtime.UsageError(cmd, runtime.WithUsageDetail(
 				errors.New("unsupported output format"),
 				"--output accepts: "+strings.Join(runtime.FormatterNames(), ", "),

@@ -63,10 +63,14 @@ func verifyCmd(m *config.Manifest) *cobra.Command {
 		Short: "Verify generated CLI contract",
 		Args:  runtime.UsageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, formatErr := runtime.OutputMode(cmd, false)
+			if formatErr != nil {
+				return formatErr
+			}
 			report := verifyGenerated(cmd.Root(), m)
 			var err error
-			if jsonOut {
-				err = writeJSON(cmd, report)
+			if format != "table" {
+				err = runtime.WriteStructuredOutput(cmd, report, format)
 			} else {
 				err = writeVerifyText(cmd, report)
 			}
