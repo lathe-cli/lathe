@@ -120,7 +120,7 @@ func (r *hostReporter) noticeImplicitHost(w io.Writer, res HostResolution) {
 	fmt.Fprintf(w, "current host: %s\n", res.Hostname)
 }
 
-func loadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
+func LoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
 	res, opts, err := loadHostOptionsForHost(cmd, "", true)
 	return res.Hostname, opts, err
 }
@@ -129,7 +129,7 @@ func loadHostOptionsForHost(cmd *cobra.Command, defaultHostname string, refresh 
 	return hostOptions(cmd, defaultHostname, refresh, false)
 }
 
-func tryLoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
+func TryLoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
 	res, opts, err := tryLoadHostOptionsForHost(cmd, "", true)
 	return res.Hostname, opts, err
 }
