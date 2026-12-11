@@ -70,8 +70,11 @@ func Login(ctx context.Context, options Options, showURL func(string) error) (Re
 			_, _ = io.WriteString(w, "Authorization received. Return to the command to see the result.\n")
 		}),
 	}
-	serveDone := make(chan error, 1)
-	go func() { serveDone <- server.Serve(listener) }()
+	serveDone := make(chan struct{})
+	go func() {
+		defer close(serveDone)
+		_ = server.Serve(listener)
+	}()
 	defer func() {
 		_ = server.Close()
 		<-serveDone
@@ -96,8 +99,7 @@ func Login(ctx context.Context, options Options, showURL func(string) error) (Re
 	select {
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
-	case err := <-serveDone:
-		serveDone <- err
+	case <-serveDone:
 		return Result{}, errors.New("the login callback listener stopped")
 	case received = <-completed:
 	}
