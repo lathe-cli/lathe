@@ -51,6 +51,34 @@ func TestLoad_RejectsInvalidOpenAPI3Expose(t *testing.T) {
 	}
 }
 
+func TestLoadOpenAPI3TagPolicy(t *testing.T) {
+	base := `sources:
+  demo:
+    local_path: ../api
+    backend: openapi3
+    openapi3:
+      files: [openapi.yaml]
+`
+	for _, tc := range []struct {
+		name, policy string
+		valid        bool
+	}{
+		{"tags-only", "      expose:\n        tags: [Platform]\n      tag_groups:\n        Platform: platform\n", true},
+		{"union", "      expose:\n        tags: [Platform]\n        operation_ids: [GetAccount]\n", true},
+		{"blank-tag", "      expose:\n        tags: ['']\n", false},
+		{"duplicate-tag", "      expose:\n        tags: [Platform, Platform]\n", false},
+		{"blank-mapping", "      tag_groups:\n        Platform: ''\n", false},
+		{"invalid-group", "      tag_groups:\n        Platform: 'two words'\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadSources(t, base+tc.policy)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v error=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestLoad_RejectsOpenAPI3WithoutFiles(t *testing.T) {
 	body := `sources:
   demo:

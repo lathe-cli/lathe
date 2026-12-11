@@ -395,9 +395,44 @@ sources:
 | `swagger.files` | Swagger 2.0 JSON files. |
 | `openapi3.files` | OpenAPI 3.x JSON or YAML files. |
 | `openapi3.expose.operation_ids` | Optional exact allowlist; every configured ID must match exactly once. |
+| `openapi3.expose.tags` | Optional exact tag allowlist; every configured tag must match at least one operation. |
+| `openapi3.tag_groups` | Optional mapping from original first tags to CLI group names, applied after command names are derived. |
 | `proto.entries` | Entry files whose annotated RPCs may become commands. Imported dependencies never add commands. |
 | `proto.dependencies` | Explicitly staged immutable Buf, Go module, or Git dependencies. |
 | `graphql.expose` | Required query/mutation allow policy; GraphQL has no implicit expose-all mode. |
+
+OpenAPI 3 exposure takes the union of `tags` and `operation_ids`. A tag matches
+any tag on an operation, with case-sensitive comparison. Each operation is
+generated once. Omit `expose` to include all operations. An empty `expose`, an
+unmatched tag, or an unmatched or ambiguous operation ID fails generation.
+Selecting a tag also includes future operations added to that tag.
+
+For a CLI beside a shared API document, use the original file directly:
+
+```yaml
+sources:
+  anchor:
+    local_path: ../api
+    backend: openapi3
+    openapi3:
+      files: [openapi.yaml]
+      expose:
+        tags: [anchor.v1.PlatformService]
+        operation_ids: [GetAccount, GetCurrentAccount]
+      tag_groups:
+        anchor.v1.PlatformService: platform
+        anchor.v1.AccountService: account
+```
+
+The operation IDs in this example must exist in the source document. The first
+tag still determines the group, even when exposure matches a later tag.
+`tag_groups` maps original group names once, without recursive mapping.
+Mapping keys must match exposed command groups. Target names accept letters,
+digits, dots, underscores, and hyphens, and cannot start with a hyphen.
+Mappings preserve leaf command names and group descriptions. A new command
+path conflict fails generation. Conflicting descriptions for a merged group
+require an explicit overlay `groups.<target>.short`. Command overlays run after
+mapping and can override the final group with `commands.<command>.group`.
 
 For Swagger and OpenAPI 3 sources, `base_path` replaces the server path prefix
 for every operation in every file. It also replaces OpenAPI 3 path-level and
@@ -578,6 +613,21 @@ If an error says that the remote request succeeded, inspect the remote result be
 These errors exit 1. Do not blindly retry the request.
 
 ### Parameter Serialization
+
+OpenAPI 3 path-level and operation-level parameters accept local
+`#/components/parameters/...` references. Referenced parameters use the same
+flags and serialization as inline parameters. An operation-level parameter
+overrides a path-level parameter with the same name and location.
+Each input document resolves references against its own components before
+documents are merged. Reference chains and JSON Pointer escapes are supported.
+Missing targets, cycles, invalid targets, and external references fail generation
+for exposed operations. Unused components and excluded operations are not resolved.
+Reference resolution does not fetch remote documents or read other files.
+
+Regenerate and rebuild a CLI to include previously omitted referenced parameters.
+Required parameters then require values from the caller. A schema `const` does
+not supply a default flag value. For example, pass `--connect-protocol-version 1`
+when that header is required and has no declared default.
 
 Path array flags are comma-separated. Each item is escaped on its own, then joined in the path. Header array values are entered already joined, and the runtime copies that string into the header. Cookie flags are sent together in one `Cookie` header, appended after authentication cookies.
 

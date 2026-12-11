@@ -455,6 +455,21 @@ Query pairs are sorted stably by the unescaped key. Values use `url.QueryEscape`
 
 Unsupported shapes fail codegen after overlays are applied. The error names the source, `METHOD /path (operationId)`, parameter name, and location, and tells the author to fix the specification or exclude the operation. An overlay `ignore: true`, or an OpenAPI 3 `expose` list that drops the operation, skips that failure. The operation still normalizes; it is rejected only when the command survives. Unsupported shapes are object parameters, a path style other than `simple`, `label`, or `matrix`, a query style other than `form`, `spaceDelimited`, or `pipeDelimited`, a header style other than `simple`, a cookie style other than `form`, `spaceDelimited` or `pipeDelimited` on a non-array, array cookies, and Swagger `collectionFormat: tsv` (`tabDelimited`).
 
+OpenAPI 3 local parameter references resolve within each input document before
+merging. Path-level and operation-level references produce the same parameter
+declarations as inline parameters. Operation parameters override inherited
+parameters by name and location. Missing or invalid targets, cycles, and external
+references fail before normalization for exposed operations. Excluded operations
+and unused components do not trigger parameter resolution. An overlay `ignore`
+cannot suppress an unresolved reference; exclude the operation through `expose`.
+
+OpenAPI 3 tag exposure and group mapping are codegen-only policies. Exposure
+matches any original operation tag and takes the union with explicit operation
+IDs. Group mapping changes the original first-tag group after leaf names are
+derived and before command overlays. Catalog paths, generated Skills, and the
+running CLI use the resulting declarations. These policies do not change the
+runtime declaration schema or the catalog schema.
+
 Swagger 2 array query parameters without `collectionFormat` use the specification default `csv`: one comma-separated value (`k=a,b`) rather than repeated keys. `multi` stays repeated keys. `ssv` and `pipes` on a query map to `spaceDelimited` and `pipeDelimited`. Header arrays are not style-mapped and pass through as strings. Path arrays with `ssv` or `pipes` fail codegen, and the error names the original `collectionFormat`; path `multi` maps to `form` and fails the location check. `tsv` is `tabDelimited` and fails.
 
 ## Host provenance
