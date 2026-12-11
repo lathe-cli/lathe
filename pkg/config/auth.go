@@ -3,10 +3,13 @@ package config
 import (
 	"fmt"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/oauthflow"
 )
 
 const (
 	AuthLoginOAuthDevice = "oauth_device"
+	AuthLoginOAuthPKCE   = "oauth_pkce"
 	AuthLoginHostname    = "${hostname}"
 	AuthLoginProvider    = "${provider}"
 	AuthLoginDeviceLabel = "${device_label}"
@@ -21,6 +24,13 @@ type AuthInfo struct {
 }
 
 type AuthLogin struct {
+	Issuer       string                `yaml:"issuer,omitempty"`
+	ClientID     string                `yaml:"client_id,omitempty"`
+	ClientIDEnv  string                `yaml:"client_id_env,omitempty"`
+	Audience     string                `yaml:"audience,omitempty"`
+	Scopes       []string              `yaml:"scopes,omitempty"`
+	RedirectURI  string                `yaml:"redirect_uri,omitempty"`
+	ACRValues    string                `yaml:"acr_values,omitempty"`
 	Type         string                `yaml:"type"`
 	StartPath    string                `yaml:"start_path"`
 	TokenPath    string                `yaml:"token_path"`
@@ -95,8 +105,14 @@ func normalizeAuth(auth *AuthInfo, contexts map[string]ContextInfo) error {
 	login.StartPath = strings.TrimSpace(login.StartPath)
 	login.TokenPath = strings.TrimSpace(login.TokenPath)
 	login.RefreshPath = strings.TrimSpace(login.RefreshPath)
+	if login.Type == AuthLoginOAuthPKCE {
+		return normalizePKCE(login)
+	}
 	if login.Type != AuthLoginOAuthDevice {
-		return fmt.Errorf("auth.login.type must be %q", AuthLoginOAuthDevice)
+		return fmt.Errorf("auth.login.type must be %q or %q", AuthLoginOAuthDevice, AuthLoginOAuthPKCE)
+	}
+	if login.Issuer != "" || login.ClientID != "" || login.ClientIDEnv != "" || login.Audience != "" || login.Scopes != nil || login.RedirectURI != "" || login.ACRValues != "" {
+		return fmt.Errorf("PKCE configuration requires auth.login.type oauth_pkce")
 	}
 	if login.StartPath == "" || login.TokenPath == "" {
 		return fmt.Errorf("auth.login.start_path and auth.login.token_path are required")
@@ -134,6 +150,37 @@ func normalizeAuth(auth *AuthInfo, contexts map[string]ContextInfo) error {
 			return fmt.Errorf("auth.login.poll_response.contexts.%s must not be empty", name)
 		}
 		fields.Contexts[name] = path
+	}
+	return nil
+}
+
+func normalizePKCE(login *AuthLogin) error {
+	r := login.PollResponse
+	if login.StartPath != "" || login.TokenPath != "" || login.RefreshPath != "" || login.StartRequest != nil || login.PollRequest != nil || r.Status != "" || r.Error != "" || r.AccessToken != "" || r.RefreshToken != "" || r.ExpiresIn != "" || r.UserEmail != "" || r.UserName != "" || r.Contexts != nil {
+		return fmt.Errorf("oauth_pkce does not accept device login paths or request mappings")
+	}
+	login.Issuer = strings.TrimSpace(login.Issuer)
+	login.ClientID = strings.TrimSpace(login.ClientID)
+	login.ClientIDEnv = strings.TrimSpace(login.ClientIDEnv)
+	if login.Issuer != "" && !oauthflow.ValidIssuer(login.Issuer) {
+		return fmt.Errorf("auth.login.issuer requires HTTPS or an HTTP loopback IP URL without query or fragment")
+	}
+	if login.ClientIDEnv != "" && !envNamePattern.MatchString(login.ClientIDEnv) {
+		return fmt.Errorf("auth.login.client_id_env must be an environment variable name")
+	}
+	if login.Scopes == nil {
+		login.Scopes = []string{"openid", "email"}
+	}
+	for _, scope := range login.Scopes {
+		if strings.TrimSpace(scope) != scope || scope == "" || strings.ContainsAny(scope, " \t\r\n") {
+			return fmt.Errorf("auth.login.scopes must contain non-empty scope names without whitespace")
+		}
+	}
+	if login.RedirectURI == "" {
+		login.RedirectURI = "http://127.0.0.1:0/callback"
+	}
+	if _, err := oauthflow.CallbackURL(login.RedirectURI); err != nil {
+		return fmt.Errorf("auth.login.redirect_uri: %w", err)
 	}
 	return nil
 }

@@ -200,6 +200,10 @@ type HostEntry struct {
 	OAuthToken        string            `yaml:"oauth_token,omitempty"`
 	OAuthRefreshToken string            `yaml:"oauth_refresh_token,omitempty"`
 	OAuthExpiresAt    int64             `yaml:"oauth_expires_at,omitempty"`
+	OAuthIssuer       string            `yaml:"oauth_issuer,omitempty"`
+	OAuthClientID     string            `yaml:"oauth_client_id,omitempty"`
+	OAuthSubject      string            `yaml:"oauth_subject,omitempty"`
+	OAuthNonce        string            `yaml:"oauth_nonce,omitempty"`
 	APIKey            string            `yaml:"api_key,omitempty"`
 	APIKeyHeader      string            `yaml:"api_key_header,omitempty"`
 	BasicUser         string            `yaml:"basic_user,omitempty"`

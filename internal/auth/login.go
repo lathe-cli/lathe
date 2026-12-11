@@ -3,6 +3,7 @@ package auth
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lathe-cli/lathe/internal/oauthflow"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 	"github.com/spf13/cobra"
@@ -17,6 +19,12 @@ import (
 )
 
 func newLogin(m *config.Manifest) *cobra.Command {
+	pkce := m.Auth.Login != nil && m.Auth.Login.Type == config.AuthLoginOAuthPKCE
+	pkceOptions := oauthflow.Options{}
+	if pkce {
+		login := m.Auth.Login
+		pkceOptions = oauthflow.Options{Issuer: login.Issuer, ClientID: login.ClientID, Audience: login.Audience, Scopes: login.Scopes, RedirectURI: login.RedirectURI, ACRValues: login.ACRValues}
+	}
 	var (
 		cloudflareAccess bool
 		authType         string
@@ -46,6 +54,14 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				}
 			}
 			insecure := rootBool(cmd, "insecure")
+			if pkce && hostname == "" && !cmd.Root().PersistentFlags().Changed("hostname") && !hostEnvPresent {
+				resolved, err := runtime.ResolveHost(cmd)
+				if err == nil {
+					hostname = resolved
+				} else if !errors.Is(err, runtime.ErrNotAuthenticated) {
+					return err
+				}
+			}
 			if hostname == "" && !withToken {
 				fmt.Fprint(cmd.ErrOrStderr(), "? Hostname: ")
 				line, err := readLine(reader)
@@ -63,7 +79,17 @@ func newLogin(m *config.Manifest) *cobra.Command {
 			}
 			hostname = parsed
 			authType = strings.ToLower(strings.TrimSpace(authType))
+			if pkce && authType != "oauth" {
+				for _, flag := range []string{"issuer", "client-id", "audience", "callback", "step-up"} {
+					if cmd.Flags().Changed(flag) {
+						return runtime.NewUsageFault(cmd, "PKCE login flags require --auth-type oauth", "")
+					}
+				}
+			}
 			if deviceAuth {
+				if pkce {
+					return runtime.NewUsageFault(cmd, "--device-auth requires auth.login.type oauth_device", "Use auth login for the configured PKCE flow")
+				}
 				if cmd.Flags().Changed("auth-type") && authType != "oauth" {
 					return runtime.NewUsageFault(cmd, "--device-auth requires --auth-type oauth", "")
 				}
@@ -144,11 +170,21 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				}
 				entry.BasicPassword = pass
 			case "oauth":
+				if pkce && cmd.Flags().Changed("provider") {
+					return runtime.NewUsageFault(cmd, "--provider is a device login option", "Configure the PKCE issuer instead")
+				}
 				if withToken {
 					return runtime.NewUsageFault(cmd, "--with-token cannot be used with --auth-type oauth", "")
 				}
 				var err error
-				entry, err = oauthDeviceLogin(cmd, m, hostname, provider, opts, chosenAccess, noBrowser)
+				if pkce {
+					if insecure || current.Insecure {
+						return runtime.NewUsageFault(cmd, "OAuth PKCE requires TLS certificate verification", "Remove --insecure and any saved insecure host setting")
+					}
+					entry, err = oauthPKCELogin(cmd, m, hostname, pkceOptions, chosenAccess, noBrowser)
+				} else {
+					entry, err = oauthDeviceLogin(cmd, m, hostname, provider, opts, chosenAccess, noBrowser)
+				}
 				if err != nil {
 					return err
 				}
@@ -212,7 +248,14 @@ func newLogin(m *config.Manifest) *cobra.Command {
 	cmd.Flags().StringVar(&provider, "provider", "", "OAuth provider hint passed to the service")
 	cmd.Flags().BoolVar(&withToken, "with-token", false, "Read token/key from stdin")
 	cmd.Flags().BoolVar(&deviceAuth, "device-auth", false, "Use OAuth device login")
-	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Do not open a browser for OAuth device login")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Do not open a browser for OAuth login")
+	if pkce {
+		cmd.Flags().StringVar(&pkceOptions.Issuer, "issuer", pkceOptions.Issuer, "Trusted OIDC issuer URL")
+		cmd.Flags().StringVar(&pkceOptions.ClientID, "client-id", pkceOptions.ClientID, "OAuth public client ID")
+		cmd.Flags().StringVar(&pkceOptions.Audience, "audience", pkceOptions.Audience, "Audience requested for the API access token")
+		cmd.Flags().StringVar(&pkceOptions.RedirectURI, "callback", pkceOptions.RedirectURI, "HTTP loopback callback URL (port 0 selects an available port)")
+		cmd.Flags().BoolVar(&pkceOptions.StepUp, "step-up", false, "Request fresh authentication (does not guarantee MFA)")
+	}
 	cmd.Flags().BoolVar(&cloudflareAccess, "cloudflare-access", false, "Use Cloudflare Access for this host")
 	cmd.Flags().BoolVar(&skipValidate, "skip-validate", false, "Do not validate credentials against the server")
 	return cmd

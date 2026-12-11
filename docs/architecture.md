@@ -226,3 +226,19 @@ but it is outside Lathe's generated capability contract.
 - [Machine contracts](contracts.md)
 - [Workflow commands](workflow.md)
 - [Application initializer](lathe-init-design.md)
+
+## OAuth PKCE
+
+`internal/auth` owns the login commands. `internal/oauthflow` owns OIDC discovery,
+PKCE exchange, loopback callbacks, and identity validation. `pkg/runtime` uses
+that protocol module for refresh. These paths share the saved host credentials
+and refresh lock. They do not share API authentication headers with the issuer.
+
+PKCE credentials retain the resolved issuer and client ID. Refresh follows the
+saved login type and issuer instead of current manifest defaults. OIDC subject
+and nonce bind optional refresh identity results to the original login.
+The device flow retains its service-specific JSON endpoints.
+
+An embedded helper was the closest alternative. It still requires each consumer
+to implement commands, credential storage, and refresh. The built-in flow owns
+that repeated work while application-specific session consumers remain downstream.

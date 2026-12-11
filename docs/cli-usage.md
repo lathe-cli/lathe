@@ -102,7 +102,7 @@ auth:
 - `flat`: require one module and fail on root-command conflicts.
 
 `auth.default_type` is `bearer`, `apikey`, `basic`, or `oauth`.
-`oauth` requires `auth.login.type: oauth_device`. When `default_type` is not
+`oauth` requires `auth.login.type: oauth_device` or `oauth_pkce`. When `default_type` is not
 `oauth`, pass `--device-auth` to start device login. When it is `oauth`, you can
 omit that flag. Interactive device login opens the verification URL by default;
 use `--no-browser` to keep the flow manual. The CLI stores the login as
@@ -119,6 +119,67 @@ not use `--provider`. Fixed provider literals do not need the flag. `poll_respon
 maps dot-separated response paths for status, errors, tokens, expiry, user
 identity, and declared contexts. Omitted mappings use the standard OAuth field
 names.
+
+For browser login with a public OAuth client, use OIDC discovery and PKCE:
+
+```yaml
+auth:
+  default_type: oauth
+  login:
+    type: oauth_pkce
+    issuer: https://identity.example.com/
+    client_id: acmectl
+    client_id_env: ACME_OAUTH_CLIENT_ID
+    audience: https://api.example.com
+    scopes: [openid, email]
+    redirect_uri: http://127.0.0.1:0/callback
+```
+
+Register a public client with authorization code flow, S256 PKCE, and a loopback
+callback. No client secret is used. Port `0` selects an available port. If the
+provider requires a fixed port, configure that port in `redirect_uri`.
+The callback accepts only HTTP loopback IP addresses with an explicit port and
+path. `localhost` and callbacks on a remote interface are not supported.
+
+Run `acmectl auth login --hostname api.example.com`. The hidden `acmectl login`
+uses the same flow. Later logins can use the selected host. The API host and
+issuer are separate settings. If `issuer` is omitted, login uses the API host
+as an issuer URL, with HTTPS when no scheme is present. Configure `issuer`
+explicitly when its path or trailing slash differs. Issuer matching is exact.
+`--issuer`, `--client-id`, `--audience`, and `--callback` override the defaults.
+Client ID precedence is `--client-id`, the configured `client_id_env`, then
+`client_id`. If `default_type` is not `oauth`, pass `--auth-type oauth`.
+`--device-auth` selects device login only and cannot select PKCE.
+
+Interactive terminals open the authorization URL. `--no-browser` prints the
+URL for manual login on the same machine. SSH and headless sessions do not
+open a browser. For SSH, forward a fixed callback port to the CLI machine or
+use device login when the provider supports it. Login times out after five minutes.
+`--step-up` sends `prompt=login`. Optional `acr_values` in `auth.login` requests
+an authentication context. These requests do not prove MFA or an authentication
+level. The identity service and API enforce those requirements.
+
+Scopes default to `[openid, email]`. With `openid`, login requires a signed ID
+token with matching issuer, client audience, nonce, expiry, and access-token
+hash when present. Without `openid`, the flow obtains API credentials without
+an identity assertion. Both modes require OIDC discovery. The ID token is not
+used as the API bearer token and is not stored.
+
+PKCE login stores the access token, optional refresh token, expiry, resolved
+issuer, and client ID in `hosts.yml`. OIDC logins also store the subject and
+nonce to validate identity claims returned during refresh. A later process
+refreshes against the saved issuer and client ID, even if manifest defaults
+change. Refresh uses the standard token endpoint and preserves token rotation
+under the existing host lock. Failed login or refresh does not replace saved
+credentials. Expired or revoked refresh credentials require another login.
+OAuth requests require TLS verification, except for HTTP loopback development
+issuers. They refuse redirects and never carry API or Cloudflare Access credentials.
+An issuer behind an access proxy requires its own supported public endpoint.
+
+Run `go test ./pkg/lathe -run TestOAuthPKCE -count=1` from this repository to
+exercise login and refresh against an isolated signed OIDC fixture. The checks
+cover both login aliases, forged callbacks, invalid identity claims, and saved
+credentials. This fixture does not prove compatibility with a deployed provider.
 
 `auth.validate` proves that saved credentials work. `assert.field` resolves a
 dot-separated JSON path; it and display paths require JSON. `non_empty: true`
