@@ -1,0 +1,54 @@
+package sourceconfig
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+func validateOpenAPI3Policy(cfg *OpenAPI3Config) error {
+	if cfg.Expose != nil {
+		if len(cfg.Expose.OperationIDs) == 0 && len(cfg.Expose.Tags) == 0 {
+			return fmt.Errorf("openapi3.expose requires non-empty operation_ids or tags")
+		}
+		for _, field := range []struct {
+			name   string
+			values []string
+		}{{"operation_ids", cfg.Expose.OperationIDs}, {"tags", cfg.Expose.Tags}} {
+			seen := map[string]bool{}
+			for _, value := range field.values {
+				if strings.TrimSpace(value) == "" {
+					return fmt.Errorf("openapi3.expose.%s must not contain empty values", field.name)
+				}
+				if seen[value] {
+					return fmt.Errorf("openapi3.expose.%s contains duplicate %q", field.name, value)
+				}
+				seen[value] = true
+			}
+		}
+	}
+	for _, tag := range slices.Sorted(maps.Keys(cfg.TagGroups)) {
+		group := cfg.TagGroups[tag]
+		if strings.TrimSpace(tag) == "" {
+			return fmt.Errorf("openapi3.tag_groups must not contain an empty tag")
+		}
+		if !validOpenAPIGroup(group) {
+			return fmt.Errorf("openapi3.tag_groups entry %q requires a group name with letters, digits, dots, underscores, or hyphens", tag)
+		}
+	}
+	return nil
+}
+
+func validOpenAPIGroup(group string) bool {
+	if group == "" || strings.HasPrefix(group, "-") {
+		return false
+	}
+	for _, r := range group {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}

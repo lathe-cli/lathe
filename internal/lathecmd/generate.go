@@ -102,6 +102,12 @@ func buildGeneratedApp(cfg *sourceconfig.Config, overlays map[string]overlay.Mod
 		parameterErrors := normalize.ValidateParameters(mod)
 
 		specs, renames := normalize.NormalizeWithWarnings(mod)
+		if src.OpenAPI3 != nil {
+			specs, err = render.RemapGroups(specs, src.OpenAPI3.TagGroups, overlays[src.Name].Groups)
+			if err != nil {
+				return nil, fmt.Errorf("source %q: %w", src.Name, err)
+			}
+		}
 		if src.DefaultHostname != nil {
 			for i := range specs {
 				specs[i].DefaultHostname = *src.DefaultHostname

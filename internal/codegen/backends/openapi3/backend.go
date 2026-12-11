@@ -19,6 +19,7 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 	paths := map[operationPath]map[string]*operation{}
 	allowedOperationIDs := map[string]bool{}
 	matchedOperationIDs := map[string]int{}
+	matchedTags := map[string]bool{}
 	if src.OpenAPI3.Expose != nil {
 		for _, operationID := range src.OpenAPI3.Expose.OperationIDs {
 			allowedOperationIDs[operationID] = true
@@ -36,7 +37,10 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 		}
 		applyServerBasePaths(&doc, src.Name, p, src.BasePath)
 		applyEffectiveSecurity(&doc)
-		countExposedOperationIDs(&doc, allowedOperationIDs, matchedOperationIDs)
+		selectExposedOperations(&doc, src.OpenAPI3.Expose, allowedOperationIDs, matchedOperationIDs, matchedTags)
+		if err := resolveDocumentParameters(&doc); err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", src.Name, p, err)
+		}
 		if err := mergeDoc(all, &doc, paths, src.Name, p); err != nil {
 			return nil, err
 		}
@@ -45,49 +49,53 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 	if src.OpenAPI3.Expose == nil {
 		return mod, nil
 	}
-	return filterExposedOperations(src.Name, mod, src.OpenAPI3.Expose.OperationIDs, matchedOperationIDs)
+	return filterExposedOperations(src.Name, mod, src.OpenAPI3.Expose, matchedOperationIDs, matchedTags)
 }
 
-func countExposedOperationIDs(doc *oas3Doc, allowed map[string]bool, matched map[string]int) {
-	if len(allowed) == 0 {
-		return
-	}
+func selectExposedOperations(doc *oas3Doc, expose *sourceconfig.OpenAPIExpose, allowed map[string]bool, matched map[string]int, matchedTags map[string]bool) {
 	for _, item := range doc.Paths {
 		for _, pair := range item.operations() {
 			op := pair.op
-			if op != nil && allowed[op.OperationID] {
+			if op == nil {
+				continue
+			}
+			op.exposed = expose == nil || allowed[op.OperationID]
+			if allowed[op.OperationID] {
 				matched[op.OperationID]++
+			}
+			if expose != nil {
+				for _, tag := range expose.Tags {
+					if slices.Contains(op.Tags, tag) {
+						op.exposed = true
+						matchedTags[tag] = true
+					}
+				}
 			}
 		}
 	}
 }
 
-func filterExposedOperations(source string, mod *rawir.RawModule, operationIDs []string, matched map[string]int) (*rawir.RawModule, error) {
-	allowed := make(map[string]bool, len(operationIDs))
-	for _, operationID := range operationIDs {
-		allowed[operationID] = true
+func filterExposedOperations(source string, mod *rawir.RawModule, expose *sourceconfig.OpenAPIExpose, matched map[string]int, matchedTags map[string]bool) (*rawir.RawModule, error) {
+	generated := map[string]bool{}
+	for _, op := range mod.Operations {
+		generated[op.OperationID] = true
+	}
+	for _, operationID := range expose.OperationIDs {
 		if matched[operationID] == 0 {
 			return nil, fmt.Errorf("openapi3.expose.operation_ids entry %q matched no operations in source %q", operationID, source)
 		}
 		if matched[operationID] > 1 {
 			return nil, fmt.Errorf("openapi3.expose.operation_ids entry %q is ambiguous in source %q: matched %d operations", operationID, source, matched[operationID])
 		}
-	}
-
-	operations := mod.Operations[:0]
-	generated := map[string]bool{}
-	for _, op := range mod.Operations {
-		if allowed[op.OperationID] {
-			operations = append(operations, op)
-			generated[op.OperationID] = true
-		}
-	}
-	for _, operationID := range operationIDs {
 		if !generated[operationID] {
 			return nil, fmt.Errorf("openapi3.expose.operation_ids entry %q was discarded while merging source %q", operationID, source)
 		}
 	}
-	mod.Operations = operations
+	for _, tag := range expose.Tags {
+		if !matchedTags[tag] {
+			return nil, fmt.Errorf("openapi3.expose.tags entry %q matched no operations in source %q", tag, source)
+		}
+	}
 	return mod, nil
 }
 
@@ -113,7 +121,7 @@ func toRawIR(name string, doc *oas3Doc, paths map[operationPath]map[string]*oper
 	for _, path := range keys {
 		for _, method := range slices.Sorted(maps.Keys(paths[path])) {
 			op := paths[path][method]
-			if op == nil {
+			if op == nil || !op.exposed {
 				continue
 			}
 			mod.Operations = append(mod.Operations, convertOp(op, method, path.path, op.pathParams, doc.Security, schemes))
@@ -181,7 +189,10 @@ func convertOp(op *operation, method, path string, pathParams []parameter, globa
 
 func convertParam(p parameter) rawir.RawParameter {
 	typ := "string"
-	var format, def string
+	var format, def, description string
+	if p.Description != nil {
+		description = *p.Description
+	}
 	var enum []string
 	if p.Schema != nil {
 		if p.Schema.Type.Value != "" {
@@ -201,7 +212,7 @@ func convertParam(p parameter) rawir.RawParameter {
 		In:            p.In,
 		Required:      p.Required,
 		Type:          typ,
-		Description:   p.Description,
+		Description:   description,
 		Default:       def,
 		Enum:          enum,
 		Format:        format,

@@ -31,6 +31,7 @@ type serverVariable struct {
 }
 
 type components struct {
+	Parameters      map[string]*parameter              `json:"parameters,omitempty" yaml:"parameters,omitempty"`
 	Schemas         map[string]*schemaNode             `json:"schemas,omitempty" yaml:"schemas,omitempty"`
 	SecuritySchemes map[string]document.SecurityScheme `json:"securitySchemes,omitempty" yaml:"securitySchemes,omitempty"`
 }
@@ -61,14 +62,16 @@ type operation struct {
 
 	serverBasePath string
 	pathParams     []parameter
+	exposed        bool
 }
 
 type parameter struct {
+	Ref           string      `json:"$ref,omitempty" yaml:"$ref,omitempty"`
 	Name          string      `json:"name" yaml:"name"`
 	In            string      `json:"in" yaml:"in"`
 	Required      bool        `json:"required" yaml:"required"`
 	Schema        *schemaNode `json:"schema,omitempty" yaml:"schema,omitempty"`
-	Description   string      `json:"description" yaml:"description"`
+	Description   *string     `json:"description" yaml:"description"`
 	Deprecated    bool        `json:"deprecated,omitempty" yaml:"deprecated,omitempty"`
 	Style         string      `json:"style,omitempty" yaml:"style,omitempty"`
 	Explode       *bool       `json:"explode,omitempty" yaml:"explode,omitempty"`
