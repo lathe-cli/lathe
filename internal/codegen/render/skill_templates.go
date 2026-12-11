@@ -25,7 +25,7 @@ func renderSkillMD(manifest *config.Manifest, refs []moduleRef) string {
 	} else {
 		b.WriteString("4. Execute only after flags, body, auth, HTTP path, `mutation`, `dry_run`, and output hints are clear from `commands show`. When `mutation` is not `read`, preview with `--<dry_run.flag>` if `dry_run.mode` is `http_preview`; if preview is unavailable, obtain explicit user confirmation before execution.\n\n")
 	}
-	if manifest.Auth.Login != nil && manifest.Auth.Login.Type == config.AuthLoginOAuthDevice {
+	if manifest.Auth.Login != nil {
 		b.WriteString("## Auth Login\n\n")
 		b.WriteString(renderAuthLoginGuidance(cli, manifest, "", "<host>"))
 		b.WriteString("\nThe saved host uses `auth_type: bearer`. This records how the CLI sends API credentials, not whether the token is an OAuth access token.\n\n")
@@ -103,7 +103,7 @@ func renderCloudflareAccessGuidance(manifest *config.Manifest) string {
 	b.WriteString("Ask the user to complete these steps in order:\n\n")
 	b.WriteString("1. Install `cloudflared` on `PATH`.\n")
 	b.WriteString("2. Run `cloudflared access login --quiet https://api.example` for the actual HTTPS origin.\n")
-	if manifest.Auth.Login != nil && manifest.Auth.Login.Type == config.AuthLoginOAuthDevice {
+	if manifest.Auth.Login != nil {
 		b.WriteString("3. ")
 		b.WriteString(renderAuthLoginGuidance(cli, manifest, "--cloudflare-access", "api.example"))
 	} else {
@@ -114,8 +114,11 @@ func renderCloudflareAccessGuidance(manifest *config.Manifest) string {
 	b.WriteString("In `auth status -o json`, `hosts[].cloudflare_access` reports only the saved switch, not token validity. ")
 	b.WriteString("Status does not contact the host or invoke `cloudflared`.\n\n")
 	deviceFlag := ""
-	if manifest.Auth.Login != nil && manifest.Auth.Login.Type == config.AuthLoginOAuthDevice && manifest.Auth.DefaultType != "oauth" {
+	if manifest.Auth.Login != nil && manifest.Auth.DefaultType != "oauth" {
 		deviceFlag = " --device-auth"
+		if manifest.Auth.Login.Type == config.AuthLoginOAuthPKCE {
+			deviceFlag = " --auth-type oauth"
+		}
 	}
 	fmt.Fprintf(&b, "A later API login preserves the switch. Use `%s auth login --hostname api.example --cloudflare-access=false%s` to disable it. ", cli, deviceFlag)
 	b.WriteString("The first real request obtains a token for the exact HTTPS origin and reuses it within the invocation. ")
