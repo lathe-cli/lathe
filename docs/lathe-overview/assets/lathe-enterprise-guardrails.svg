@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 660" role="img" aria-labelledby="lt-sec-en-title lt-sec-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-sec-en-title">Lathe Auth &amp; Guardrails</title>
+  <desc id="lt-sec-en-desc">Per-host credential isolation supporting Bearer, API key, Basic, OAuth Device, OAuth PKCE loopback, and optional per-host Cloudflare Access, enforced by four runtime shields: local body and secret preflight, cross-origin redirect header stripping, HTML login-page trap rejection, and atomic 0600 binary downloads.</desc>
+  <defs>
+    <pattern id="lt-sec-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-sec-en-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #154c79; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 21px; font-weight: 700; fill: #0a0a0f; }
+      .sub { font-size: 13px; font-weight: 500; fill: #4a4a57; }
+      .box-h { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 11.5px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="660" fill="#ffffff"/>
+  <rect width="1360" height="660" fill="url(#lt-sec-en-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">ENTERPRISE AUTH &amp; TRANSPORT GUARDRAILS</text>
+  <text x="36" y="78" class="title">Credentials stay isolated per host while four runtime shields guard every call</text>
+  <text x="36" y="102" class="sub">No secrets in agent prompts, no credential leakage across redirects, and no silent partial writes</text>
+
+  <g id="lt-sec-en-auth" data-bp-node="host-auth" data-bp-label="Per-Host Auth and Zero-Trust Identity">
+    <rect x="36" y="128" width="414" height="496" rx="14" fill="#f5f6fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="158" class="box-h" fill="#0b2e4e">1. Per-Host Identity &amp; Zero-Trust</text>
+    <line x1="58" y1="170" x2="428" y2="170" stroke="#64748b" stroke-width="1"/>
+
+    <rect x="58" y="188" width="370" height="122" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+    <text x="74" y="212" class="sub-h">OAuth PKCE &amp; OAuth Device Flow</text>
+    <text x="74" y="234" class="body">· OIDC discovery + S256 PKCE on 127.0.0.1 loopback</text>
+    <text x="74" y="254" class="body">· Subject &amp; nonce validation; --step-up prompt=login</text>
+    <text x="74" y="274" class="body">· Locked token refresh pinned to saved issuer</text>
+    <text x="74" y="296" class="mono" fill="#154c79">Also supports Bearer, API Key, Basic</text>
+
+    <rect x="58" y="328" width="370" height="130" rx="10" fill="#e7f1fa" stroke="#154c79" stroke-width="1.3"/>
+    <text x="74" y="352" class="sub-h">Per-Host Cloudflare Access</text>
+    <text x="74" y="374" class="body">· Invokes cloudflared access token per HTTPS origin</text>
+    <text x="74" y="394" class="body">· Sends Cf-Access-Token alongside API credentials</text>
+    <text x="74" y="414" class="body">· Never persists Access tokens or bypasses TLS</text>
+    <text x="74" y="436" class="mono" fill="#0b2e4e">Strictly blocks cross-origin redirects</text>
+
+    <rect x="58" y="476" width="370" height="128" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+    <text x="74" y="500" class="sub-h">Host Provenance &amp; Active Contexts</text>
+    <text x="74" y="522" class="body">· Resolution order: --hostname → env → selected</text>
+    <text x="74" y="542" class="body">· auth status reports exact host &amp; source offline</text>
+    <text x="74" y="562" class="body">· Account contexts (org, project) scoped per host</text>
+    <text x="74" y="584" class="mono" fill="#0a7a4e">hosts.yml isolated from model context</text>
+  </g>
+
+  <g id="lt-sec-en-shields" data-bp-node="runtime-shields" data-bp-label="Four Runtime Safety Shields">
+    <rect x="498" y="128" width="826" height="496" rx="14" fill="#ffffff" stroke="#0a0a0f" stroke-width="1.8"/>
+    <text x="520" y="158" class="box-h" fill="#0a0a0f">2. Four Runtime Shields (Enforced Before &amp; During Every Request)</text>
+    <line x1="520" y1="170" x2="1302" y2="170" stroke="#e2e4ec" stroke-width="1"/>
+
+    <g id="lt-sec-en-sh1" data-bp-node="shield-preflight" data-bp-label="Shield 1: Local Secret and Schema Preflight">
+      <rect x="520" y="190" width="378" height="196" rx="12" fill="#fdf2f2" stroke="#c23b2b" stroke-width="1.4"/>
+      <text x="538" y="216" class="box-h" fill="#991b1b">Shield A · Secret &amp; Body Preflight</text>
+      <text x="538" y="242" class="body">· --set rejects format: password &amp; credential fields</text>
+      <text x="538" y="264" class="body">· Forces --file, --*-env, or --*-stdin for secrets</text>
+      <text x="538" y="286" class="body">· Validates compiled &amp; fetched JSON body schemas</text>
+      <text x="538" y="308" class="body">· Checks OpenAPI security alternatives locally</text>
+      <text x="538" y="340" class="mono" fill="#991b1b">[BLOCK] Fails before transport (exit 2 / exit 4)</text>
+      <text x="538" y="362" class="mono" fill="#4a4a57">User values never echoed in error detail</text>
+    </g>
+
+    <g id="lt-sec-en-sh2" data-bp-node="shield-redirect" data-bp-label="Shield 2: Cross-Origin Redirect Strip">
+      <rect x="924" y="190" width="378" height="196" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.4"/>
+      <text x="942" y="216" class="box-h" fill="#9e5c00">Shield B · Cross-Origin Redirect Policy</text>
+      <text x="942" y="242" class="body">· Caps every redirect chain at 10 requests max</text>
+      <text x="942" y="264" class="body">· Strips Authorization, API keys, Cookie, Referer</text>
+      <text x="942" y="286" class="body">· Forwards only allowlisted safe metadata headers</text>
+      <text x="942" y="308" class="body">· Polling &amp; Access hosts block cross-origin hops</text>
+      <text x="942" y="340" class="mono" fill="#9e5c00">[RULE] Origin = scheme + host + effective port</text>
+      <text x="942" y="362" class="mono" fill="#4a4a57">No accidental token forwarding to 3rd parties</text>
+    </g>
+
+    <g id="lt-sec-en-sh3" data-bp-node="shield-html" data-bp-label="Shield 3: SSO Login Trap Guard">
+      <rect x="520" y="408" width="378" height="196" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.4"/>
+      <text x="538" y="434" class="box-h" fill="#4c1d95">Shield C · Redirect HTML Trap Guard</text>
+      <text x="538" y="460" class="body">· Catches 200 text/html login pages after redirects</text>
+      <text x="538" y="482" class="body">· Rejects before consuming response as JSON</text>
+      <text x="538" y="504" class="body">· Strips ANSI, OSC-52 &amp; bidi controls in tables</text>
+      <text x="538" y="526" class="body">· Bounds server error detail safely (max 240 runes)</text>
+      <text x="538" y="558" class="mono" fill="#4c1d95">[BLOCK] Fails closed as api_error (exit 3)</text>
+      <text x="538" y="580" class="mono" fill="#4a4a57">Server text treated as untrusted data only</text>
+    </g>
+
+    <g id="lt-sec-en-sh4" data-bp-node="shield-atomic" data-bp-label="Shield 4: Atomic Files and Post-Success Guard">
+      <rect x="924" y="408" width="378" height="196" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.4"/>
+      <text x="942" y="434" class="box-h" fill="#065f3d">Shield D · Atomic Files &amp; Retry Safety</text>
+      <text x="942" y="460" class="body">· Binary downloads refuse existing files or symlinks</text>
+      <text x="942" y="482" class="body">· Publishes atomically with mode 0600 on 2xx only</text>
+      <text x="942" y="504" class="body">· Rejects unexpected JSON/HTML on typed binaries</text>
+      <text x="942" y="526" class="body">· Flags post-success local failures clearly</text>
+      <text x="942" y="558" class="mono" fill="#065f3d">[GUARD] Warns remote write succeeded (exit 1)</text>
+      <text x="942" y="580" class="mono" fill="#4a4a57">Prevents duplicate agent retries on mutations</text>
+    </g>
+  </g>
+
+  <path d="M450 376H492" class="conn" stroke="#154c79" marker-end="url(#lt-sec-en-arr)"/>
+</svg>

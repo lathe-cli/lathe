@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 640" role="img" aria-labelledby="lt-eco-zh-title lt-eco-zh-desc" font-family="'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-eco-zh-title">Lathe 生态闭环全景</title>
+  <desc id="lt-eco-zh-desc">lathe-cli 组织下 10 个开源仓库组成的四段解耦闭环：入口层 lathe-scan 与 4 个语言 Starter，核心编译器 lathe，分发层 kitup、lathe-registry 与 homebrew-lathe，以及实验 v0 阶段的独立评测框架 cli-rubric。</desc>
+  <defs>
+    <pattern id="lt-eco-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-eco-zh-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-eco-zh-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="lt-eco-zh-arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#6b4aa8"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1px; fill: #154c79; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .title { font-size: 22px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .col-k { font-size: 12px; font-weight: 700; letter-spacing: 0.5px; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .box-h { font-size: 15px; font-weight: 700; fill: #0a0a0f; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0b2e4e; }
+      .body { font-size: 12px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .badge-t { font-size: 10.5px; font-weight: 700; fill: #92400e; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .conn { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .seam-v { font-size: 12px; font-weight: 500; fill: #f1f5f9; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="640" fill="#ffffff"/>
+  <rect width="1360" height="640" fill="url(#lt-eco-zh-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">LATHE-CLI · 十仓生态闭环</text>
+  <text x="36" y="80" class="title">从旧仓冷启动到独立评测：四段解耦的开源工具链</text>
+  <text x="36" y="104" class="subtitle">每个仓库只守一条明确契约：Lathe 核心保持轻量，周边工具既可独立使用，也可首尾衔接</text>
+
+  <g id="lt-eco-zh-entry" data-bp-node="stage-entry" data-bp-label="阶段 1：入口发现（5 仓）">
+    <rect x="36" y="130" width="304" height="396" rx="16" fill="#f5f6fa" stroke="#64748b" stroke-width="1.6"/>
+    <text x="54" y="158" class="col-k" fill="#334155">1 · 入口发现（5 仓）</text>
+
+    <g id="lt-eco-zh-scan" data-bp-node="repo-lathe-scan" data-bp-label="lathe-scan">
+      <rect x="52" y="176" width="272" height="166" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.5"/>
+      <text x="68" y="202" class="box-h">lathe-scan</text>
+      <text x="68" y="220" class="mono" fill="#154c79">存量项目离线冷启动</text>
+      <line x1="68" y1="232" x2="308" y2="232" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="68" y="254" class="body">· 本地只读扫描多仓库或 .zip 归档</text>
+      <text x="68" y="276" class="body">· 识别规范文件 + 16 种 Web 框架路由</text>
+      <text x="68" y="298" class="body">· 输出 sources.yaml 草案 + GAPS.md</text>
+      <text x="68" y="324" class="mono" fill="#0b2e4e">人工确认后再交 lathe bootstrap</text>
+    </g>
+
+    <g id="lt-eco-zh-starters" data-bp-node="repo-starters" data-bp-label="4 个语言 Starter">
+      <rect x="52" y="356" width="272" height="152" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="68" y="382" class="box-h">4 个语言 Starter</text>
+      <text x="68" y="400" class="mono" fill="#334155">node · go · python · rust</text>
+      <line x1="68" y1="412" x2="308" y2="412" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="68" y="434" class="body">· 由 lathe init 一键拉起</text>
+      <text x="68" y="456" class="body">· 应用 + openapi.yaml + CLI + Skill</text>
+      <text x="68" y="478" class="body">· 在同一测试回路里持续校验</text>
+      <text x="68" y="498" class="mono" fill="#154c79">新项目首日即具备 CLI-First 契约</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-zh-core" data-bp-node="stage-core" data-bp-label="阶段 2：核心编译器（1 仓）">
+    <rect x="376" y="130" width="292" height="396" rx="16" fill="#e7f1fa" stroke="#154c79" stroke-width="2"/>
+    <text x="394" y="158" class="col-k" fill="#0b2e4e">2 · 核心编译器（1 仓）</text>
+
+    <g id="lt-eco-zh-lathe" data-bp-node="repo-lathe" data-bp-label="lathe">
+      <rect x="392" y="176" width="260" height="332" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.6"/>
+      <text x="408" y="204" class="box-h">lathe</text>
+      <text x="408" y="222" class="mono" fill="#154c79">规范编译器与 Go 运行时</text>
+      <line x1="408" y1="234" x2="636" y2="234" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="408" y="258" class="sub-h">4 类 API 规范统一归一化</text>
+      <text x="408" y="278" class="body">· Swagger 2.0 与 OpenAPI 3.x</text>
+      <text x="408" y="298" class="body">· Protobuf HTTP 与策展 GraphQL</text>
+      <text x="408" y="326" class="sub-h">企业安全护栏</text>
+      <text x="408" y="346" class="body">· Overlay、工作流与 --dry-run</text>
+      <text x="408" y="366" class="body">· OAuth PKCE / Device + CF Access</text>
+      <text x="408" y="394" class="sub-h">编译期产物</text>
+      <text x="408" y="414" class="body">· 单二进制 CLI + JSON 权威目录</text>
+      <text x="408" y="434" class="body">· 同步生成的 SKILL.md 引导包</text>
+      <rect x="408" y="456" width="228" height="34" rx="8" fill="#e7f1fa" stroke="#154c79" stroke-width="1"/>
+      <text x="420" y="477" class="mono" fill="#0b2e4e">specsync → codegen → build</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-zh-dist" data-bp-node="stage-distribution" data-bp-label="阶段 3：分发安装（3 仓）">
+    <rect x="704" y="130" width="310" height="396" rx="16" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="722" y="158" class="col-k" fill="#065f3d">3 · 分发安装（3 仓）</text>
+
+    <g id="lt-eco-zh-kitup" data-bp-node="repo-kitup" data-bp-label="kitup">
+      <rect x="720" y="176" width="278" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="736" y="200" class="box-h">kitup</text>
+      <text x="736" y="218" class="mono" fill="#0a7a4e">npm · Go · crates.io · PyPI</text>
+      <line x1="736" y1="228" x2="982" y2="228" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="736" y="248" class="body">· 驱动 &lt;cli&gt; skill install / uninstall</text>
+      <text x="736" y="268" class="body">· 识别本机 Agent + .kitup.json 归属</text>
+      <text x="736" y="286" class="body">· 阻断误覆盖，不做远端 Skill 商店</text>
+    </g>
+
+    <g id="lt-eco-zh-registry" data-bp-node="repo-lathe-registry" data-bp-label="lathe-registry">
+      <rect x="720" y="306" width="278" height="114" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="736" y="330" class="box-h">lathe-registry</text>
+      <text x="736" y="348" class="mono" fill="#0a7a4e">社区 Recipe 构建分发</text>
+      <line x1="736" y1="358" x2="982" y2="358" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="736" y="378" class="body">· 只提交锁定的 recipes/&lt;name&gt;/ 输入</text>
+      <text x="736" y="398" class="body">· 自动产出跨平台二进制与内嵌 Skill</text>
+    </g>
+
+    <g id="lt-eco-zh-brew" data-bp-node="repo-homebrew-lathe" data-bp-label="homebrew-lathe">
+      <rect x="720" y="432" width="278" height="76" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="736" y="456" class="box-h">homebrew-lathe</text>
+      <text x="736" y="476" class="mono" fill="#334155">brew install lathe-cli/lathe/lathe</text>
+      <text x="736" y="496" class="body">官方 macOS / Linux 安装源</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-zh-eval" data-bp-node="stage-evaluation" data-bp-label="阶段 4：独立评测（1 仓）">
+    <rect x="1050" y="130" width="274" height="396" rx="16" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.6"/>
+    <text x="1068" y="158" class="col-k" fill="#4c1d95">4 · 独立评测（1 仓）</text>
+
+    <g id="lt-eco-zh-rubric" data-bp-node="repo-cli-rubric" data-bp-label="cli-rubric">
+      <rect x="1066" y="176" width="242" height="332" rx="12" fill="#ffffff" stroke="#6b4aa8" stroke-width="1.5"/>
+      <text x="1082" y="204" class="box-h">cli-rubric</text>
+      <rect x="1082" y="216" width="112" height="22" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+      <text x="1094" y="231" class="badge-t">实验阶段 v0</text>
+      <line x1="1082" y1="250" x2="1292" y2="250" stroke="#d9ccfa" stroke-width="1"/>
+      <text x="1082" y="274" class="sub-h">先证据、后评分</text>
+      <text x="1082" y="294" class="body">· 公开可复现的任务评测包</text>
+      <text x="1082" y="314" class="body">· 同一标准测 Lathe 与外部 CLI</text>
+      <text x="1082" y="344" class="sub-h">双轨分评、绝不混算</text>
+      <text x="1082" y="364" class="body">· Human Score（人机操作体验）</text>
+      <text x="1082" y="384" class="body">· Agent Score（机器自主闭环）</text>
+      <text x="1082" y="404" class="body">· 严禁合成单一综合分</text>
+      <rect x="1082" y="438" width="210" height="52" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+      <text x="1094" y="460" class="badge-t">起步期 v0 声明</text>
+      <text x="1094" y="478" class="body">尚无正式分数、徽章或榜单</text>
+    </g>
+  </g>
+
+  <path d="M340 328H370" class="conn" stroke="#154c79" marker-end="url(#lt-eco-zh-arr-navy)"/>
+  <path d="M668 328H698" class="conn" stroke="#0a7a4e" marker-end="url(#lt-eco-zh-arr-green)"/>
+  <path d="M1014 328H1044" class="conn" stroke="#6b4aa8" marker-end="url(#lt-eco-zh-arr-purple)"/>
+
+  <g id="lt-eco-zh-seam" data-bp-node="contract-seams" data-bp-label="显式契约接缝">
+    <rect x="36" y="548" width="1288" height="64" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="574" class="seam-k">显式契约边界 · 核心零膨胀</text>
+    <text x="60" y="596" class="seam-v">sources.yaml（scan → lathe） · SKILL.md + .kitup.json（lathe → kitup） · 锁定 recipe（lathe → registry） · 公开任务包（CLI → cli-rubric）</text>
+  </g>
+</svg>

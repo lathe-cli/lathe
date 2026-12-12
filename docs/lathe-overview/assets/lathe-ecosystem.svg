@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 640" role="img" aria-labelledby="lt-eco-en-title lt-eco-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-eco-en-title">Lathe Ecosystem Topology</title>
+  <desc id="lt-eco-en-desc">Four decoupled stages across ten lathe-cli repositories: Entry via lathe-scan and four starter templates, Core Compiler via lathe, Distribution via kitup, lathe-registry, and homebrew-lathe, and Evaluation via experimental v0 cli-rubric.</desc>
+  <defs>
+    <pattern id="lt-eco-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-eco-en-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-eco-en-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="lt-eco-en-arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#6b4aa8"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #154c79; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 22px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .col-k { font-size: 11.5px; font-weight: 700; letter-spacing: 0.8px; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .box-h { font-size: 14.5px; font-weight: 700; fill: #0a0a0f; }
+      .sub-h { font-size: 12px; font-weight: 700; fill: #0b2e4e; }
+      .body { font-size: 11.5px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .badge-t { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; fill: #92400e; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .seam-v { font-size: 12px; font-weight: 500; fill: #f1f5f9; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="640" fill="#ffffff"/>
+  <rect width="1360" height="640" fill="url(#lt-eco-en-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">LATHE-CLI · 10-REPO ECOSYSTEM</text>
+  <text x="36" y="80" class="title">Four decoupled stages from legacy discovery to independent evaluation</text>
+  <text x="36" y="104" class="subtitle">Each repository owns one explicit contract so Lathe core stays lean while every tool works standalone or together</text>
+
+  <g id="lt-eco-en-entry" data-bp-node="stage-entry" data-bp-label="Stage 1: Entry (5 Repos)">
+    <rect x="36" y="130" width="304" height="396" rx="16" fill="#f5f6fa" stroke="#64748b" stroke-width="1.6"/>
+    <text x="54" y="158" class="col-k" fill="#334155">1 · ENTRY (5 REPOS)</text>
+
+    <g id="lt-eco-en-scan" data-bp-node="repo-lathe-scan" data-bp-label="lathe-scan">
+      <rect x="52" y="176" width="272" height="166" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.5"/>
+      <text x="68" y="202" class="box-h">lathe-scan</text>
+      <text x="68" y="220" class="mono" fill="#154c79">Brownfield cold-start</text>
+      <line x1="68" y1="232" x2="308" y2="232" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="68" y="254" class="body">· Offline, read-only repo or .zip scan</text>
+      <text x="68" y="276" class="body">· Detects specs + 16 web frameworks</text>
+      <text x="68" y="298" class="body">· Drafts sources.yaml + GAPS.md</text>
+      <text x="68" y="324" class="mono" fill="#0b2e4e">Human confirms before bootstrap</text>
+    </g>
+
+    <g id="lt-eco-en-starters" data-bp-node="repo-starters" data-bp-label="4 Starter Templates">
+      <rect x="52" y="356" width="272" height="152" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="68" y="382" class="box-h">4 Language Starters</text>
+      <text x="68" y="400" class="mono" fill="#334155">node · go · python · rust</text>
+      <line x1="68" y1="412" x2="308" y2="412" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="68" y="434" class="body">· Cloned by lathe init</text>
+      <text x="68" y="456" class="body">· App + openapi.yaml + CLI + Skill</text>
+      <text x="68" y="478" class="body">· Verified in one local test loop</text>
+      <text x="68" y="498" class="mono" fill="#154c79">Greenfield day-one contract</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-en-core" data-bp-node="stage-core" data-bp-label="Stage 2: Core Compiler (1 Repo)">
+    <rect x="376" y="130" width="292" height="396" rx="16" fill="#e7f1fa" stroke="#154c79" stroke-width="2"/>
+    <text x="394" y="158" class="col-k" fill="#0b2e4e">2 · CORE COMPILER (1 REPO)</text>
+
+    <g id="lt-eco-en-lathe" data-bp-node="repo-lathe" data-bp-label="lathe">
+      <rect x="392" y="176" width="260" height="332" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.6"/>
+      <text x="408" y="204" class="box-h">lathe</text>
+      <text x="408" y="222" class="mono" fill="#154c79">Spec Compiler &amp; Go Runtime</text>
+      <line x1="408" y1="234" x2="636" y2="234" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="408" y="258" class="sub-h">4 Normalized Spec Backends</text>
+      <text x="408" y="278" class="body">· Swagger 2.0 &amp; OpenAPI 3.x</text>
+      <text x="408" y="298" class="body">· Protobuf HTTP &amp; Curated GraphQL</text>
+      <text x="408" y="326" class="sub-h">Enterprise Guardrails</text>
+      <text x="408" y="346" class="body">· Overlays, workflows, --dry-run</text>
+      <text x="408" y="366" class="body">· OAuth PKCE / Device + CF Access</text>
+      <text x="408" y="394" class="sub-h">Compiled Outputs</text>
+      <text x="408" y="414" class="body">· Single-binary CLI + JSON catalog</text>
+      <text x="408" y="434" class="body">· Synchronized SKILL.md bundle</text>
+      <rect x="408" y="456" width="228" height="34" rx="8" fill="#e7f1fa" stroke="#154c79" stroke-width="1"/>
+      <text x="420" y="477" class="mono" fill="#0b2e4e">specsync → codegen → build</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-en-dist" data-bp-node="stage-distribution" data-bp-label="Stage 3: Distribution (3 Repos)">
+    <rect x="704" y="130" width="310" height="396" rx="16" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="722" y="158" class="col-k" fill="#065f3d">3 · DISTRIBUTION (3 REPOS)</text>
+
+    <g id="lt-eco-en-kitup" data-bp-node="repo-kitup" data-bp-label="kitup">
+      <rect x="720" y="176" width="278" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="736" y="200" class="box-h">kitup</text>
+      <text x="736" y="218" class="mono" fill="#0a7a4e">npm · Go · crates.io · PyPI</text>
+      <line x1="736" y1="228" x2="982" y2="228" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="736" y="248" class="body">· Powers &lt;cli&gt; skill install / uninstall</text>
+      <text x="736" y="268" class="body">· Local agent detection + .kitup.json</text>
+      <text x="736" y="286" class="body">· Safe overwrite guards, no marketplace</text>
+    </g>
+
+    <g id="lt-eco-en-registry" data-bp-node="repo-lathe-registry" data-bp-label="lathe-registry">
+      <rect x="720" y="306" width="278" height="114" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="736" y="330" class="box-h">lathe-registry</text>
+      <text x="736" y="348" class="mono" fill="#0a7a4e">Community Recipe Builds</text>
+      <line x1="736" y1="358" x2="982" y2="358" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="736" y="378" class="body">· Pinned recipes/&lt;name&gt;/ inputs only</text>
+      <text x="736" y="398" class="body">· Ships macOS / Linux / Win binaries</text>
+    </g>
+
+    <g id="lt-eco-en-brew" data-bp-node="repo-homebrew-lathe" data-bp-label="homebrew-lathe">
+      <rect x="720" y="432" width="278" height="76" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="736" y="456" class="box-h">homebrew-lathe</text>
+      <text x="736" y="476" class="mono" fill="#334155">brew install lathe-cli/lathe/lathe</text>
+      <text x="736" y="496" class="body">Official macOS &amp; Linux distribution tap</text>
+    </g>
+  </g>
+
+  <g id="lt-eco-en-eval" data-bp-node="stage-evaluation" data-bp-label="Stage 4: Evaluation (1 Repo)">
+    <rect x="1050" y="130" width="274" height="396" rx="16" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.6"/>
+    <text x="1068" y="158" class="col-k" fill="#4c1d95">4 · EVALUATION (1 REPO)</text>
+
+    <g id="lt-eco-en-rubric" data-bp-node="repo-cli-rubric" data-bp-label="cli-rubric">
+      <rect x="1066" y="176" width="242" height="332" rx="12" fill="#ffffff" stroke="#6b4aa8" stroke-width="1.5"/>
+      <text x="1082" y="204" class="box-h">cli-rubric</text>
+      <rect x="1082" y="216" width="134" height="22" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+      <text x="1092" y="231" class="badge-t">EXPERIMENTAL v0</text>
+      <line x1="1082" y1="250" x2="1292" y2="250" stroke="#d9ccfa" stroke-width="1"/>
+      <text x="1082" y="274" class="sub-h">Evidence Before Scores</text>
+      <text x="1082" y="294" class="body">· Reproducible public task packs</text>
+      <text x="1082" y="314" class="body">· Same pack for Lathe &amp; peers</text>
+      <text x="1082" y="344" class="sub-h">Two Separate Tracks</text>
+      <text x="1082" y="364" class="body">· Human Score (operator UX)</text>
+      <text x="1082" y="384" class="body">· Agent Score (machine loops)</text>
+      <text x="1082" y="404" class="body">· Never merged into one number</text>
+      <rect x="1082" y="438" width="210" height="52" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+      <text x="1094" y="460" class="badge-t">FOUNDING STAGE</text>
+      <text x="1094" y="478" class="body">No official scores or badges yet</text>
+    </g>
+  </g>
+
+  <path d="M340 328H370" class="conn" stroke="#154c79" marker-end="url(#lt-eco-en-arr-navy)"/>
+  <path d="M668 328H698" class="conn" stroke="#0a7a4e" marker-end="url(#lt-eco-en-arr-green)"/>
+  <path d="M1014 328H1044" class="conn" stroke="#6b4aa8" marker-end="url(#lt-eco-en-arr-purple)"/>
+
+  <g id="lt-eco-en-seam" data-bp-node="contract-seams" data-bp-label="Explicit Contract Boundaries">
+    <rect x="36" y="548" width="1288" height="64" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="574" class="seam-k">EXPLICIT CONTRACT SEAMS · ZERO CORE BLOAT</text>
+    <text x="60" y="596" class="seam-v">sources.yaml (scan → lathe)  ·  SKILL.md + .kitup.json (lathe → kitup)  ·  pinned recipes (lathe → registry)  ·  task packs (CLIs → cli-rubric)</text>
+  </g>
+</svg>

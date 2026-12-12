@@ -1,0 +1,4 @@
+docs/lathe-overview/** linguist-documentation
+docs/lathe-overview/assets/theme/** linguist-vendored
+docs/lathe-overview/llms.txt linguist-generated
+docs/lathe-overview/*.pdf linguist-generated=true binary

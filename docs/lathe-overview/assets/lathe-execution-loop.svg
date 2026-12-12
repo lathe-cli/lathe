@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 520" role="img" aria-labelledby="lt-loop-en-title lt-loop-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-loop-en-title">Lathe Inspect-Before-Execute Safety Loop</title>
+  <desc id="lt-loop-en-desc">Six-step deterministic loop where an AI agent verifies binary provenance, searches candidate commands, inspects the exact command contract, checks host authentication, previews mutations offline with dry-run, and executes with structured JSON output and typed exit codes.</desc>
+  <defs>
+    <marker id="lt-lp-en-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#34d399"/>
+    </marker>
+    <marker id="lt-lp-en-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#f87171"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 21px; font-weight: 700; fill: #ffffff; }
+      .sub { font-size: 13px; font-weight: 400; fill: #cbd5e1; }
+      .step-n { font-size: 11.5px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .step-h { font-size: 14.5px; font-weight: 700; fill: #ffffff; }
+      .step-b { font-size: 11.5px; font-weight: 400; fill: #cbd5e1; }
+      .cmd { font-size: 11px; font-weight: 600; fill: #93c5fd; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .warn-h { font-size: 12.5px; font-weight: 700; fill: #fca5a5; font-family: Inter, -apple-system, 'Helvetica Neue', system-ui, sans-serif; }
+      .warn-b { font-size: 12.5px; font-weight: 500; fill: #fde2e2; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="520" rx="16" fill="#0f121a"/>
+  <path d="M36 26H1324" stroke="#34d399" stroke-width="2.5" stroke-linecap="round"/>
+
+  <text x="36" y="54" class="kicker">CANONICAL AGENT OPERATION LOOP</text>
+  <text x="36" y="82" class="title">Verify, inspect, and preview before any write request reaches the network</text>
+
+  <g id="lt-lp-en-bad" data-bp-node="blind-call" data-bp-label="Blocked Anti-Pattern: Blind Guessing">
+    <rect x="36" y="106" width="1288" height="58" rx="10" fill="#2c1215" stroke="#f87171" stroke-width="1.4"/>
+    <text x="58" y="132" class="warn-h">BLOCKED · WITHOUT A CONTRACT</text>
+    <text x="58" y="152" class="warn-b">Agent reads prose docs → guesses flags or HTTP path → sends unconfirmed DELETE / POST straight to production</text>
+  </g>
+
+  <g id="lt-lp-en-s1" data-bp-node="step-verify" data-bp-label="01 Verify">
+    <rect x="36" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="52" y="218" class="step-n">01 · VERIFY</text>
+    <text x="52" y="242" class="step-h">Check provenance</text>
+    <text x="52" y="268" class="step-b">Confirm binary health</text>
+    <text x="52" y="286" class="step-b">and pinned upstream</text>
+    <text x="52" y="304" class="step-b">spec revision.</text>
+    <rect x="48" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="58" y="353" class="cmd">__lathe verify</text>
+    <text x="58" y="369" class="cmd">--json</text>
+  </g>
+
+  <g id="lt-lp-en-s2" data-bp-node="step-search" data-bp-label="02 Search">
+    <rect x="255" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="271" y="218" class="step-n">02 · SEARCH</text>
+    <text x="271" y="242" class="step-h">Find candidates</text>
+    <text x="271" y="268" class="step-b">Match user intent</text>
+    <text x="271" y="286" class="step-b">with low context cost.</text>
+    <text x="271" y="304" class="step-b">Never run directly.</text>
+    <rect x="267" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="277" y="353" class="cmd">search "users"</text>
+    <text x="277" y="369" class="cmd">--json --limit 5</text>
+  </g>
+
+  <g id="lt-lp-en-s3" data-bp-node="step-inspect" data-bp-label="03 Inspect">
+    <rect x="474" y="192" width="194" height="200" rx="12" fill="#132537" stroke="#38bdf8" stroke-width="1.6"/>
+    <text x="490" y="218" class="step-n">03 · INSPECT</text>
+    <text x="490" y="242" class="step-h">Read authority</text>
+    <text x="490" y="268" class="step-b">Read exact flags,</text>
+    <text x="490" y="286" class="step-b">body schema, auth,</text>
+    <text x="490" y="304" class="step-b">and read/write type.</text>
+    <rect x="486" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="496" y="353" class="cmd">commands show</text>
+    <text x="496" y="369" class="cmd">&lt;path&gt; --json</text>
+  </g>
+
+  <g id="lt-lp-en-s4" data-bp-node="step-auth" data-bp-label="04 Auth">
+    <rect x="693" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="709" y="218" class="step-n">04 · AUTH</text>
+    <text x="709" y="242" class="step-h">Confirm target</text>
+    <text x="709" y="268" class="step-b">Check active host,</text>
+    <text x="709" y="286" class="step-b">resolution source,</text>
+    <text x="709" y="304" class="step-b">and login state.</text>
+    <rect x="705" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="715" y="353" class="cmd">auth status</text>
+    <text x="715" y="369" class="cmd">-o json</text>
+  </g>
+
+  <g id="lt-lp-en-s5" data-bp-node="step-preview" data-bp-label="05 Preview">
+    <rect x="912" y="192" width="194" height="200" rx="12" fill="#102923" stroke="#34d399" stroke-width="1.6"/>
+    <text x="928" y="218" class="step-n">05 · PREVIEW</text>
+    <text x="928" y="242" class="step-h">Dry-run offline</text>
+    <text x="928" y="268" class="step-b">Validate body &amp; URL</text>
+    <text x="928" y="286" class="step-b">with zero network I/O.</text>
+    <text x="928" y="304" class="step-b">Ask human if needed.</text>
+    <rect x="924" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="934" y="353" class="cmd">&lt;cmd&gt; --dry-run</text>
+    <text x="934" y="369" class="cmd">secrets redacted</text>
+  </g>
+
+  <g id="lt-lp-en-s6" data-bp-node="step-execute" data-bp-label="06 Execute">
+    <rect x="1131" y="192" width="193" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="1147" y="218" class="step-n">06 · EXECUTE</text>
+    <text x="1147" y="242" class="step-h">Structured run</text>
+    <text x="1147" y="268" class="step-b">Clean JSON on stdout;</text>
+    <text x="1147" y="286" class="step-b">typed error codes on</text>
+    <text x="1147" y="304" class="step-b">stderr for branching.</text>
+    <rect x="1143" y="334" width="169" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="1153" y="353" class="cmd">&lt;cmd&gt; -o json</text>
+    <text x="1153" y="369" class="cmd">exit 0 / 1 / 2 / 3 / 4</text>
+  </g>
+
+  <path d="M230 292H250" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>
+  <path d="M449 292H469" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>
+  <path d="M668 292H688" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>
+  <path d="M887 292H907" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>
+  <path d="M1106 292H1126" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>
+
+  <rect x="36" y="422" width="1288" height="68" rx="12" fill="#151b26" stroke="#64748b" stroke-width="1.3"/>
+  <text x="58" y="450" class="step-n">STABLE MACHINE EXIT CODES</text>
+  <text x="58" y="474" class="sub">0 ok   ·   1 general / post-success local error   ·   2 local usage or body validation failure   ·   3 upstream API error   ·   4 not authenticated   ·   130 canceled</text>
+</svg>
