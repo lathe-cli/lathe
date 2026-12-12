@@ -9,6 +9,7 @@ Lathe generates inspectable Cobra CLIs and Agent Skills from Swagger 2.0, OpenAP
 - Durable inputs are `specs/sources.yaml`, `cli.yaml`, declared specs, and optional overlays and Skill includes. Pinned Git sources are reproducible; `local_path` follows the referenced working tree, and sync state must record and validate its resolved path.
 - Change inputs or the generator, never hand-edit generated files. Do not commit `internal/generated/`, `.cache/`, example build artifacts, or ad-hoc generated `skills/<cli-name>/` in this repository. Starter repositories have their own generated-output policy.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for contribution scope, Go conventions, Conventional Commits, and DCO sign-off. Use live code and Makefile targets to check documentation claims.
+- `docs/lathe-overview/` is an external briefing snapshot, not per-PR live documentation. Routine feature, fix, and backend pull requests do not need to update it. Refresh it before talks, enterprise or investor briefings, or minor and major releases by inspecting `git log <lathe-snapshot-commit>..HEAD --stat`, where `lathe-snapshot-commit` is recorded in `docs/lathe-overview/index.html`.
 
 ## Architecture boundaries
 

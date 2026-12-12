@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 760" role="img" aria-labelledby="lt-arch-zh-title lt-arch-zh-desc" font-family="MiSans, Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-arch-zh-title">Lathe 两阶段编译架构图</title>
+  <desc id="lt-arch-zh-desc">编译期读取锁定的 API 规格与仓库策略，生成静态 Go 命令代码与 Agent Skill；运行时单文件二进制直接服务工程师与 AI Agent，绝不读取原始规格、Overlay 或同步缓存。</desc>
+  <defs>
+    <pattern id="lt-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-zh-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-zh-arr-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#334155"/>
+    </marker>
+    <marker id="lt-zh-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #154c79; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 22px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .plane-h { font-size: 15px; font-weight: 700; fill: #0a0a0f; }
+      .box-h { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 11.8px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .seam-v { font-size: 12.5px; font-weight: 500; fill: #f1f5f9; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="760" fill="#ffffff"/>
+  <rect width="1360" height="760" fill="url(#lt-zh-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">LATHE · 两阶段编译架构</text>
+  <text x="36" y="80" class="title">生成期消化异构规格，运行时只执行静态编译契约</text>
+  <text x="36" y="104" class="subtitle">生成的 Go 代码是严格边界：下游单文件二进制独立运行，不再依赖生成器、原始接口文档或 Overlay 文件</text>
+
+  <g id="lt-zh-codegen" data-bp-node="codegen-phase" data-bp-label="阶段 1：生成期">
+    <rect x="36" y="128" width="1288" height="236" rx="16" fill="#f5f6fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="156" class="plane-h">1. 生成期（lathe specsync → lathe codegen / lathe bootstrap）</text>
+
+    <g id="lt-zh-inputs" data-bp-node="durable-inputs" data-bp-label="耐久声明输入">
+      <rect x="58" y="174" width="290" height="170" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="76" y="200" class="box-h" fill="#0b2e4e">耐久声明输入</text>
+      <line x1="76" y1="212" x2="330" y2="212" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="76" y="236" class="mono" fill="#154c79">specs/sources.yaml</text>
+      <text x="76" y="254" class="body">锁定 Git Tag 或显式声明本地路径</text>
+      <text x="76" y="280" class="mono" fill="#154c79">cli.yaml + overlays/</text>
+      <text x="76" y="298" class="body">认证策略、上下文、多步编排与润色</text>
+      <text x="76" y="324" class="mono" fill="#154c79">skill.include（可选附加资料）</text>
+    </g>
+
+    <g id="lt-zh-parsers" data-bp-node="spec-parsers" data-bp-label="四类规格解析后端">
+      <rect x="394" y="174" width="286" height="170" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.5"/>
+      <text x="412" y="200" class="box-h" fill="#0b2e4e">规格同步与 4 类后端</text>
+      <line x1="412" y1="212" x2="662" y2="212" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="412" y="238" class="sub-h">· Swagger 2.0（JSON）</text>
+      <text x="412" y="262" class="sub-h">· OpenAPI 3.x（YAML / JSON）</text>
+      <text x="412" y="286" class="sub-h">· Protobuf（google.api.http）</text>
+      <text x="412" y="310" class="sub-h">· 策略白名单 GraphQL</text>
+      <text x="412" y="332" class="mono" fill="#0b2e4e">校验 sync-state.yaml 一致性</text>
+    </g>
+
+    <g id="lt-zh-norm" data-bp-node="normalize-overlay" data-bp-label="归一化与策略合入">
+      <rect x="726" y="174" width="276" height="170" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="744" y="200" class="box-h" fill="#065f3d">归一化与策略合入</text>
+      <line x1="744" y1="212" x2="984" y2="212" stroke="#86c9a9" stroke-width="1"/>
+      <text x="744" y="238" class="body">四类协议汇入同一套命令声明模型</text>
+      <text x="744" y="262" class="body">解析参数引用、Tag 分组与路径前缀</text>
+      <text x="744" y="286" class="body">合入 Overlay 润色与保留参数防冲突</text>
+      <text x="744" y="310" class="body">校验多步编排依赖与输出路径</text>
+      <text x="744" y="332" class="mono" fill="#065f3d">确定性输出 Go 代码与 Skill</text>
+    </g>
+
+    <g id="lt-zh-emit" data-bp-node="generated-outputs" data-bp-label="同步产出物">
+      <rect x="1048" y="174" width="254" height="170" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="1066" y="200" class="box-h" fill="#065f3d">同步产出物</text>
+      <line x1="1066" y1="212" x2="1284" y2="212" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="1066" y="238" class="mono" fill="#0a0a0f">internal/generated/*.go</text>
+      <text x="1066" y="256" class="body">编译后的命令、编排与来源血统</text>
+      <text x="1066" y="282" class="mono" fill="#0a0a0f">skills/&lt;cli-name&gt;/</text>
+      <text x="1066" y="300" class="body">配套 Agent 使用指南与模块索引</text>
+      <text x="1066" y="326" class="mono" fill="#0a7a4e">可选内嵌进二进制的 Skill 包</text>
+    </g>
+
+    <path d="M348 259H388" class="conn" stroke="#154c79" marker-end="url(#lt-zh-arr-navy)"/>
+    <path d="M680 259H720" class="conn" stroke="#154c79" marker-end="url(#lt-zh-arr-navy)"/>
+    <path d="M1002 259H1042" class="conn" stroke="#0a7a4e" marker-end="url(#lt-zh-arr-green)"/>
+  </g>
+
+  <g id="lt-zh-seam" data-bp-node="compile-seam" data-bp-label="编译期接缝">
+    <rect x="36" y="394" width="1288" height="60" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="420" class="seam-k">编译期接缝 · go build</text>
+    <text x="60" y="440" class="seam-v">静态命令声明编入下游二进制；运行时不引入生成器代码，永不读取原始 API 规格、Overlay 文件或同步缓存。</text>
+    <path d="M1175 344V390" class="conn" stroke="#0a7a4e" marker-end="url(#lt-zh-arr-green)"/>
+    <path d="M680 454V486" class="conn" stroke="#154c79" marker-end="url(#lt-zh-arr-navy)"/>
+  </g>
+
+  <g id="lt-zh-runtime" data-bp-node="runtime-phase" data-bp-label="阶段 2：单文件 CLI 运行时">
+    <rect x="36" y="492" width="1288" height="236" rx="16" fill="#ffffff" stroke="#0a0a0f" stroke-width="1.8"/>
+    <text x="58" y="520" class="plane-h">2. 单文件 CLI 运行时（人机共用同一套执行引擎）</text>
+
+    <g id="lt-zh-human" data-bp-node="human-surface" data-bp-label="工程师终端入口">
+      <rect x="58" y="538" width="320" height="168" rx="12" fill="#f5f6fa" stroke="#64748b" stroke-width="1.4"/>
+      <text x="76" y="564" class="box-h" fill="#0b2e4e">工程师终端表面</text>
+      <line x1="76" y1="576" x2="360" y2="576" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="76" y="600" class="body">· 标准 Cobra 子命令、帮助与终端补全</text>
+      <text x="76" y="624" class="body">· 表格、YAML、JSON 与原始字节输出</text>
+      <text x="76" y="648" class="body">· 本机快捷命令片段（snip set / run）</text>
+      <text x="76" y="672" class="body">· 多环境主机切换、默认上下文与自更新</text>
+      <text x="76" y="694" class="mono" fill="#154c79">与 Agent 共享同一参数与鉴权</text>
+    </g>
+
+    <g id="lt-zh-agent" data-bp-node="agent-surface" data-bp-label="Agent 机器目录入口">
+      <rect x="412" y="538" width="350" height="168" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.5"/>
+      <text x="430" y="564" class="box-h" fill="#4c1d95">AI Agent 机器契约表面</text>
+      <line x1="430" y1="576" x2="744" y2="576" stroke="#d9ccfa" stroke-width="1"/>
+      <text x="430" y="600" class="body">· search "&lt;意图&gt;" --json（仅召回候选）</text>
+      <text x="430" y="624" class="body">· commands show --json（读取精确契约）</text>
+      <text x="430" y="648" class="body">· --dry-run 离线 HTTP 预演与凭据脱敏</text>
+      <text x="430" y="672" class="body">· __lathe verify --json（核验规格血统）</text>
+      <text x="430" y="694" class="mono" fill="#6b4aa8">运行时命令目录是唯一执行权威</text>
+    </g>
+
+    <g id="lt-zh-engine" data-bp-node="http-engine" data-bp-label="统一请求与安全护栏引擎">
+      <rect x="796" y="538" width="286" height="168" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.5"/>
+      <text x="814" y="564" class="box-h" fill="#0b2e4e">共享请求与护栏引擎</text>
+      <line x1="814" y1="576" x2="1064" y2="576" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="814" y="600" class="body">· 静态与远端拉取 JSON 请求体预检</text>
+      <text x="814" y="624" class="body">· OAuth PKCE / 设备流 + Cloudflare Access</text>
+      <text x="814" y="648" class="body">· 自动翻页、202 轮询、SSE 与 0600 下载</text>
+      <text x="814" y="672" class="body">· 跨源剥离认证头与稳定结构化退出码</text>
+      <text x="814" y="694" class="mono" fill="#0b2e4e">单二进制零外部运行时依赖</text>
+    </g>
+
+    <g id="lt-zh-api" data-bp-node="upstream-apis" data-bp-label="上游业务系统 API">
+      <rect x="1126" y="566" width="176" height="112" rx="12" fill="#0a0a0f"/>
+      <text x="1144" y="602" class="seam-k">上游业务系统</text>
+      <text x="1144" y="628" class="seam-v">REST · gRPC-HTTP</text>
+      <text x="1144" y="650" class="seam-v">GraphQL 服务</text>
+    </g>
+
+    <path d="M762 622H790" class="conn" stroke="#334155" marker-end="url(#lt-zh-arr-ink)"/>
+    <path d="M1082 622H1120" class="conn" stroke="#154c79" marker-end="url(#lt-zh-arr-navy)"/>
+  </g>
+</svg>

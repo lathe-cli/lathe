@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 760" role="img" aria-labelledby="lt-arch-en-title lt-arch-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-arch-en-title">Lathe Two-Phase Architecture</title>
+  <desc id="lt-arch-en-desc">Compile-time code generation parses pinned API specs and repo policies into static Go packages and an Agent Skill. At runtime, the compiled single-binary CLI serves human operators and AI agents from compiled declarations without reading raw specs or overlays.</desc>
+  <defs>
+    <pattern id="lt-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-en-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-en-arr-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#334155"/>
+    </marker>
+    <marker id="lt-en-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #154c79; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 22px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .plane-h { font-size: 15px; font-weight: 700; fill: #0a0a0f; }
+      .box-h { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 11.5px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .seam-v { font-size: 12.5px; font-weight: 500; fill: #f1f5f9; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="760" fill="#ffffff"/>
+  <rect width="1360" height="760" fill="url(#lt-en-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">LATHE · TWO-PHASE ARCHITECTURE</text>
+  <text x="36" y="80" class="title">Specs normalize at build time; runtime executes only static declarations</text>
+  <text x="36" y="104" class="subtitle">Generated Go packages form a strict boundary so downstream binaries never parse raw specs, overlays, or sync caches</text>
+
+  <g id="lt-en-codegen" data-bp-node="codegen-phase" data-bp-label="Phase 1: Codegen Time">
+    <rect x="36" y="128" width="1288" height="236" rx="16" fill="#f5f6fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="156" class="plane-h">1. Codegen Time (lathe specsync → lathe codegen / lathe bootstrap)</text>
+
+    <g id="lt-en-inputs" data-bp-node="durable-inputs" data-bp-label="Durable Repo Inputs">
+      <rect x="58" y="174" width="290" height="170" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+      <text x="76" y="200" class="box-h" fill="#0b2e4e">Durable Inputs</text>
+      <line x1="76" y1="212" x2="330" y2="212" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="76" y="236" class="mono" fill="#154c79">specs/sources.yaml</text>
+      <text x="76" y="254" class="body">Pinned Git tag or explicit local_path</text>
+      <text x="76" y="280" class="mono" fill="#154c79">cli.yaml + overlays/</text>
+      <text x="76" y="298" class="body">Auth, contexts, workflows, CLI polish</text>
+      <text x="76" y="324" class="mono" fill="#154c79">skill.include (optional)</text>
+    </g>
+
+    <g id="lt-en-parsers" data-bp-node="spec-parsers" data-bp-label="Four Spec Backends">
+      <rect x="394" y="174" width="286" height="170" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.5"/>
+      <text x="412" y="200" class="box-h" fill="#0b2e4e">Spec Sync &amp; 4 Backends</text>
+      <line x1="412" y1="212" x2="662" y2="212" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="412" y="238" class="sub-h">· Swagger 2.0 (JSON)</text>
+      <text x="412" y="262" class="sub-h">· OpenAPI 3.x (YAML / JSON)</text>
+      <text x="412" y="286" class="sub-h">· Protobuf (google.api.http)</text>
+      <text x="412" y="310" class="sub-h">· Policy-Curated GraphQL</text>
+      <text x="412" y="332" class="mono" fill="#0b2e4e">Validated sync-state.yaml</text>
+    </g>
+
+    <g id="lt-en-norm" data-bp-node="normalize-overlay" data-bp-label="Normalize and Apply Overlays">
+      <rect x="726" y="174" width="276" height="170" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="744" y="200" class="box-h" fill="#065f3d">Normalize &amp; Curate</text>
+      <line x1="744" y1="212" x2="984" y2="212" stroke="#86c9a9" stroke-width="1"/>
+      <text x="744" y="238" class="body">Converge 4 formats into one model</text>
+      <text x="744" y="262" class="body">Resolve refs, tag groups, base_path</text>
+      <text x="744" y="286" class="body">Merge overlays &amp; reserved flag guards</text>
+      <text x="744" y="310" class="body">Validate workflow steps &amp; references</text>
+      <text x="744" y="332" class="mono" fill="#065f3d">Deterministic Go + Skill render</text>
+    </g>
+
+    <g id="lt-en-emit" data-bp-node="generated-outputs" data-bp-label="Generated Outputs">
+      <rect x="1048" y="174" width="254" height="170" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.5"/>
+      <text x="1066" y="200" class="box-h" fill="#065f3d">Generated Outputs</text>
+      <line x1="1066" y1="212" x2="1284" y2="212" stroke="#c5e6d5" stroke-width="1"/>
+      <text x="1066" y="238" class="mono" fill="#0a0a0f">internal/generated/*.go</text>
+      <text x="1066" y="256" class="body">Operations, workflows, provenance</text>
+      <text x="1066" y="282" class="mono" fill="#0a0a0f">skills/&lt;cli-name&gt;/</text>
+      <text x="1066" y="300" class="body">Agent guide + module references</text>
+      <text x="1066" y="326" class="mono" fill="#0a7a4e">Optional embedded skill bundle</text>
+    </g>
+
+    <path d="M348 259H388" class="conn" stroke="#154c79" marker-end="url(#lt-en-arr-navy)"/>
+    <path d="M680 259H720" class="conn" stroke="#154c79" marker-end="url(#lt-en-arr-navy)"/>
+    <path d="M1002 259H1042" class="conn" stroke="#0a7a4e" marker-end="url(#lt-en-arr-green)"/>
+  </g>
+
+  <g id="lt-en-seam" data-bp-node="compile-seam" data-bp-label="Compile-Time Seam">
+    <rect x="36" y="394" width="1288" height="60" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="420" class="seam-k">COMPILE-TIME SEAM · go build</text>
+    <text x="60" y="440" class="seam-v">Static Go declarations cross into the binary. Runtime never imports codegen or reads raw specs, overlays, or sync caches.</text>
+    <path d="M1175 344V390" class="conn" stroke="#0a7a4e" marker-end="url(#lt-en-arr-green)"/>
+    <path d="M680 454V486" class="conn" stroke="#154c79" marker-end="url(#lt-en-arr-navy)"/>
+  </g>
+
+  <g id="lt-en-runtime" data-bp-node="runtime-phase" data-bp-label="Phase 2: Generated CLI Runtime">
+    <rect x="36" y="492" width="1288" height="236" rx="16" fill="#ffffff" stroke="#0a0a0f" stroke-width="1.8"/>
+    <text x="58" y="520" class="plane-h">2. Generated Single-Binary CLI Runtime (Shared Execution Engine)</text>
+
+    <g id="lt-en-human" data-bp-node="human-surface" data-bp-label="Human Terminal Surface">
+      <rect x="58" y="538" width="320" height="168" rx="12" fill="#f5f6fa" stroke="#64748b" stroke-width="1.4"/>
+      <text x="76" y="564" class="box-h" fill="#0b2e4e">Human Operator Surface</text>
+      <line x1="76" y1="576" x2="360" y2="576" stroke="#dbe3ee" stroke-width="1"/>
+      <text x="76" y="600" class="body">· Normal Cobra subcommands &amp; shell completion</text>
+      <text x="76" y="624" class="body">· Table, YAML, JSON, and raw output modes</text>
+      <text x="76" y="648" class="body">· Personal saved shortcuts (snip set / run)</text>
+      <text x="76" y="672" class="body">· Multi-host login, active context, self-update</text>
+      <text x="76" y="694" class="mono" fill="#154c79">Same flags &amp; auth as agents</text>
+    </g>
+
+    <g id="lt-en-agent" data-bp-node="agent-surface" data-bp-label="AI Agent Catalog Surface">
+      <rect x="412" y="538" width="350" height="168" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.5"/>
+      <text x="430" y="564" class="box-h" fill="#4c1d95">AI Agent Machine Surface</text>
+      <line x1="430" y1="576" x2="744" y2="576" stroke="#d9ccfa" stroke-width="1"/>
+      <text x="430" y="600" class="body">· search "&lt;intent&gt;" --json (candidates only)</text>
+      <text x="430" y="624" class="body">· commands show --json (exact contract)</text>
+      <text x="430" y="648" class="body">· --dry-run offline HTTP preview &amp; redaction</text>
+      <text x="430" y="672" class="body">· __lathe verify --json (source provenance)</text>
+      <text x="430" y="694" class="mono" fill="#6b4aa8">Runtime catalog is execution authority</text>
+    </g>
+
+    <g id="lt-en-engine" data-bp-node="http-engine" data-bp-label="Shared HTTP and Guardrail Engine">
+      <rect x="796" y="538" width="286" height="168" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.5"/>
+      <text x="814" y="564" class="box-h" fill="#0b2e4e">Execution &amp; Guardrails</text>
+      <line x1="814" y1="576" x2="1064" y2="576" stroke="#b5d2ec" stroke-width="1"/>
+      <text x="814" y="600" class="body">· Static &amp; fetched JSON body validation</text>
+      <text x="814" y="624" class="body">· OAuth PKCE / Device + Cloudflare Access</text>
+      <text x="814" y="648" class="body">· Pagination, 202 polling, SSE, 0600 files</text>
+      <text x="814" y="672" class="body">· Cross-origin header strip &amp; typed exits</text>
+      <text x="814" y="694" class="mono" fill="#0b2e4e">Zero external runtime dependencies</text>
+    </g>
+
+    <g id="lt-en-api" data-bp-node="upstream-apis" data-bp-label="Upstream Enterprise APIs">
+      <rect x="1126" y="566" width="176" height="112" rx="12" fill="#0a0a0f"/>
+      <text x="1144" y="602" class="seam-k">UPSTREAM</text>
+      <text x="1144" y="628" class="seam-v">REST · gRPC-HTTP</text>
+      <text x="1144" y="650" class="seam-v">GraphQL APIs</text>
+    </g>
+
+    <path d="M762 622H790" class="conn" stroke="#334155" marker-end="url(#lt-en-arr-ink)"/>
+    <path d="M1082 622H1120" class="conn" stroke="#154c79" marker-end="url(#lt-en-arr-navy)"/>
+  </g>
+</svg>

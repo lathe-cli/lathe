@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 660" role="img" aria-labelledby="lt-sec-zh-title lt-sec-zh-desc" font-family="MiSans, Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-sec-zh-title">Lathe 企业零信任鉴权与传输安全护栏</title>
+  <desc id="lt-sec-zh-desc">按主机隔离凭据存储，支持 Bearer、API Key、Basic、OAuth 设备流、OAuth PKCE 环回登录以及按主机开启的 Cloudflare Access；运行时内置四道防线拦截明文密码、跨源泄密、HTML 登录页伪装与不安全重试。</desc>
+  <defs>
+    <pattern id="lt-sec-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="lt-sec-zh-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #154c79; font-family: MiSans, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .title { font-size: 21px; font-weight: 700; fill: #0a0a0f; }
+      .sub { font-size: 13px; font-weight: 500; fill: #4a4a57; }
+      .box-h { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 11.8px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="660" fill="#ffffff"/>
+  <rect width="1360" height="660" fill="url(#lt-sec-zh-dots)"/>
+  <path d="M36 24H1324" stroke="#154c79" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">企业级零信任鉴权与传输护栏</text>
+  <text x="36" y="78" class="title">凭据按主机进程级隔离，四道运行时防线守住每一次调用</text>
+  <text x="36" y="102" class="sub">密钥不进模型上下文，跳转不漏认证头，远端写入成功后防止 Agent 盲目重复执行</text>
+
+  <g id="lt-sec-zh-auth" data-bp-node="host-auth" data-bp-label="按主机隔离的身份与零信任">
+    <rect x="36" y="128" width="414" height="496" rx="14" fill="#f5f6fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="158" class="box-h" fill="#0b2e4e">1. 多源鉴权与零信任网关</text>
+    <line x1="58" y1="170" x2="428" y2="170" stroke="#64748b" stroke-width="1"/>
+
+    <rect x="58" y="188" width="370" height="122" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+    <text x="74" y="212" class="sub-h">OAuth PKCE 与 OAuth 设备流</text>
+    <text x="74" y="234" class="body">· OIDC 自动发现 + 127.0.0.1 环回 S256 PKCE</text>
+    <text x="74" y="254" class="body">· 校验 ID Token 签发者与随机数；支持 --step-up</text>
+    <text x="74" y="274" class="body">· 带文件锁的刷新机制，严格绑定登录时的签发源</text>
+    <text x="74" y="296" class="mono" fill="#154c79">同时内置 Bearer、API Key、Basic</text>
+
+    <rect x="58" y="328" width="370" height="130" rx="10" fill="#e7f1fa" stroke="#154c79" stroke-width="1.3"/>
+    <text x="74" y="352" class="sub-h">按主机开启的 Cloudflare Access</text>
+    <text x="74" y="374" class="body">· 仅对启用主机调用本机 cloudflared 获取同源令牌</text>
+    <text x="74" y="394" class="body">· 与业务 API 凭据并行携带 Cf-Access-Token</text>
+    <text x="74" y="414" class="body">· 绝不持久化 Access 令牌，拒绝关闭 TLS 证书校验</text>
+    <text x="74" y="436" class="mono" fill="#0b2e4e">严格拦截任何跨 Origin 重定向</text>
+
+    <rect x="58" y="476" width="370" height="128" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+    <text x="74" y="500" class="sub-h">主机来源可追溯与活动上下文</text>
+    <text x="74" y="522" class="body">· 优先级：--hostname → 环境变量 → 当前选中主机</text>
+    <text x="74" y="542" class="body">· auth status 离线报告当前主机及命中来源</text>
+    <text x="74" y="562" class="body">· 组织/项目等默认上下文按主机隔离持久化</text>
+    <text x="74" y="584" class="mono" fill="#0a7a4e">hosts.yml 独立存储，不暴露给提示词</text>
+  </g>
+
+  <g id="lt-sec-zh-shields" data-bp-node="runtime-shields" data-bp-label="四道运行时安全护栏">
+    <rect x="498" y="128" width="826" height="496" rx="14" fill="#ffffff" stroke="#0a0a0f" stroke-width="1.8"/>
+    <text x="520" y="158" class="box-h" fill="#0a0a0f">2. 四道运行时防线（发网前与传输中默认强制执行）</text>
+    <line x1="520" y1="170" x2="1302" y2="170" stroke="#e2e4ec" stroke-width="1"/>
+
+    <g id="lt-sec-zh-sh1" data-bp-node="shield-preflight" data-bp-label="防线 A：明文机密与请求体预检">
+      <rect x="520" y="190" width="378" height="196" rx="12" fill="#fdf2f2" stroke="#c23b2b" stroke-width="1.4"/>
+      <text x="538" y="216" class="box-h" fill="#991b1b">防线 A · 明文机密拦截与结构预检</text>
+      <text x="538" y="242" class="body">· --set 自动拦截密码格式与凭据敏感字段</text>
+      <text x="538" y="264" class="body">· 强制走 --file、环境变量或标准输入传机密</text>
+      <text x="538" y="286" class="body">· 发网前完成静态与远端拉取 JSON 结构预检</text>
+      <text x="538" y="308" class="body">· 本地核验接口声明的多种鉴权组合是否满足</text>
+      <text x="538" y="340" class="mono" fill="#991b1b">阻断：发网前直接拦截（退出码 2 / 4）</text>
+      <text x="538" y="362" class="mono" fill="#4a4a57">报错详情绝不回显用户输入值</text>
+    </g>
+
+    <g id="lt-sec-zh-sh2" data-bp-node="shield-redirect" data-bp-label="防线 B：跨源重定向剥离认证头">
+      <rect x="924" y="190" width="378" height="196" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.4"/>
+      <text x="942" y="216" class="box-h" fill="#9e5c00">防线 B · 跨源重定向头剥离</text>
+      <text x="942" y="242" class="body">· 单次请求链最多 10 跳，防止无限跳转</text>
+      <text x="942" y="264" class="body">· 跨源首跳即剥离 Authorization、Cookie 与 Referer</text>
+      <text x="942" y="286" class="body">· 仅透传白名单内的安全元信息请求头</text>
+      <text x="942" y="308" class="body">· 轮询接口与 Access 主机彻底禁止跨源跳转</text>
+      <text x="942" y="340" class="mono" fill="#9e5c00">规则：Origin = 协议 + 主机名 + 实际端口</text>
+      <text x="942" y="362" class="mono" fill="#4a4a57">杜绝令牌随 302 意外泄露给第三方</text>
+    </g>
+
+    <g id="lt-sec-zh-sh3" data-bp-node="shield-html" data-bp-label="防线 C：拦截伪装登录页与终端注入">
+      <rect x="520" y="408" width="378" height="196" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.4"/>
+      <text x="538" y="434" class="box-h" fill="#4c1d95">防线 C · 登录页伪装与输出净化</text>
+      <text x="538" y="460" class="body">· 拦截重定向后返回 200 text/html 的 SSO 登录页</text>
+      <text x="538" y="482" class="body">· 不把网关 HTML 当作业务成功结果吞下</text>
+      <text x="538" y="504" class="body">· 表格输出自动剔除 ANSI、OSC-52 与双向控制符</text>
+      <text x="538" y="526" class="body">· 服务端报错截取限长，不泄露原始响应体</text>
+      <text x="538" y="558" class="mono" fill="#4c1d95">阻断：明确返回 api_error（退出码 3）</text>
+      <text x="538" y="580" class="mono" fill="#4a4a57">服务端文案仅作不可信数据，不作指令</text>
+    </g>
+
+    <g id="lt-sec-zh-sh4" data-bp-node="shield-atomic" data-bp-label="防线 D：原子文件落盘与防重放提示">
+      <rect x="924" y="408" width="378" height="196" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.4"/>
+      <text x="942" y="434" class="box-h" fill="#065f3d">防线 D · 原子下载与防盲目重试</text>
+      <text x="942" y="460" class="body">· 二进制下载拒绝覆盖已有文件、目录或软链接</text>
+      <text x="942" y="482" class="body">· 仅在完整 2xx 后以 0600 权限原子落盘</text>
+      <text x="942" y="504" class="body">· 声明具体文件类型时，拒收意外 JSON / HTML</text>
+      <text x="942" y="526" class="body">· 远端已成功但本地渲染/落盘失败时明确告警</text>
+      <text x="942" y="558" class="mono" fill="#065f3d">保护：提示远端已生效，禁止盲目重放写入</text>
+      <text x="942" y="580" class="mono" fill="#4a4a57">Ctrl-C 或非 2xx 不留下半残文件</text>
+    </g>
+  </g>
+
+  <path d="M450 376H492" class="conn" stroke="#154c79" marker-end="url(#lt-sec-zh-arr)"/>
+</svg>

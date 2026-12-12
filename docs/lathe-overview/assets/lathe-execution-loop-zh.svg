@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 520" role="img" aria-labelledby="lt-loop-zh-title lt-loop-zh-desc" font-family="MiSans, Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-loop-zh-title">Lathe 先核对再执行安全闭环</title>
+  <desc id="lt-loop-zh-desc">AI Agent 执行前必须经过六步确定性闭环：校验二进制血统、检索候选命令、读取精确契约、确认主机登录态、离线预演写操作、最后结构化执行并按稳定退出码分支。</desc>
+  <defs>
+    <marker id="lt-lp-zh-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#34d399"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .title { font-size: 21px; font-weight: 700; fill: #ffffff; }
+      .sub { font-size: 13px; font-weight: 400; fill: #cbd5e1; }
+      .step-n { font-size: 11.5px; font-weight: 700; fill: #34d399; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .step-h { font-size: 14.5px; font-weight: 700; fill: #ffffff; }
+      .step-b { font-size: 11.8px; font-weight: 400; fill: #cbd5e1; }
+      .cmd { font-size: 11px; font-weight: 600; fill: #93c5fd; font-family: 'JetBrains Mono', ui-monospace, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .warn-h { font-size: 12.5px; font-weight: 700; fill: #fca5a5; font-family: MiSans, 'PingFang SC', 'Noto Sans SC', sans-serif; }
+      .warn-b { font-size: 12.5px; font-weight: 500; fill: #fde2e2; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="520" rx="16" fill="#0f121a"/>
+  <path d="M36 26H1324" stroke="#34d399" stroke-width="2.5" stroke-linecap="round"/>
+
+  <text x="36" y="54" class="kicker">标准 AGENT 受控执行闭环</text>
+  <text x="36" y="82" class="title">先核对契约、再离线预演，盲猜的写请求走不到网络</text>
+
+  <g id="lt-lp-zh-bad" data-bp-node="blind-call" data-bp-label="反模式：无契约盲猜调用">
+    <rect x="36" y="106" width="1288" height="58" rx="10" fill="#2c1215" stroke="#f87171" stroke-width="1.4"/>
+    <text x="58" y="132" class="warn-h">反模式 · 缺少执行契约时</text>
+    <text x="58" y="152" class="warn-b">Agent 读长文档拼参数 → 混淆字段名或读写性质 → 未经确认的 DELETE / POST 直接打到生产环境</text>
+  </g>
+
+  <g id="lt-lp-zh-s1" data-bp-node="step-verify" data-bp-label="01 自检血统">
+    <rect x="36" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="52" y="218" class="step-n">01 · 自检</text>
+    <text x="52" y="242" class="step-h">核验来源血统</text>
+    <text x="52" y="268" class="step-b">确认二进制契约完整，</text>
+    <text x="52" y="286" class="step-b">以及对应的上游规格</text>
+    <text x="52" y="304" class="step-b">版本与修订号。</text>
+    <rect x="48" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="58" y="353" class="cmd">__lathe verify</text>
+    <text x="58" y="369" class="cmd">--json</text>
+  </g>
+
+  <g id="lt-lp-zh-s2" data-bp-node="step-search" data-bp-label="02 检索候选">
+    <rect x="255" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="271" y="218" class="step-n">02 · 检索</text>
+    <text x="271" y="242" class="step-h">按意图找候选</text>
+    <text x="271" y="268" class="step-b">低上下文召回候选，</text>
+    <text x="271" y="286" class="step-b">支持中英文与同义词，</text>
+    <text x="271" y="304" class="step-b">禁止跳过详情直接跑。</text>
+    <rect x="267" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="277" y="353" class="cmd">search "用户"</text>
+    <text x="277" y="369" class="cmd">--json --limit 5</text>
+  </g>
+
+  <g id="lt-lp-zh-s3" data-bp-node="step-inspect" data-bp-label="03 读取权威契约">
+    <rect x="474" y="192" width="194" height="200" rx="12" fill="#132537" stroke="#38bdf8" stroke-width="1.6"/>
+    <text x="490" y="218" class="step-n">03 · 核对</text>
+    <text x="490" y="242" class="step-h">读精确契约</text>
+    <text x="490" y="268" class="step-b">获取精确参数、请求体</text>
+    <text x="490" y="286" class="step-b">结构、鉴权要求以及</text>
+    <text x="490" y="304" class="step-b">读/写分级。</text>
+    <rect x="486" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="496" y="353" class="cmd">commands show</text>
+    <text x="496" y="369" class="cmd">&lt;path&gt; --json</text>
+  </g>
+
+  <g id="lt-lp-zh-s4" data-bp-node="step-auth" data-bp-label="04 确认主机登录态">
+    <rect x="693" y="192" width="194" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="709" y="218" class="step-n">04 · 鉴权</text>
+    <text x="709" y="242" class="step-h">确认目标主机</text>
+    <text x="709" y="268" class="step-b">核对当前命中的主机、</text>
+    <text x="709" y="286" class="step-b">来源规则与登录态，</text>
+    <text x="709" y="304" class="step-b">多环境不串线。</text>
+    <rect x="705" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="715" y="353" class="cmd">auth status</text>
+    <text x="715" y="369" class="cmd">-o json</text>
+  </g>
+
+  <g id="lt-lp-zh-s5" data-bp-node="step-preview" data-bp-label="05 离线预演">
+    <rect x="912" y="192" width="194" height="200" rx="12" fill="#102923" stroke="#34d399" stroke-width="1.6"/>
+    <text x="928" y="218" class="step-n">05 · 预演</text>
+    <text x="928" y="242" class="step-h">离线校验请求</text>
+    <text x="928" y="268" class="step-b">不发网络请求，本地</text>
+    <text x="928" y="286" class="step-b">校验参数与请求体并</text>
+    <text x="928" y="304" class="step-b">脱敏展示；无预演则审批。</text>
+    <rect x="924" y="334" width="170" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="934" y="353" class="cmd">&lt;cmd&gt; --dry-run</text>
+    <text x="934" y="369" class="cmd">凭据自动脱敏</text>
+  </g>
+
+  <g id="lt-lp-zh-s6" data-bp-node="step-execute" data-bp-label="06 结构化执行">
+    <rect x="1131" y="192" width="193" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
+    <text x="1147" y="218" class="step-n">06 · 执行</text>
+    <text x="1147" y="242" class="step-h">结构化返回</text>
+    <text x="1147" y="268" class="step-b">标准输出只吐纯 JSON，</text>
+    <text x="1147" y="286" class="step-b">错误与退出码落 stderr，</text>
+    <text x="1147" y="304" class="step-b">按错误码决定重试。</text>
+    <rect x="1143" y="334" width="169" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
+    <text x="1153" y="353" class="cmd">&lt;cmd&gt; -o json</text>
+    <text x="1153" y="369" class="cmd">退出码 0/1/2/3/4</text>
+  </g>
+
+  <path d="M230 292H250" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>
+  <path d="M449 292H469" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>
+  <path d="M668 292H688" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>
+  <path d="M887 292H907" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>
+  <path d="M1106 292H1126" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>
+
+  <rect x="36" y="422" width="1288" height="68" rx="12" fill="#151b26" stroke="#64748b" stroke-width="1.3"/>
+  <text x="58" y="450" class="step-n">稳定机器退出码契约</text>
+  <text x="58" y="474" class="sub">0 成功   ·   1 常规或远端已成功后的本地错误   ·   2 本地参数或请求体校验失败   ·   3 远端接口报错   ·   4 未认证   ·   130 已取消</text>
+</svg>
