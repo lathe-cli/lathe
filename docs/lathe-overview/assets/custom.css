@@ -629,6 +629,39 @@ table.ownership-matrix.stack-compare tbody td {
   color: var(--muted);
 }
 
+table.ownership-matrix.stack-compare thead th.is-lathe-col {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col {
+  background: #f3f8fd;
+  border-left: 1.5px solid var(--accent-tint-border);
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col .stack-cell-desc {
+  color: var(--fg);
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col .ui-chip.is-ok {
+  background: var(--role-a-soft);
+  border-color: #9ad7bc;
+  color: #065f3d;
+}
+
+a.oss-qr-sub {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctrl-min-h, 30px);
+  text-decoration: none;
+}
+
+a.oss-qr-sub:hover,
+a.oss-qr-sub:focus-visible {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
 @media (max-width: 1080px) {
   .chapter.cover .cover-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -808,6 +841,16 @@ table.ownership-matrix.stack-compare tbody td {
   #sdk-generators .stack-cell-desc {
     font-size: 12.5px;
     line-height: 1.45;
+  }
+
+  #sdk-generators table.ownership-matrix.stack-compare thead th.is-lathe-col {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  #sdk-generators table.ownership-matrix.stack-compare tbody td.is-lathe-col {
+    background: #f3f8fd;
+    border-left: 1.5px solid var(--accent-tint-border);
   }
 
   #tool-fit .pillar-grid {

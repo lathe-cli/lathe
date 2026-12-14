@@ -767,21 +767,21 @@ go test ./...</code>
                 <th data-copy="cgCol1">Stack Layer</th>
                 <th data-copy="cgCol2">Dynamic CLI &amp; Raw MCP (Restish · OpenAPI-MCP)</th>
                 <th data-copy="cgCol3">Commercial &amp; Split Suites (Stainless · Fern · Speakeasy · Forge+cf)</th>
-                <th data-copy="cgCol4">Lathe (Apache 2.0 Compiler + Go Runtime)</th>
+                <th class="is-lathe-col" data-copy="cgCol4">Lathe (Apache 2.0 Compiler + Go Runtime)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <th scope="row" data-copy="cgR1Layer">Spec &amp; Build</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1DChip">Live Spec Fetch</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR1DChip">Live Spec Fetch</span></div>
                   <p class="stack-cell-desc" data-copy="cgR1Dyn">Zero build step. Parses live OpenAPI URLs at runtime.</p>
                 </td>
                 <td>
                   <div class="ui-strip"><span class="ui-chip" data-copy="cgR1CChip">OpenAPI 3 Pipeline</span></div>
                   <p class="stack-cell-desc" data-copy="cgR1Com">Hosted or repo pipeline scoped to one public OpenAPI 3 product.</p>
                 </td>
-                <td>
+                <td class="is-lathe-col">
                   <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1LChip">✓ 4 Specs + Git SHA</span></div>
                   <p class="stack-cell-desc" data-copy="cgR1Lathe">Local reproducible build across Swagger 2, OpenAPI 3, Proto, and GraphQL.</p>
                 </td>
@@ -793,10 +793,10 @@ go test ./...</code>
                   <p class="stack-cell-desc" data-copy="cgR2Dyn">Runs inside generic restish or a separate MCP server process.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2CChip">Vendor CLI or Split Node</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR2CChip">Vendor CLI or Split Node</span></div>
                   <p class="stack-cell-desc" data-copy="cgR2Com">Vendor-generated CLI, or Forge paired with Node.js cloudflare/cf.</p>
                 </td>
-                <td>
+                <td class="is-lathe-col">
                   <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2LChip">✓ Static Binary + Skill</span></div>
                   <p class="stack-cell-desc" data-copy="cgR2Lathe">One dependency-free Go binary with catalog, Skill installer, and self-test.</p>
                 </td>
@@ -808,10 +808,10 @@ go test ./...</code>
                   <p class="stack-cell-desc" data-copy="cgR3Dyn">Exposing hundreds of raw MCP schemas floods agent context.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR3CChip">1 API → 1 Product CLI</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR3CChip">1 API → 1 Product CLI</span></div>
                   <p class="stack-cell-desc" data-copy="cgR3Com">Designed per product rather than federating 20+ internal modules.</p>
                 </td>
-                <td>
+                <td class="is-lathe-col">
                   <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3LChip">✓ Multi-Module + Search Gate</span></div>
                   <p class="stack-cell-desc" data-copy="cgR3Lathe">Federates 2,500+ ops with intent search and lathe verify search gates.</p>
                 </td>
@@ -819,14 +819,14 @@ go test ./...</code>
               <tr>
                 <th scope="row" data-copy="cgR4Layer">Write Safety</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR4DChip">Direct Live Requests</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR4DChip">Direct Live Requests</span></div>
                   <p class="stack-cell-desc" data-copy="cgR4Dyn">Commands hit live endpoints without catalog mutation authority.</p>
                 </td>
                 <td>
                   <div class="ui-strip"><span class="ui-chip" data-copy="cgR4CChip">Flags &amp; Auto-Paging</span></div>
                   <p class="stack-cell-desc" data-copy="cgR4Com">Strong terminal UX and paging, without offline --dry-run contracts.</p>
                 </td>
-                <td>
+                <td class="is-lathe-col">
                   <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4LChip">✓ Catalog + Offline Preview</span></div>
                   <p class="stack-cell-desc" data-copy="cgR4Lathe">Enforces mutation rules, offline --dry-run, value-free exit 2, and auto-JSON.</p>
                 </td>
@@ -834,14 +834,14 @@ go test ./...</code>
               <tr>
                 <th scope="row" data-copy="cgR5Layer">Zero-Trust Auth</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR5DChip">Local Profile Files</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR5DChip">Local Profile Files</span></div>
                   <p class="stack-cell-desc" data-copy="cgR5Dyn">Stores profile tokens locally without zero-trust gateway hooks.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR5CChip">Custom Enterprise Glue</span></div>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR5CChip">Custom Enterprise Glue</span></div>
                   <p class="stack-cell-desc" data-copy="cgR5Com">Teams wire Cloudflare Access and secret-flag guards themselves.</p>
                 </td>
-                <td>
+                <td class="is-lathe-col">
                   <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5LChip">✓ OS Keyring + CF Access</span></div>
                   <p class="stack-cell-desc" data-copy="cgR5Lathe">Native OS keyring, 401 OAuth refresh, Access tokens, and --set secret block.</p>
                 </td>
@@ -1009,13 +1009,7 @@ go test ./...</code>
                 <span aria-hidden="true">·</span>
                 <a href="https://github.com/lathe-cli/lathe/blob/main/docs/contracts.md" target="_blank" rel="noopener noreferrer" data-copy="ossLinkContracts">Machine Contracts</a>
                 <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/lathe-scan" target="_blank" rel="noopener noreferrer">lathe-scan</a>
-                <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/kitup" target="_blank" rel="noopener noreferrer">kitup</a>
-                <span aria-hidden="true">·</span>
                 <a href="https://lathe-cli.github.io/lathe-registry/" target="_blank" rel="noopener noreferrer" data-copy="ossLinkReg">Lathe Registry</a>
-                <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/cli-rubric" target="_blank" rel="noopener noreferrer">cli-rubric</a>
               </div>
             </div>
 
@@ -1030,7 +1024,7 @@ go test ./...</code>
               <img src="./assets/lathe-github-qr.svg" width="140" height="140" alt="QR code linking to https://github.com/lathe-cli/lathe">
             </a>
             <span class="oss-qr-label" data-copy="ossQrLabel">SCAN FOR GITHUB</span>
-            <span class="oss-qr-sub">github.com/lathe-cli/lathe</span>
+            <a class="oss-qr-sub" href="https://github.com/lathe-cli/lathe" target="_blank" rel="noopener noreferrer">github.com/lathe-cli/lathe</a>
           </div>
         </div>
       </div>
