@@ -313,7 +313,12 @@ func TestRenderModuleReference_FormatsExamples(t *testing.T) {
 				Example: "END=$(date +%s); START=$((END - 3600))\n" +
 					"acmectl users users query-logs \\\n" +
 					"  --start $START --end $END -o json\n" +
-					"jq '.items[]'",
+					"jq '.items[]'\n" +
+					"acmectl users users get-user --id '123'\n" +
+					"acmectl users users get-user --id \"124\"\n" +
+					"acmectl users users get-user --id 'first\nacmectl users users get-user last'\n" +
+					"acmectl users users get-user --id \\\nacmectl users users get-user\n" +
+					"acmectl users users get-user --id 125",
 			},
 			{
 				Group:   "Users",
@@ -335,7 +340,7 @@ func TestRenderModuleReference_FormatsExamples(t *testing.T) {
 	got := renderModuleReference(manifest, module, false)
 	for _, want := range []string{
 		"- Example: `acmectl users users get-user --id 123`",
-		"- Example:\n\n```\nEND=$(date +%s); START=$((END - 3600))\nacmectl users users query-logs \\\n  --start $START --end $END -o json\njq '.items[]'\n```",
+		"- Example:\n\n```\nEND=$(date +%s); START=$((END - 3600))\nacmectl users users query-logs \\\n  --start $START --end $END -o json\njq '.items[]'\nacmectl users users get-user --id '123'",
 		"- Examples:\n  - Create from JSON\n    Command: `acmectl users users create-user --file user.json -o json`\n    Body shape: `{\"input\":{\"name\":\"...\"}}`\n    Output ID path: `data.createUser.id`\n    Follow-up commands:\n      - `acmectl users users get-user --id <id> -o json`",
 	} {
 		testutil.Require(t, strings.Contains(got, want), "module reference missing %q\nfull output:\n%s", want, got)
@@ -347,6 +352,10 @@ func TestRenderModuleReference_FormatsExamples(t *testing.T) {
 	for _, want := range []string{
 		"- Example: `acmectl users get-user --id 123`",
 		"acmectl users query-logs \\\n  --start $START --end $END -o json",
+		"acmectl users get-user --id '123'\nacmectl users get-user --id \"124\"\n" +
+			"acmectl users get-user --id 'first\nacmectl users users get-user last'\n" +
+			"acmectl users get-user --id \\\nacmectl users users get-user\n" +
+			"acmectl users get-user --id 125\n```",
 		"Command: `acmectl users create-user --file user.json -o json`",
 	} {
 		testutil.Require(t, strings.Contains(flat, want), "flat module reference missing %q\nfull output:\n%s", want, flat)

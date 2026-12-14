@@ -80,9 +80,11 @@ func rewriteExample(example, cli string, paths map[string]string) string {
 		return ""
 	}
 	lines := strings.Split(example, "\n")
+	var quote byte
+	continued := false
 	for i, line := range lines {
 		command := strings.TrimLeft(line, " \t")
-		if strings.HasPrefix(command, cli+" ") {
+		if quote == 0 && !continued && strings.HasPrefix(command, cli+" ") {
 			end := len(strings.TrimSuffix(command, "\r"))
 			if flags := strings.Index(command, " -"); flags >= 0 {
 				end = flags
@@ -95,8 +97,24 @@ func rewriteExample(example, cli string, paths map[string]string) string {
 				end = strings.LastIndexAny(command[:end], " \t")
 			}
 		}
-		if strings.ContainsAny(line, "'\"\\`<") {
-			break
+		continued = false
+		for j := 0; j < len(line); j++ {
+			ch := line[j]
+			switch {
+			case ch == '\\' && quote != '\'':
+				j++
+				continued = j == len(line)
+			case quote != 0:
+				if ch == quote {
+					quote = 0
+				}
+			case ch == '\'' || ch == '"' || ch == '`':
+				quote = ch
+			case ch == '#' && (j == 0 || line[j-1] == ' ' || line[j-1] == '\t'):
+				j = len(line)
+			case strings.HasPrefix(line[j:], "<<"):
+				return strings.Join(lines, "\n")
+			}
 		}
 	}
 	return strings.Join(lines, "\n")
