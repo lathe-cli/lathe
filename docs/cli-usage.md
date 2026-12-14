@@ -13,6 +13,7 @@ compatibility belongs in [Machine contracts](contracts.md).
 | `lathe specsync` | Stage declared API specs and record sync state. |
 | `lathe codegen` | Generate Go command packages and optional Skill output. |
 | `lathe bootstrap` | Run `specsync` and `codegen` in sequence. |
+| `lathe verify search` | [Check search rankings](#test-search-terms-on-pull-requests-and-releases) on a built CLI and optionally compare two builds. |
 | `lathe version`, `--version`, `-v` | Print generator version metadata. |
 
 Use `lathe <command> --help` for the current flags. Application initialization
@@ -561,6 +562,108 @@ body-cursor pagination.
 
 Overlays own bounded behavior that upstream specs cannot express cleanly. They
 are merged during codegen and never read at runtime.
+
+### Test search terms on pull requests and releases
+
+Run `lathe verify search` on the same binary you ship. The generated CLI's
+`__lathe verify` checks its structure. A search case checks whether a phrase
+finds the command a user needs.
+
+Keep [tests/search.yaml](../examples/petstore/tests/search.yaml) in your CLI
+repository. Collect phrases from users and include queries for nearby commands
+that a new term could displace. Remove private data first. The report prints
+every query in CI.
+
+```yaml
+cases:
+  - query: browse pets
+    expected_command: pets list
+    max_rank: 1
+  - query: pet by id
+    expected_command: pets get
+    max_rank: 1
+```
+
+Use the full path from `commands --json` without the executable name.
+Set `max_rank` to the worst position you accept. Use `1` for first place.
+Each case needs two strings (`query` and `expected_command`) and a positive
+integer (`max_rank`). Use each field exactly once. A `.json` file works the
+same way as `.yaml` or `.yml`.
+
+```json
+{
+  "cases": [
+    {"query": "browse pets", "expected_command": "pets list", "max_rank": 1},
+    {"query": "pet by id", "expected_command": "pets get", "max_rank": 1}
+  ]
+}
+```
+
+Build the [Petstore example](../examples/petstore/README.md), then run this
+command from `examples/petstore`. Use a version of `lathe` that includes
+`verify search`. It invokes only `commands --json` and `search --json` on
+the supplied binary. You can check older builds that support both commands
+and the `search --limit` flag. Run only binaries you trust.
+
+```sh
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml
+```
+
+The report shows the expected command's rank across all matches and up to
+five candidates in order. The numbers in parentheses after command paths are
+search scores. A missing target or a rank worse than `max_rank` fails the job.
+Scores can change without a change in order.
+
+1. If the target is absent from the visible catalog, inspect its path and visibility first.
+2. If no command matches, compare the original query with the target's name and existing terms.
+3. If the target ranks too low, inspect the commands above it.
+   Without a term for `browse`, all three Petstore commands tie for `browse pets`.
+
+Try one missing synonym at a time. For example, Petstore adds `browse` to
+`list` in [overlays/pets.yaml](../examples/petstore/overlays/pets.yaml).
+The file name uses the source key in `specs/sources.yaml`. Preserve other
+overrides when you edit the command.
+
+```yaml
+commands:
+  list:
+    search_terms: [browse]
+```
+
+Regenerate and rebuild after each change. Make sure that the binary contains
+the term. Run the entire set again to catch regressions in other commands.
+
+```sh
+lathe codegen -cache fixtures -overlay overlays
+go build -o bin/petstore ./cmd/petstore
+./bin/petstore commands show pets list --json
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml
+```
+
+With `browse` in the overlay, `pets list` comes first for `browse pets`.
+Commit the cases with the overlay. Review changes to expected paths or limits
+separately so a relaxed limit cannot hide a regression.
+
+On each pull request and before each release, install a pinned version of
+`lathe` and build your CLI for the runner's operating system and architecture.
+Add this GitHub Actions step after the build. Replace `./bin/petstore` with
+your binary's path. If your Go module pins Lathe as a tool, you can run
+`go tool lathe verify search` with the same flags.
+
+```yaml
+- name: Verify search rankings
+  run: lathe verify search --cli ./bin/petstore --cases tests/search.yaml
+```
+
+To catch smaller drops, pass a build from the base commit or previous release
+with `--baseline`. Both binaries must run on the CI host. Lathe runs the same
+cases on both and prints the previous rank followed by the current rank.
+A drop from first to second fails even when `max_rank` is `3`. If the expected
+command had no rank in the previous build, only the committed limit applies.
+
+```sh
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml --baseline ./bin/previous
+```
 
 ### Command Shape
 

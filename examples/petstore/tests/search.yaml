@@ -1,0 +1,13 @@
+cases:
+  - query: browse pets
+    expected_command: pets list
+    max_rank: 1
+  - query: list pets
+    expected_command: pets list
+    max_rank: 1
+  - query: pet by id
+    expected_command: pets get
+    max_rank: 1
+  - query: delete pet
+    expected_command: pets delete
+    max_rank: 1
