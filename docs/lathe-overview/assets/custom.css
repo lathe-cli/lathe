@@ -66,10 +66,6 @@
   color: #cbd5e1;
 }
 
-.chapter.spotlight .diagram-caption a {
-  color: #34d399;
-}
-
 .chapter:not(.spotlight):not(.cover) .ui-chip.is-ok {
   background: var(--accent-tint);
   border-color: var(--accent-tint-border);
@@ -662,6 +658,12 @@ a.oss-qr-sub:focus-visible {
   text-decoration: underline;
 }
 
+@media (min-width: 861px) {
+  .diagram-caption:not(:has(> :not(.mobile-only-hint))) {
+    display: none;
+  }
+}
+
 @media (max-width: 1080px) {
   .chapter.cover .cover-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -739,6 +741,10 @@ a.oss-qr-sub:focus-visible {
   .diagram-scroll img,
   .diagram-scroll svg {
     max-height: 355px;
+  }
+
+  .diagram-caption:not(:has(> :not(.mobile-only-hint))) {
+    display: none;
   }
 
   #why-cli .stage-grid {

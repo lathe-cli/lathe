@@ -6,23 +6,19 @@ window.__LATHE_ZH_LOCALE__ = {
   diagrams: {
     arch: {
       src: "./assets/lathe-architecture-zh.svg",
-      alt: "Lathe 两阶段编译架构图：生成期解析四类 API 规格与策略并输出静态 Go 代码与 Agent Skill，运行时单文件二进制独立服务人与 Agent",
-      href: "./assets/lathe-architecture-zh.svg"
+      alt: "Lathe 两阶段编译架构图：生成期解析四类 API 规格与策略并输出静态 Go 代码与 Agent Skill，运行时单文件二进制独立服务人与 Agent"
     },
     loop: {
       src: "./assets/lathe-execution-loop-zh.svg",
-      alt: "Lathe 先核对再执行安全闭环图：自检来源、检索候选、读取精确契约、确认主机鉴权、离线预演与结构化执行",
-      href: "./assets/lathe-execution-loop-zh.svg"
+      alt: "Lathe 先核对再执行安全闭环图：自检来源、检索候选、读取精确契约、确认主机鉴权、离线预演与结构化执行"
     },
     guard: {
       src: "./assets/lathe-enterprise-guardrails-zh.svg",
-      alt: "Lathe 企业零信任鉴权与四道运行时传输安全护栏架构图",
-      href: "./assets/lathe-enterprise-guardrails-zh.svg"
+      alt: "Lathe 企业零信任鉴权与四道运行时传输安全护栏架构图"
     },
     eco: {
       src: "./assets/lathe-ecosystem-zh.svg",
-      alt: "Lathe-CLI 十仓生态闭环全景图：入口发现（lathe-scan 与 4 个 Starter）、核心编译器（lathe）、分发安装（kitup、lathe-registry、homebrew-lathe）与独立评测（实验阶段 v0 cli-rubric）",
-      href: "./assets/lathe-ecosystem-zh.svg"
+      alt: "Lathe-CLI 十仓生态闭环全景图：入口发现（lathe-scan 与 4 个 Starter）、核心编译器（lathe）、分发安装（kitup、lathe-registry、homebrew-lathe）与独立评测（实验阶段 v0 cli-rubric）"
     }
   },
   ui: {
@@ -117,7 +113,6 @@ window.__LATHE_ZH_LOCALE__ = {
     archLede1: "生成的 Go 代码在构建期与运行期之间划出硬边界。",
     archLede2: "下游单文件二进制独立运行，永不读取原始规格、Overlay 或同步缓存。",
     mobileScrollHint: "可左右滑动查看完整架构图。",
-    openSvg: "打开 SVG ↗",
     inv1Title: "输入可复现可追溯",
     inv1Chip: "✓ 锁定 Tag 或 Commit SHA",
     inv1Chip2: "显式本地路径",
