@@ -23,12 +23,7 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-func runCodegen(sourcesPath string, manifestPath string, cacheRoot string, overlayDir string, skillFlags skillFlagOptions, output io.Writer) error {
-	cfg, err := sourceconfig.Load(sourcesPath)
-	if err != nil {
-		return err
-	}
-
+func runCodegen(cfg *sourceconfig.Config, manifestPath string, cacheRoot string, overlayDir string, skillFlags skillFlagOptions, output io.Writer) error {
 	overlays, err := overlay.LoadDir(overlayDir)
 	if err != nil {
 		return err
@@ -160,7 +155,7 @@ func buildGeneratedApp(cfg *sourceconfig.Config, overlays map[string]overlay.Mod
 		specs = render.RewriteCommandExamples(manifest.CLI.Name, cliName, specs, flat)
 		generated.Modules = append(generated.Modules, app.Module{Source: src.Name, CLIName: cliName, Flat: flat, Specs: specs, Provenance: render.SourceProvenance(src, state)})
 		if generated.Skill != nil {
-			generated.Skill.Modules = append(generated.Skill.Modules, render.SkillModule{Source: src, State: state, Specs: specs})
+			generated.Skill.Modules = append(generated.Skill.Modules, render.SkillModule{Flat: flat, Source: src, State: state, Specs: specs})
 		}
 	}
 	workflows, err := buildWorkflowSpecs(manifest, generated.Modules, shortcutRootNames)

@@ -11,6 +11,7 @@ import (
 )
 
 func bindParamFlag(cmd *cobra.Command, vals map[string]any, p ParamSpec, hasRequestBody bool) {
+	p.Help = strings.ReplaceAll(p.Help, "`", "'")
 	key := boundParamKey(p)
 	goType := p.GoType
 	if p.In == InPath && goType != "[]string" {

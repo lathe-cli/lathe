@@ -70,7 +70,7 @@ func TestNestedGroupPathsAndSkill(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "skill")
 	manifest := &config.Manifest{CLI: config.CLIInfo{Name: "ctl"}}
-	if err := RenderSkillDirectory(dir, manifest, []SkillModule{{Source: &sourceconfig.Source{Name: "core"}, Specs: specs}}); err != nil {
+	if err := RenderSkillDirectory(dir, manifest, []SkillModule{{Source: &sourceconfig.Source{Name: "core"}, Flat: true, Specs: RewriteCommandExamples("ctl", "core", specs, true)}}); err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "references/modules/core.md"))

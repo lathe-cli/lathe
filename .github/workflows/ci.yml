@@ -37,6 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install the protobuf compiler
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
       - uses: actions/setup-go@v7
         with:
@@ -96,3 +101,4 @@ jobs:
           PYTHON
             )
           done
+          bash .github/tests/generated.sh "$scratch/lathe" "$scratch"

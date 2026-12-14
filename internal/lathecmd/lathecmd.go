@@ -102,11 +102,11 @@ func runGeneration(args []string, output io.Writer, bootstrap bool) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	cfg, err := sourceconfig.Load(*sourcesPath)
+	if err != nil {
+		return err
+	}
 	if bootstrap {
-		cfg, err := sourceconfig.Load(*sourcesPath)
-		if err != nil {
-			return err
-		}
 		*cacheRoot, err = resolveCacheRoot(*cacheRoot)
 		if err != nil {
 			return err
@@ -114,8 +114,15 @@ func runGeneration(args []string, output io.Writer, bootstrap bool) error {
 		if err := specsync.Sync(cfg, specsync.Options{CacheRoot: *cacheRoot}); err != nil {
 			return err
 		}
+	} else {
+		for _, src := range cfg.Sources {
+			if src.LocalPath != "" {
+				fmt.Fprintln(output, "Using cached specs. Run lathe bootstrap after editing local specs.")
+				break
+			}
+		}
 	}
-	return runCodegen(*sourcesPath, *manifestPath, *cacheRoot, *overlayDir, skillFlagsFrom(fs, skillRoot, skillInclude), output)
+	return runCodegen(cfg, *manifestPath, *cacheRoot, *overlayDir, skillFlagsFrom(fs, skillRoot, skillInclude), output)
 }
 
 func printRootUsage(output io.Writer) {
@@ -126,7 +133,7 @@ Commands:
   lathe init        Create a CLI-first application repository
   lathe skill       Manage the bundled Lathe Agent Skill
   lathe specsync    Sync pinned upstream API specs into the local cache
-  lathe codegen     Generate runtime command specs and optional Skill files
+  lathe codegen     Generate commands and optional Skill files from cached specs
   lathe bootstrap   Sync specs and generate code in one pass
   lathe verify      Check a built CLI against your expectations
   lathe version     Print version information
