@@ -49,7 +49,15 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	if !slices.Contains(formats, "json") {
 		return fmt.Errorf("%q must support JSON output", c.Name())
 	}
-	for _, format := range formats {
+	for i, format := range formats {
+		if format == "" {
+			return fmt.Errorf("output format cannot be empty")
+		}
+		format = NormalizeOutputFormat(format)
+		if slices.Contains(formats[:i], format) {
+			return fmt.Errorf("duplicate output format %q", format)
+		}
+		formats[i] = format
 		if _, ok := lookupFormatter(format); !ok {
 			return fmt.Errorf("unknown output format %q", format)
 		}

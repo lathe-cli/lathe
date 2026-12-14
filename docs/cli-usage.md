@@ -1310,7 +1310,10 @@ Set `Mutation` to `runtime.MutationRead`, `runtime.MutationWrite` or
 `runtime.MutationUnknown`. Set `AuthRequired` if the handler requires login.
 The handler must enforce that requirement. Set `SearchTerms` for synonyms.
 If you omit `Formats`, the handler must support all registered formats.
-A restricted list must include `json`.
+A restricted list must include `json`. Registration stores `yml` as `yaml`
+and rejects duplicate or empty names. To show a safe error message and
+a recovery step, return `runtime.NewError(code, exit, message, hint, cause)`.
+An ordinary Go error displays `command failed` without its original text.
 
 To replace an operation, omit `Parent` and set
 `Override: &runtime.OperationRef{OperationID: "listItems", Service: "inventory"}`.
