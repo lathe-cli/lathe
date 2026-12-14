@@ -68,7 +68,7 @@ jobs:
               go build -o "$scratch/$cli-cli" "./cmd/$cli"
               "$scratch/$cli-cli" __lathe verify --json
               if [[ "$example" == petstore ]]; then
-                go run ./checks/search.go "$scratch/$cli-cli" search.csv
+                "$scratch/lathe" verify search --cli "$scratch/$cli-cli" --cases tests/search.yaml
               fi
               python3 - "$scratch/$cli-cli" <<'PYTHON'
           import json

@@ -10,9 +10,9 @@ Demonstrates the minimal Lathe workflow: OpenAPI 3 spec -> codegen -> working CL
 4. Run `go mod tidy` and `go build -o bin/petstore ./cmd/petstore`.
 5. Verify the generated agent loop with `search`, `commands show`, and `commands schema`.
 6. Try the generated-command shortcut: `petstore pet-123` executes `petstore pets get --id 123`.
-7. Run `go run ./checks/search.go ./bin/petstore search.csv` to test the search order.
+7. Run `lathe verify search --cli ./bin/petstore --cases tests/search.yaml` to verify search rankings.
 
-The [search cases](search.csv) include `browse pets`. The [overlay](overlays/pets.yaml)
+The [search cases](tests/search.yaml) include `browse pets`. The [overlay](overlays/pets.yaml)
 adds `browse` to `pets list`. See [Test search terms on pull requests and releases](../../docs/cli-usage.md#test-search-terms-on-pull-requests-and-releases)
 to adapt the cases and compare two builds.
 

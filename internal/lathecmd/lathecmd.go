@@ -40,6 +40,8 @@ func runWithOutputs(args []string, stdout io.Writer, stderr io.Writer) error {
 		return RunInit(args[1:], stdout, stderr)
 	case "skill":
 		return RunSkill(args[1:], stdout, stderr)
+	case "verify":
+		return runVerify(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		if len(args) != 1 {
 			return fmt.Errorf("lathe version accepts no arguments; use lathe version")
@@ -126,6 +128,7 @@ Commands:
   lathe specsync    Sync pinned upstream API specs into the local cache
   lathe codegen     Generate runtime command specs and optional Skill files
   lathe bootstrap   Sync specs and generate code in one pass
+  lathe verify      Check a built CLI against your expectations
   lathe version     Print version information
 
 Flags:

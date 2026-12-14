@@ -75,8 +75,9 @@ workflows, then bundled capabilities in a stable order.
 
 | Package | Phase | Responsibility |
 |---|---|---|
-| `cmd/lathe` | codegen | Generator executable entrypoint for `init`, `skill`, `specsync`, `codegen`, `bootstrap`, and `version`. |
+| `cmd/lathe` | codegen | Generator executable entrypoint for `init`, `skill`, `specsync`, `codegen`, `bootstrap`, `verify`, and `version`. |
 | `internal/lathecmd` | codegen | Command routing and orchestration; resolves flags, builds the generated app, and owns workflow normalization. |
+| `internal/searchcheck` | verification | Runs queries against built CLIs and checks expected ranks and changes between builds. |
 | `internal/sourceconfig` | codegen | Validates Git and local spec source declarations. |
 | `internal/specsync` | codegen | Stages source files and validates sync state. |
 | `internal/codegen/backends/*` | codegen | Converts one supported spec format into raw IR. |

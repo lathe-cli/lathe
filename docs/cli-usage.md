@@ -13,6 +13,7 @@ compatibility belongs in [Machine contracts](contracts.md).
 | `lathe specsync` | Stage declared API specs and record sync state. |
 | `lathe codegen` | Generate Go command packages and optional Skill output. |
 | `lathe bootstrap` | Run `specsync` and `codegen` in sequence. |
+| `lathe verify search` | [Check search rankings](#test-search-terms-on-pull-requests-and-releases) on a built CLI and optionally compare two builds. |
 | `lathe version`, `--version`, `-v` | Print generator version metadata. |
 
 Use `lathe <command> --help` for the current flags. Application initialization
@@ -564,35 +565,54 @@ are merged during codegen and never read at runtime.
 
 ### Test search terms on pull requests and releases
 
-Collect phrases that people use to search your CLI. Remove private data first.
-The example prints every query in CI. Record the command that each phrase
-needs to find. Include queries for nearby commands that a new term could displace.
+Run `lathe verify search` on the same binary you ship. The generated CLI's
+`__lathe verify` checks its structure. A search case checks whether a phrase
+finds the command a user needs.
 
-Copy [checks/search.go](../examples/petstore/checks/search.go) and
-[search.csv](../examples/petstore/search.csv) from Petstore. The example uses
-the Go standard library and runs only `commands` and `search` on your CLI.
-Replace the sample rows with your cases. Use the full command path from
-`commands --json` without the executable name. Set `max_rank` to the worst
-position you accept. Use `1` when the command must appear first.
+Keep [tests/search.yaml](../examples/petstore/tests/search.yaml) in your CLI
+repository. Collect phrases from users and include queries for nearby commands
+that a new term could displace. Remove private data first. The report prints
+every query in CI.
 
-```csv
-query,expected_command,max_rank
-browse pets,pets list,1
-pet by id,pets get,1
-delete pet,pets delete,1
+```yaml
+cases:
+  - query: browse pets
+    expected_command: pets list
+    max_rank: 1
+  - query: pet by id
+    expected_command: pets get
+    max_rank: 1
 ```
 
-Build the [Petstore example](../examples/petstore/README.md) first.
-Run the following commands from `examples/petstore`.
+Use the full path from `commands --json` without the executable name.
+Set `max_rank` to the worst position you accept. Use `1` for first place.
+Each case needs two strings (`query` and `expected_command`) and a positive
+integer (`max_rank`). Use each field exactly once. A `.json` file works the
+same way as `.yaml` or `.yml`.
+
+```json
+{
+  "cases": [
+    {"query": "browse pets", "expected_command": "pets list", "max_rank": 1},
+    {"query": "pet by id", "expected_command": "pets get", "max_rank": 1}
+  ]
+}
+```
+
+Build the [Petstore example](../examples/petstore/README.md), then run this
+command from `examples/petstore`. Use a version of `lathe` that includes
+`verify search`. It invokes only `commands --json` and `search --json` on
+the supplied binary. You can check older builds that support both commands
+and the `search --limit` flag. Run only binaries you trust.
 
 ```sh
-go run ./checks/search.go ./bin/petstore search.csv
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml
 ```
 
-The example searches the full catalog for each query. Each row shows
-the target rank and up to five candidates in order.
-The numbers in parentheses after the paths are search scores.
-Compare ranks across versions. Scores can change without a change in order.
+The report shows the expected command's rank across all matches and up to
+five candidates in order. The numbers in parentheses after command paths are
+search scores. A missing target or a rank worse than `max_rank` fails the job.
+Scores can change without a change in order.
 
 1. If the target is absent from the visible catalog, inspect its path and visibility first.
 2. If no command matches, compare the original query with the target's name and existing terms.
@@ -617,30 +637,32 @@ the term. Run the entire set again to catch regressions in other commands.
 lathe codegen -cache fixtures -overlay overlays
 go build -o bin/petstore ./cmd/petstore
 ./bin/petstore commands show pets list --json
-go run ./checks/search.go ./bin/petstore search.csv
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml
 ```
 
 With `browse` in the overlay, `pets list` comes first for `browse pets`.
 Commit the cases with the overlay. Review changes to expected paths or limits
-separately. A missing target or a rank worse than `max_rank` fails the job.
+separately so a relaxed limit cannot hide a regression.
 
-On each pull request and before each release, run the cases after the build.
-For GitHub Actions, add this step to both jobs. Use the path to your new
-binary for the runner's operating system and architecture.
+On each pull request and before each release, install a pinned version of
+`lathe` and build your CLI for the runner's operating system and architecture.
+Add this GitHub Actions step after the build. Replace `./bin/petstore` with
+your binary's path. If your Go module pins Lathe as a tool, you can run
+`go tool lathe verify search` with the same flags.
 
 ```yaml
-- name: Test search rankings
-  run: go run ./checks/search.go ./bin/petstore search.csv
+- name: Verify search rankings
+  run: lathe verify search --cli ./bin/petstore --cases tests/search.yaml
 ```
 
-For a stricter comparison, pass a trusted build from the base commit or
-previous release as the last argument. Both binaries must run on the CI host.
-The example runs the same cases on both. A drop from first to second now
-fails even when `max_rank` is `3`. If the previous build had no match, only
-the committed limit applies.
+To catch smaller drops, pass a build from the base commit or previous release
+with `--baseline`. Both binaries must run on the CI host. Lathe runs the same
+cases on both and prints the previous rank followed by the current rank.
+A drop from first to second fails even when `max_rank` is `3`. If the expected
+command had no rank in the previous build, only the committed limit applies.
 
 ```sh
-go run ./checks/search.go ./bin/petstore search.csv ./bin/previous
+lathe verify search --cli ./bin/petstore --cases tests/search.yaml --baseline ./bin/previous
 ```
 
 ### Command Shape

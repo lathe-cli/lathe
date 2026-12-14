@@ -15,7 +15,7 @@ Lathe generates inspectable Cobra CLIs and Agent Skills from Swagger 2.0, OpenAP
 
 See [docs/architecture.md](docs/architecture.md) for package ownership and request flow.
 
-- `cmd/lathe` and `internal/lathecmd` orchestrate generation; `internal/sourceconfig`, `internal/specsync`, `internal/codegen/**`, and `internal/overlay` own its pipeline. `internal/projectinit` owns initialization; `internal/latheskill` owns the bundled Lathe Skill.
+- `cmd/lathe` and `internal/lathecmd` route generator commands. `internal/sourceconfig`, `internal/specsync`, `internal/codegen/**`, and `internal/overlay` own generation. `internal/projectinit` owns initialization, `internal/latheskill` owns the bundled Lathe Skill, and `internal/searchcheck` verifies search rankings on built CLIs.
 - Generated `runtime.CommandSpec` declarations cross into the runtime through `generated.Mount`, alongside compiled workflows and bundled capabilities. `pkg/runtime` must not depend on `internal/codegen/**` or read raw specs, overlays, or sync caches.
 - Overlays are codegen-time inputs that can alter command semantics; compile them into runtime declarations without introducing overlay concepts at runtime.
 - `pkg/config`, `pkg/runtime`, `pkg/lathe`, and `pkg/skillbundle` are downstream-facing, compatibility-sensitive packages. `internal/**` is implementation-only.
@@ -57,7 +57,7 @@ Gate contract. Green on the checks below is the claim that a PR is safe to merge
 | Tests | `make test` | `ci.yml`: `go test -race ./...` (CI adds `-race`) |
 | Generated Skill Markdown ends with one newline and has no trailing whitespace | `go test ./internal/codegen/render` | `ci.yml`: `go test -race ./...` |
 | Example CLIs regenerate, build, pass `__lathe verify`, and inherit root flags | scratch `codegen -cache fixtures` + `<cli> __lathe verify --json` | `ci.yml`: `generated-clis` |
-| Petstore search meets the ranks in `search.csv` | From the rebuilt Petstore example, run `go run ./checks/search.go ./bin/petstore search.csv` | `ci.yml`: `generated-clis` |
+| Petstore search meets the ranks in `tests/search.yaml` | From the rebuilt Petstore example, run `lathe verify search --cli ./bin/petstore --cases tests/search.yaml` | `ci.yml`: `generated-clis` |
 | Static security analysis | none | `codeql.yml` on pull requests |
 | Release build and race tests on tags | none | `release.yml` only, on `v*` tags |
 
