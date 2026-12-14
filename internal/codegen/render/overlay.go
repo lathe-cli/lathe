@@ -351,13 +351,18 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 		if count != 1 {
 			continue
 		}
-		if r := po.Resolve; r != nil {
-			spec.Params[j].Resolve = &runtime.ResolutionSpec{Lookup: runtime.Lookup(*r)}
-			spec.Params[j].Help += " Use name:<name> to look up an ID. Preview skips the lookup."
-		}
 		setString(&spec.Params[j].Flag, po.Flag)
 		setString(&spec.Params[j].Argument, po.Argument)
 		setString(&spec.Params[j].Help, po.Help)
+		if r := po.Resolve; r != nil {
+			p := &spec.Params[j]
+			p.Resolve = &runtime.ResolutionSpec{Lookup: runtime.Lookup(*r)}
+			p.Help = strings.TrimSpace(p.Help)
+			if p.Help != "" {
+				p.Help = strings.TrimSuffix(p.Help, ".") + ". "
+			}
+			p.Help += "Use name:<name> to look up an ID. Preview skips the lookup."
+		}
 		spec.Params[j].Required = spec.Params[j].Required || po.Required
 		setString(&spec.Params[j].Default, po.Default)
 		spec.Params[j].Deprecated = spec.Params[j].Deprecated || po.Deprecated

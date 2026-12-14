@@ -42,6 +42,16 @@ func TestShortcutBindings(t *testing.T) {
 			t.Errorf("accepted %s", body)
 		}
 	}
+	sensitive := target
+	sensitive.RequestBody = &runtime.RequestBody{}
+	if compile(source, sensitive, "{password: null}") == nil {
+		t.Fatal("accepted a sensitive preset")
+	}
+	sensitive.Params = append([]runtime.ParamSpec(nil), target.Params...)
+	sensitive.Params[0].Format = "password"
+	if compile(source, sensitive, valid) == nil {
+		t.Fatal("accepted a sensitive lookup")
+	}
 	for _, request := range []*runtime.RequestBody{nil, {MediaType: "application/octet-stream"}, {MediaType: "multipart/form-data"}, {Template: "{}"}} {
 		dst := target
 		dst.RequestBody = request

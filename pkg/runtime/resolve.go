@@ -85,7 +85,14 @@ func resolveNames(ctx context.Context, s CommandSpec, input OperationInput, opts
 		if err := p.Resolve.Validate(s, p); err != nil {
 			return false, err
 		}
-		id, err := p.Resolve.lookupID(ctx, name, opts)
+		data, err := p.Resolve.fetchCandidates(ctx, name, opts)
+		if err != nil {
+			classified := ClassifyError(err)
+			failure := NewError(classified.Code, classified.ExitCode, fmt.Sprintf("lookup for --%s failed", p.Flag), classified.Hint, nil)
+			failure.HTTP = classified.HTTP
+			return false, failure
+		}
+		id, err := p.Resolve.matchID(data, name)
 		if err != nil {
 			return false, NewError(CodeUsage, ExitUsage, fmt.Sprintf("resolve --%s: %s", p.Flag, err), "supply the ID directly", err)
 		}
@@ -95,7 +102,7 @@ func resolveNames(ctx context.Context, s CommandSpec, input OperationInput, opts
 	return changed, nil
 }
 
-func (r ResolutionSpec) lookupID(ctx context.Context, name string, opts OperationOptions) (string, error) {
+func (r ResolutionSpec) fetchCandidates(ctx context.Context, name string, opts OperationOptions) ([]byte, error) {
 	source := r.Operation
 	source.SetContext = nil
 	input := OperationInput{Values: map[string]any{}}
@@ -103,10 +110,11 @@ func (r ResolutionSpec) lookupID(ctx context.Context, name string, opts Operatio
 		input.Values[r.QueryParam] = name
 	}
 	result, err := InvokeOperation(ctx, source, input, OperationOptions{Hostname: opts.Hostname, HostSource: opts.HostSource, Client: opts.Client})
-	if err != nil {
-		return "", fmt.Errorf("lookup request failed")
-	}
-	doc, err := decodeNumberPreserving(result.Data)
+	return result.Data, err
+}
+
+func (r ResolutionSpec) matchID(data []byte, name string) (string, error) {
+	doc, err := decodeNumberPreserving(data)
 	if err != nil {
 		return "", fmt.Errorf("lookup returned invalid JSON")
 	}

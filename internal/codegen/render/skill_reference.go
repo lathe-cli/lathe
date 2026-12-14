@@ -206,7 +206,6 @@ func writeShortcuts(b *strings.Builder, cli string, mod SkillModule, spec runtim
 }
 
 func shortcutPreset(spec runtime.CommandSpec, shortcut runtime.CommandShortcut) string {
-
 	keys := slices.Sorted(maps.Keys(shortcut.Params))
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {

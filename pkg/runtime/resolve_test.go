@@ -19,6 +19,8 @@ func TestResolveShortcut(t *testing.T) {
 			switch r.URL.Query().Get("q") {
 			case "one":
 				fmt.Fprint(w, `[{"name":"One","id":"other"},{"name":"one","id":9007199254740993}]`)
+			case "invalid":
+				fmt.Fprint(w, `[{"name":"invalid","id":"a/b"}]`)
 			case "many":
 				fmt.Fprint(w, `[{"name":"many","id":1},{"name":"many","id":2}]`)
 			default:
@@ -55,13 +57,18 @@ func TestResolveShortcut(t *testing.T) {
 		t.Fatalf("offline preview %s %v reads=%d writes=%d", preview, err, reads.Load(), writes.Load())
 	}
 	opts.DryRun = false
+	s.Params[0].Resolve.Operation.Method = "POST"
+	if _, err := InvokeOperation(t.Context(), s, input, opts); err == nil || reads.Load() != 0 || writes.Load() != 0 {
+		t.Fatal("accepted a mutating lookup")
+	}
+	s.Params[0].Resolve.Operation.Method = "GET"
 	for _, conflict := range []OperationInput{{BodySets: []string{"state=open"}}, {BodyStringSets: []string{"state.x=open"}}, {HasFile: true, FileBody: []byte(`{"state":"open"}`)}} {
 		conflict.Values = input.Values
 		if _, err := InvokeOperation(t.Context(), s, conflict, opts); err == nil || reads.Load() != 0 || writes.Load() != 0 {
 			t.Fatal("accepted a preset conflict")
 		}
 	}
-	for _, name := range []string{"none", "many"} {
+	for _, name := range []string{"none", "many", "invalid"} {
 		input.Values["id"] = "name:" + name
 		if _, err := InvokeOperation(t.Context(), s, input, opts); err == nil || writes.Load() != 0 {
 			t.Fatalf("unsafe lookup %s: %v", name, err)
@@ -73,7 +80,7 @@ func TestResolveShortcut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if reads.Load() != 3 || writes.Load() != 2 {
+	if reads.Load() != 4 || writes.Load() != 2 {
 		t.Fatalf("reads=%d writes=%d", reads.Load(), writes.Load())
 	}
 }
