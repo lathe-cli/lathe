@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 420" role="img" aria-labelledby="lt-dual-zh-title lt-dual-zh-desc" font-family="'MiSans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', Inter, system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-dual-zh-title">同一份 OpenAPI 的双轨交付搭配图</title>
+  <desc id="lt-dual-zh-desc">同一份锁定的 OpenAPI 规格并行驱动两条互补交付通道：上方 Forge、Stainless、Speakeasy、Fern 生成多语言 SDK 供应用代码导入；下方 Lathe 编译单文件 CLI、机器命令目录与 Agent Skill，直接服务人类终端与 AI Agent。</desc>
+  <defs>
+    <pattern id="lt-dl-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
+    </pattern>
+    <marker id="lt-dl-zh-arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#475569"/>
+    </marker>
+    <marker id="lt-dl-zh-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .lane-k { font-size: 11.5px; font-weight: 700; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .box-h { font-size: 15.5px; font-weight: 700; }
+      .body { font-size: 12.5px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="420" fill="#ffffff"/>
+  <rect width="1360" height="420" fill="url(#lt-dl-zh-dots)"/>
+
+  <g id="lt-dl-zh-spec" data-bp-node="pinned-spec" data-bp-label="同一份锁定 API 规格">
+    <rect x="36" y="102" width="268" height="216" rx="16" fill="#e7f1fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="132" class="lane-k" fill="#154c79">唯一事实源</text>
+    <text x="58" y="158" class="box-h" fill="#0b2e4e">一份锁定 API 规格</text>
+    <line x1="58" y1="170" x2="282" y2="170" stroke="#b5d2ec" stroke-width="1"/>
+    <text x="58" y="196" class="mono" fill="#0b2e4e">openapi.yaml</text>
+    <text x="58" y="220" class="body">Swagger 2 · OpenAPI 3</text>
+    <text x="58" y="242" class="body">Protobuf · 策略筛选 GraphQL</text>
+    <text x="58" y="274" class="body">后端团队只维护这一份规格。</text>
+    <text x="58" y="296" class="mono" fill="#154c79">锁定版本标签或 40 位 SHA</text>
+  </g>
+
+  <path d="M304 176 H342 V108 H372" class="conn" stroke="#475569" marker-end="url(#lt-dl-zh-arr-slate)"/>
+  <path d="M304 244 H342 V308 H372" class="conn" stroke="#0a7a4e" marker-end="url(#lt-dl-zh-arr-green)"/>
+
+  <g id="lt-dl-zh-sdk-lane" data-bp-node="sdk-lane" data-bp-label="多语言 SDK 通道">
+    <rect x="378" y="24" width="946" height="172" rx="16" fill="#f5f6fa" stroke="#64748b" stroke-width="1.5"/>
+    <text x="402" y="50" class="lane-k" fill="#475569">通道 A · 应用代码导入</text>
+
+    <rect x="402" y="64" width="424" height="114" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="422" y="90" class="box-h" fill="#0b2e4e">多语言 SDK 生成器</text>
+    <text x="422" y="114" class="mono" fill="#154c79">Forge · Stainless · Speakeasy · Fern</text>
+    <text x="422" y="138" class="body">输出 TypeScript、Python、Go、Java 客户端包，</text>
+    <text x="422" y="158" class="body">附带类型定义、文档与基础重试封装。</text>
+
+    <path d="M826 121H870" class="conn" stroke="#475569" marker-end="url(#lt-dl-zh-arr-slate)"/>
+
+    <rect x="876" y="64" width="424" height="114" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="896" y="90" class="box-h" fill="#0b2e4e">交付对象：业务代码与服务</text>
+    <text x="896" y="116" class="body">· 供后端服务与前端工程直接 import 调用</text>
+    <text x="896" y="140" class="body">· 若要交付 CLI，仍需单独开发维护一套 CLI 仓库</text>
+    <text x="896" y="160" class="mono" fill="#475569">（需另建一套独立维护的 CLI 仓库）</text>
+  </g>
+
+  <g id="lt-dl-zh-lathe-lane" data-bp-node="lathe-lane" data-bp-label="Lathe 终端与 Agent 通道">
+    <rect x="378" y="220" width="946" height="176" rx="16" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.8"/>
+    <text x="402" y="246" class="lane-k" fill="#065f3d">通道 B · 人类终端与 AI AGENT</text>
+
+    <rect x="402" y="260" width="424" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.4"/>
+    <text x="422" y="286" class="box-h" fill="#065f3d">Lathe 静态编译器</text>
+    <text x="422" y="310" class="mono" fill="#0a7a4e">sources.yaml + cli.yaml + overlays/</text>
+    <text x="422" y="334" class="body">直接编译为单文件 Go 二进制、内建机器目录</text>
+    <text x="422" y="354" class="body">以及同源同步的 Agent Skill 指南。</text>
+
+    <path d="M826 319H870" class="conn" stroke="#0a7a4e" marker-end="url(#lt-dl-zh-arr-green)"/>
+
+    <rect x="876" y="260" width="424" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.4"/>
+    <text x="896" y="286" class="box-h" fill="#065f3d">交付对象：一线运维与 AI Agent</text>
+    <text x="896" y="312" class="body">· 同一把工具提供搜索、契约查验、离线预演与 JSON</text>
+    <text x="896" y="336" class="body">· 无需额外维护独立 CLI 仓库或胶水服务</text>
+    <text x="896" y="358" class="mono" fill="#065f3d">与 SDK 生成器互补并行，各司其职</text>
+  </g>
+</svg>

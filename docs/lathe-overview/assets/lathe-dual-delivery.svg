@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 420" role="img" aria-labelledby="lt-dual-en-title lt-dual-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-dual-en-title">One OpenAPI Spec, Dual Delivery Pairing</title>
+  <desc id="lt-dual-en-desc">A single pinned OpenAPI specification feeds two complementary delivery lanes: SDK generators such as Forge, Stainless, Speakeasy, and Fern emit language SDKs for application code, while Lathe compiles one static CLI, machine catalog, and Agent Skill for human operators and AI agents.</desc>
+  <defs>
+    <pattern id="lt-dl-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
+    </pattern>
+    <marker id="lt-dl-en-arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#475569"/>
+    </marker>
+    <marker id="lt-dl-en-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .lane-k { font-size: 11.5px; font-weight: 700; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .box-h { font-size: 15px; font-weight: 700; }
+      .body { font-size: 12.2px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="420" fill="#ffffff"/>
+  <rect width="1360" height="420" fill="url(#lt-dl-en-dots)"/>
+
+  <g id="lt-dl-en-spec" data-bp-node="pinned-spec" data-bp-label="Single Pinned API Spec">
+    <rect x="36" y="102" width="268" height="216" rx="16" fill="#e7f1fa" stroke="#154c79" stroke-width="1.8"/>
+    <text x="58" y="132" class="lane-k" fill="#154c79">SINGLE SOURCE OF TRUTH</text>
+    <text x="58" y="158" class="box-h" fill="#0b2e4e">One Pinned API Spec</text>
+    <line x1="58" y1="170" x2="282" y2="170" stroke="#b5d2ec" stroke-width="1"/>
+    <text x="58" y="196" class="mono" fill="#0b2e4e">openapi.yaml</text>
+    <text x="58" y="220" class="body">Swagger 2 · OpenAPI 3</text>
+    <text x="58" y="242" class="body">Protobuf · Curated GraphQL</text>
+    <text x="58" y="274" class="body">Owned once by the API team.</text>
+    <text x="58" y="296" class="mono" fill="#154c79">Pinned tag or 40-char SHA</text>
+  </g>
+
+  <path d="M304 176 H342 V108 H372" class="conn" stroke="#475569" marker-end="url(#lt-dl-en-arr-slate)"/>
+  <path d="M304 244 H342 V308 H372" class="conn" stroke="#0a7a4e" marker-end="url(#lt-dl-en-arr-green)"/>
+
+  <g id="lt-dl-en-sdk-lane" data-bp-node="sdk-lane" data-bp-label="SDK Generator Lane">
+    <rect x="378" y="24" width="946" height="172" rx="16" fill="#f5f6fa" stroke="#64748b" stroke-width="1.5"/>
+    <text x="402" y="50" class="lane-k" fill="#475569">LANE A · CODE IMPORTS</text>
+
+    <rect x="402" y="64" width="424" height="114" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="422" y="90" class="box-h" fill="#0b2e4e">SDK Generators</text>
+    <text x="422" y="114" class="mono" fill="#154c79">Forge · Stainless · Speakeasy · Fern</text>
+    <text x="422" y="138" class="body">Compile typed TypeScript, Python, Go, and Java</text>
+    <text x="422" y="158" class="body">client packages with docs and retry wrappers.</text>
+
+    <path d="M826 121H870" class="conn" stroke="#475569" marker-end="url(#lt-dl-en-arr-slate)"/>
+
+    <rect x="876" y="64" width="424" height="114" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="896" y="90" class="box-h" fill="#0b2e4e">Target: Application Services</text>
+    <text x="896" y="116" class="body">· Imported inside backend services and web apps</text>
+    <text x="896" y="140" class="body">· Adding a CLI still requires a separate CLI repo</text>
+    <text x="896" y="160" class="mono" fill="#475569">(requires a separate hand-maintained CLI repo)</text>
+  </g>
+
+  <g id="lt-dl-en-lathe-lane" data-bp-node="lathe-lane" data-bp-label="Lathe CLI and Agent Lane">
+    <rect x="378" y="220" width="946" height="176" rx="16" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.8"/>
+    <text x="402" y="246" class="lane-k" fill="#065f3d">LANE B · TERMINAL &amp; AI AGENTS</text>
+
+    <rect x="402" y="260" width="424" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.4"/>
+    <text x="422" y="286" class="box-h" fill="#065f3d">Lathe Compiler</text>
+    <text x="422" y="310" class="mono" fill="#0a7a4e">sources.yaml + cli.yaml + overlays/</text>
+    <text x="422" y="334" class="body">Compiles one static Go binary, built-in machine</text>
+    <text x="422" y="354" class="body">catalog, and matching Agent Skill from the spec.</text>
+
+    <path d="M826 319H870" class="conn" stroke="#0a7a4e" marker-end="url(#lt-dl-en-arr-green)"/>
+
+    <rect x="876" y="260" width="424" height="118" rx="12" fill="#ffffff" stroke="#0a7a4e" stroke-width="1.4"/>
+    <text x="896" y="286" class="box-h" fill="#065f3d">Target: Humans + AI Agents</text>
+    <text x="896" y="312" class="body">· Search, commands show, offline --dry-run, JSON</text>
+    <text x="896" y="336" class="body">· Zero separate CLI runtime repo to maintain</text>
+    <text x="896" y="358" class="mono" fill="#065f3d">Complements SDK suites cleanly</text>
+  </g>
+</svg>

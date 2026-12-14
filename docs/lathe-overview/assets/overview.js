@@ -8,6 +8,12 @@
     if (key && !(key in enCopy)) enCopy[key] = el.textContent;
   });
 
+  const enCopyHtml = {};
+  document.querySelectorAll("[data-copy-html]").forEach((el) => {
+    const key = el.dataset.copyHtml;
+    if (key && !(key in enCopyHtml)) enCopyHtml[key] = el.innerHTML;
+  });
+
   const enRailTitles = {};
   document.querySelectorAll("[data-rail-key]").forEach((el) => {
     const key = el.dataset.railKey;
@@ -23,9 +29,9 @@
   const descMeta = document.querySelector('meta[name="description"]');
   const diagramPairs = [
     { key: "arch", img: document.getElementById("arch-diagram-img") },
-    { key: "loop", img: document.getElementById("loop-diagram-img") },
+    { key: "schema", img: document.getElementById("schema-diagram-img") },
     { key: "guard", img: document.getElementById("guard-diagram-img") },
-    { key: "eco", img: document.getElementById("eco-diagram-img") }
+    { key: "dual", img: document.getElementById("dual-diagram-img") }
   ];
 
   const enDiagrams = {};
@@ -86,6 +92,12 @@
     document.querySelectorAll("[data-copy]").forEach((el) => {
       const val = copyMap[el.dataset.copy];
       if (typeof val === "string") el.textContent = val;
+    });
+
+    const copyHtmlMap = isZh && zhLocale.copyHtml ? zhLocale.copyHtml : enCopyHtml;
+    document.querySelectorAll("[data-copy-html]").forEach((el) => {
+      const val = copyHtmlMap[el.dataset.copyHtml];
+      if (typeof val === "string") el.innerHTML = val;
     });
 
     const labelMap = isZh ? zhLocale.labels : enLabels;
