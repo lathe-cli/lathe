@@ -4,7 +4,7 @@
   <desc id="lt-eco-zh-desc">lathe-cli 组织下 10 个开源仓库组成的四段解耦闭环：入口层 lathe-scan 与 4 个语言 Starter，核心编译器 lathe，分发层 kitup、lathe-registry 与 homebrew-lathe，以及实验 v0 阶段的独立评测框架 cli-rubric。</desc>
   <defs>
     <pattern id="lt-eco-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-eco-zh-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>

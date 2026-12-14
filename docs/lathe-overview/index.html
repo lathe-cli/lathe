@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#154c79">
   <title>Lathe Overview</title>
   <meta name="description" content="Compile OpenAPI, Swagger, Protobuf, and curated GraphQL API specs into one inspectable CLI, machine catalog, and Agent Skill.">
-  <meta name="lathe-snapshot-commit" content="65de146695a03ff6acb777fc423f794cdf8211e6">
+  <meta name="lathe-snapshot-commit" content="03ae5d06f7e9062de1a55ad87fb012985b30af05">
   <meta property="og:title" content="Lathe Overview">
   <meta property="og:description" content="Compile API specifications into one inspectable CLI for humans and AI agents.">
   <meta property="og:type" content="website">
@@ -27,7 +28,7 @@
 </head>
 <body>
   <main>
-    <section id="cover" class="chapter cover" data-rail-title="Overview" data-rail-key="railCover">
+    <section id="cover" class="chapter cover" data-locator="off" data-act="I" data-act-num="1" data-act-title="Problem &amp; Thesis" data-act-title-zh="痛点与定位" data-rail-title="Overview" data-rail-key="railCover">
       <div class="cover-motif" aria-hidden="true">
         <div class="seg"></div>
         <div class="seg"></div>
@@ -72,16 +73,15 @@
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
             <span>github.com/lathe-cli/lathe</span>
           </a>
-          <span class="cover-foot-hint" data-copy="coverFootHint">Press ↓ ↑ to navigate · Press F for fullscreen</span>
+          <span class="cover-foot-hint" data-copy="coverFootHint">↓ ↑ Navigate · 1–5 Jump Act · G Chapter Grid · F Fullscreen · P PDF</span>
         </div>
       </div>
     </section>
 
-    <section id="problem" class="chapter" data-rail-title="The Problem" data-rail-key="railProblem">
+    <section id="problem" class="chapter" data-act="I" data-act-num="1" data-act-title="Problem &amp; Thesis" data-act-title-zh="痛点与定位" data-rail-title="The Problem" data-rail-key="railProblem">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="probEyebrow">02 · PROBLEM</div>
         <h2 data-copy="probTitle">Enterprise systems have APIs. Letting agents guess them causes incidents.</h2>
-        <p class="lede"><span data-copy="probLede1">Internal platforms already expose REST, Protobuf, and GraphQL endpoints. </span><mark class="lede-pain" data-copy="probLede2">Without a verifiable execution contract, automation drifts or breaks production.</mark></p>
+        <p class="lede"><span data-copy="probLede1">Internal platforms already expose REST, Protobuf, and GraphQL endpoints. </span><strong class="lede-focus" data-copy="probLede2">Without a verifiable execution contract, automation drifts or breaks production.</strong></p>
 
         <div class="pillar-grid">
           <article class="brief-card">
@@ -117,28 +117,27 @@
       </div>
     </section>
 
-    <section id="why-cli" class="chapter tinted" data-rail-title="Why CLI" data-rail-key="railWhyCli">
+    <section id="why-cli" class="chapter tinted" data-act="I" data-act-num="1" data-act-title="Problem &amp; Thesis" data-act-title-zh="痛点与定位" data-rail-title="Why CLI" data-rail-key="railWhyCli">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="whyEyebrow">03 · EXECUTION SURFACE</div>
         <h2 data-copy="whyTitle">For engineers, a terminal tool. For agents, a governed protocol.</h2>
 
         <div class="stage-grid cols-4">
-          <article class="stage-card tone-1 is-owned">
+          <article class="stage-card is-owned">
             <div class="stage-num">01</div>
             <h3 data-copy="why1Title">Deterministic</h3>
             <p data-copy="why1Body">Identical flags produce the exact same HTTP request, replayable by engineers and CI.</p>
           </article>
-          <article class="stage-card tone-2 is-owned">
+          <article class="stage-card is-owned">
             <div class="stage-num">02</div>
             <h3 data-copy="why2Title">Process-Isolated</h3>
             <p data-copy="why2Body">Credentials live in host config and local processes, never inside model prompts.</p>
           </article>
-          <article class="stage-card tone-3 is-owned">
+          <article class="stage-card is-owned">
             <div class="stage-num">03</div>
             <h3 data-copy="why3Title">Low Context</h3>
             <p data-copy="why3Body">Agents search by intent and inspect one command contract on demand instead of loading hundreds of schemas.</p>
           </article>
-          <article class="stage-card tone-4 is-owned">
+          <article class="stage-card is-owned">
             <div class="stage-num">04</div>
             <h3 data-copy="why4Title">Auditable</h3>
             <p data-copy="why4Body">Every binary embeds its source provenance and verifies its own command surface offline.</p>
@@ -156,7 +155,7 @@
                   <div class="seg" data-copy="covS3">03 Dry-Run</div>
                   <div class="seg" data-copy="covS4">04 Human + Agent</div>
                 </div>
-                <p class="coverage-caption" data-copy="cov1Cap">Zero machine contract; secrets and guessed flags hit live endpoints directly.</p>
+                <p class="coverage-caption" data-copy="cov1Cap">Zero machine contract. Secrets and guessed flags hit live endpoints directly.</p>
               </div>
             </div>
             <div class="coverage-row">
@@ -180,7 +179,7 @@
                   <div class="seg on role-b" data-copy="covS3">03 Dry-Run</div>
                   <div class="seg" data-copy="covS4">04 Human + Agent</div>
                 </div>
-                <p class="coverage-caption" data-copy="cov3Cap">Requires a separate server layer; engineers still lack a terminal tool for debugging.</p>
+                <p class="coverage-caption" data-copy="cov3Cap">Requires a separate server layer. Engineers still lack a terminal tool for debugging.</p>
               </div>
             </div>
           </div>
@@ -203,11 +202,10 @@
       </div>
     </section>
 
-    <section id="architecture" class="chapter" data-rail-title="Architecture" data-rail-key="railArch">
+    <section id="architecture" class="chapter" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="Architecture" data-rail-key="railArch">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="archEyebrow">04 · ARCHITECTURE</div>
         <h2 data-copy="archTitle">Compile-time normalization, static runtime execution</h2>
-        <p class="lede"><strong class="lede-focus" data-copy="archLede1">Generated Go packages separate build time from execution time.</strong><span data-copy="archLede2"> Downstream binaries run standalone and </span><mark class="lede-accent" data-copy="archLede3">never read raw specs or overlays</mark><span data-copy="archLede4">.</span></p>
+        <p class="lede"><strong class="lede-focus" data-copy="archLede1">Generated Go packages separate build time from execution time.</strong><span data-copy="archLede2"> Downstream binaries run standalone and never read raw specs or overlays.</span></p>
 
         <figure class="diagram-shell">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Lathe two-phase architecture diagram" data-label="archRegionLabel">
@@ -223,12 +221,12 @@
           <article class="invariant-card">
             <h3 data-copy="inv1Title">Reproducible Inputs</h3>
             <div class="ui-strip"><span class="ui-chip is-ok" data-copy="inv1Chip">✓ Pinned Git Tag</span><span class="ui-chip" data-copy="inv1Chip2">local_path</span></div>
-            <p data-copy="inv1Body">Git sources lock to immutable tags; local working-tree sources record their resolved path explicitly.</p>
+            <p data-copy="inv1Body">Git sources lock to immutable tags. Local working-tree sources record their resolved path explicitly.</p>
           </article>
           <article class="invariant-card">
             <h3 data-copy="inv2Title">Zero Runtime Spec Coupling</h3>
             <div class="ui-strip"><span class="ui-chip is-no" data-copy="inv2Chip">✕ No Raw Spec at Runtime</span></div>
-            <p data-copy="inv2Body">Change specs, cli.yaml, or overlays and regenerate; never hand-edit generated Go or Skill files.</p>
+            <p data-copy="inv2Body">Change specs, cli.yaml, or overlays and regenerate. Never hand-edit generated Go or Skill files.</p>
           </article>
           <article class="invariant-card">
             <h3 data-copy="inv3Title">Single Authority Surface</h3>
@@ -239,9 +237,8 @@
       </div>
     </section>
 
-    <section id="backends" class="chapter tinted" data-rail-title="4 Spec Backends" data-rail-key="railBackends">
+    <section id="backends" class="chapter tinted" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="4 Spec Backends" data-rail-key="railBackends">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="backEyebrow">05 · FOUR SPEC BACKENDS</div>
         <h2 data-copy="backTitle">Four API specification formats, one consistent command surface</h2>
         <p class="lede"><span data-copy="backLede">Protocol quirks resolve during parsing so operators and agents see uniform flags, auth rules, and structured output.</span></p>
 
@@ -286,13 +283,12 @@
       </div>
     </section>
 
-    <section id="polish" class="chapter" data-rail-title="Overlays & Workflows" data-rail-key="railPolish">
+    <section id="polish" class="chapter" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="Overlays &amp; Workflows" data-rail-key="railPolish">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="polEyebrow">06 · OVERLAYS &amp; WORKFLOWS</div>
         <h2 data-copy="polTitle">Declarative CLI polish and multi-step workflows without editing generated code</h2>
 
         <div class="split-walkthrough">
-          <pre class="gate-terminal" aria-label="Overlay and workflow declarative YAML example"><span class="term-dim"># overlays/cli.yaml — compile-time command polish</span>
+          <pre class="gate-terminal" aria-label="Overlay and workflow declarative YAML example"><span class="term-dim"># overlays/console.yaml: compile-time command polish</span>
 <span class="term-accent">commands:</span>
   <span class="term-blue">list-resources:</span>
     <span class="term-accent">params:</span>
@@ -303,11 +299,14 @@
         items: { kind: count }
         spendMicro: { kind: currency, currency: USD, source_scale: 6 }
 
-<span class="term-dim"># cli.yaml — linear API-only workflow command</span>
+<span class="term-dim"># cli.yaml: linear API-only workflow command</span>
 <span class="term-accent">workflow:</span>
   version: 1
   commands:
     - use: deploy
+      inputs:
+        - { name: app_id, flag: app-id, type: string, required: true }
+        - { name: region, flag: region, type: string, default: us-east-1 }
       steps:
         - id: app
           uses: console.Apps_Get
@@ -315,7 +314,8 @@
         - id: release
           uses: console.Deployments_Create
           when: [{ value: ${input.region}, operator: in, values: [us-east-1] }]
-          set: { input.app_id: ${steps.app.data.id} }</pre>
+          set: { input.app_id: ${steps.app.data.id} }
+      output: { from: ${steps.release} }</pre>
 
           <div class="stack-notes">
             <article class="stack-note">
@@ -331,18 +331,77 @@
             <article class="stack-note">
               <h3 data-copy="pol3Title">Deliberate Workflow Boundary</h3>
               <div class="ui-strip"><span class="ui-chip is-no" data-copy="pol3C1">✕ No Shell</span><span class="ui-chip is-no" data-copy="pol3C2">✕ No Loops</span><span class="ui-chip is-no" data-copy="pol3C3">✕ No Local IO</span></div>
-              <p data-copy="pol3Body">Workflows stay API-only and fail-fast without rollback; imperative shell or interactive flows belong in ordinary Go code.</p>
+              <p data-copy="pol3Body">Workflows stay API-only and fail-fast without rollback. Imperative shell or interactive flows belong in ordinary Go code.</p>
             </article>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="agent-loop" class="chapter spotlight" data-rail-title="Agent Loop" data-rail-key="railLoop">
+    <section id="repo-lifecycle" class="chapter tinted" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="Repo &amp; Day-2 Sync" data-rail-key="railLifecycle">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="loopEyebrow">07 · INSPECT BEFORE EXECUTE</div>
+        <h2 data-copy="lifeTitle">Four durable inputs own the CLI. Day-2 API updates stay one command.</h2>
+        <p class="lede"><span data-copy="lifeLede">Commit only declared specs, policies, and a thin main package. Regenerate code and Agent Skills whenever upstream contracts change.</span></p>
+
+        <div class="lifecycle-grid">
+          <div class="lifecycle-steps">
+            <article class="lifecycle-step">
+              <div class="lifecycle-step-head">
+                <h3 data-copy="lifeS1Title">01 · Pin Spec Sources</h3>
+                <span class="lifecycle-path">specs/sources.yaml</span>
+              </div>
+              <p data-copy="lifeS1Body">Pin immutable Git tags for reproducible builds, or point local_path at a working tree validated by sync-state.yaml.</p>
+            </article>
+            <article class="lifecycle-step">
+              <div class="lifecycle-step-head">
+                <h3 data-copy="lifeS2Title">02 · Set CLI Policy &amp; Polish</h3>
+                <span class="lifecycle-path">cli.yaml + overlays/</span>
+              </div>
+              <p data-copy="lifeS2Body">Configure auth modes, workflows, embedded skill.bundle, search synonyms, active contexts, and table column formats.</p>
+            </article>
+            <article class="lifecycle-step">
+              <div class="lifecycle-step-head">
+                <h3 data-copy="lifeS3Title">03 · Mount Compiled Packages</h3>
+                <span class="lifecycle-path">cmd/&lt;cli&gt;/main.go</span>
+              </div>
+              <p data-copy="lifeS3Body">Pass generated.Mount into lathe.Run. Keep internal/generated/ and skills/&lt;cli&gt;/ read-only outputs of the compiler.</p>
+            </article>
+            <article class="lifecycle-step">
+              <div class="lifecycle-step-head">
+                <h3 data-copy="lifeS4Title">04 · Upgrade &amp; Detect Drift</h3>
+                <span class="lifecycle-path">lathe bootstrap</span>
+              </div>
+              <p data-copy="lifeS4Body">Bump pinned_tag, rerun bootstrap, confirm provenance with __lathe verify --json, and refresh stale Skills via skill status.</p>
+            </article>
+          </div>
+
+          <div class="lifecycle-terminals">
+            <pre class="gate-terminal" aria-label="Target Lathe CLI repository layout"><span class="term-dim"># Durable inputs (hand-maintained)</span>
+<span class="term-accent">specs/sources.yaml</span>       <span class="term-dim"># pinned_tag or local_path</span>
+<span class="term-accent">cli.yaml</span>                 <span class="term-dim"># auth, workflows, skill.bundle</span>
+<span class="term-accent">overlays/console.yaml</span>    <span class="term-dim"># aliases, contexts, formatters</span>
+<span class="term-accent">cmd/acmectl/main.go</span>      <span class="term-dim"># calls lathe.Run + generated.Mount</span>
+
+<span class="term-dim"># Compiled outputs (regenerate, never hand-edit)</span>
+<span class="term-blue">internal/generated/</span>      <span class="term-dim"># CommandSpec, workflows, provenance</span>
+<span class="term-blue">skills/acmectl/SKILL.md</span>  <span class="term-dim"># synchronized Agent Skill bundle</span></pre>
+
+            <pre class="gate-terminal" aria-label="Day-2 upstream spec upgrade workflow"><span class="term-dim"># Day-2 upstream API release: bump pinned_tag, then run</span>
+<span class="term-accent">$</span> lathe bootstrap -overlay overlays
+<span class="term-accent">$</span> go build -o bin/acmectl ./cmd/acmectl
+<span class="term-accent">$</span> ./bin/acmectl __lathe verify --json
+<span class="term-dim"># {"report_version":2,"ok":true,"provenance":{"reproducible":true}}</span>
+<span class="term-accent">$</span> ./bin/acmectl skill status
+<span class="term-dim"># detects stale local Agent Skill -&gt; run: acmectl skill install</span></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="agent-loop" class="chapter spotlight" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Agent Loop" data-rail-key="railLoop">
+      <div class="chapter-inner">
         <h2 data-copy="loopTitle">Inspect before execution: blind write calls stop before the network</h2>
-        <p class="lede"><strong class="lede-focus" data-copy="loopLede1">The running CLI catalog is execution authority.</strong><span data-copy="loopLede2"> Search finds candidates; </span><mark class="lede-accent" data-copy="loopLede3">commands show and --dry-run verify every write</mark><span data-copy="loopLede4">.</span></p>
+        <p class="lede"><strong class="lede-focus" data-copy="loopLede1">The running CLI catalog is execution authority.</strong><span data-copy="loopLede2"> Search finds candidates. Commands show and --dry-run verify every write.</span></p>
 
         <figure class="diagram-shell is-dark-frame">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Lathe six-step inspect-before-execute loop diagram" data-label="loopRegionLabel">
@@ -369,9 +428,58 @@
       </div>
     </section>
 
-    <section id="security" class="chapter" data-rail-title="Security & Auth" data-rail-key="railSecurity">
+    <section id="contracts" class="chapter" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Machine Contracts" data-rail-key="railContracts">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="secEyebrow">08 · ZERO-TRUST &amp; GUARDRAILS</div>
+        <h2 data-copy="conTitle">Four versioned machine contracts decouple compiler, catalog, provenance, and errors</h2>
+        <p class="lede"><span data-copy="conLede">Agents and downstream repos consume explicit JSON schemas rather than generated Go internals. Every breaking mismatch fails closed before network I/O.</span></p>
+
+        <div class="contract-grid">
+          <article class="contract-card">
+            <div class="contract-head">
+              <h3 data-copy="con1Title">Compiler-Runtime Mount Check</h3>
+              <span class="contract-ver">SchemaVersion 25</span>
+            </div>
+            <p data-copy="con1Body">runtime.AssertSchema requires exact equality when generated modules mount. Outdated modules fail closed with a lathe codegen instruction.</p>
+          </article>
+
+          <article class="contract-card">
+            <div class="contract-head">
+              <h3 data-copy="con2Title">Agent Capability Catalog</h3>
+              <span class="contract-ver">CatalogSchemaVersion 32</span>
+            </div>
+            <p data-copy="con2Body">commands, commands show, commands schema, and search expose &lt;in&gt;:&lt;name&gt; wire keys, resolved control flags, set_only_fields, and auth alternatives.</p>
+          </article>
+
+          <article class="contract-card">
+            <div class="contract-head">
+              <h3 data-copy="con3Title">Provenance &amp; Self-Test</h3>
+              <span class="contract-ver">Verify Report v2</span>
+            </div>
+            <p data-copy="con3Body">__lathe verify --json checks root help, catalog flags, an isolated auth status probe, sanitized Git commit provenance, and compiled capabilities.</p>
+          </article>
+
+          <article class="contract-card">
+            <div class="contract-head">
+              <h3 data-copy="con4Title">Value-Free Diagnostics</h3>
+              <span class="contract-ver">Exit 0 / 1 / 2 / 3 / 4 / 130</span>
+            </div>
+            <p data-copy="con4Body">Local usage errors report schema paths without echoing user tokens or values. API errors cap server detail at 240 sanitized runes.</p>
+          </article>
+        </div>
+
+        <pre class="gate-terminal contract-terminal" aria-label="Sample command catalog contract and structured error envelope"><span class="term-dim"># commands show users create --json (selected execution contract fields)</span>
+{"mutation":"<span class="term-amber">write</span>","dry_run":{"mode":"<span class="term-accent">http_preview</span>","flag":"dry-run"},
+ "flags":[{"key":"<span class="term-blue">query:org</span>","flag":"org","location":"query"}],
+ "body":{"flags":{"file":"file","set":"set","set_str":"set-str"}}}
+
+<span class="term-dim"># stderr on local body validation failure (exit 2, zero user values echoed)</span>
+{"error":{"code":"<span class="term-amber">usage</span>","message":"request body validation failed",
+          "detail":"missing required field: email","hint":"run commands show users create --json"}}</pre>
+      </div>
+    </section>
+
+    <section id="security" class="chapter tinted" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Security &amp; Auth" data-rail-key="railSecurity">
+      <div class="chapter-inner">
         <h2 data-copy="secTitle">Zero-trust authentication and transport guardrails baked into every binary</h2>
 
         <figure class="diagram-shell">
@@ -395,9 +503,8 @@
       </div>
     </section>
 
-    <section id="runtime" class="chapter tinted" data-rail-title="Runtime Capabilities" data-rail-key="railRuntime">
+    <section id="runtime" class="chapter" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Runtime Capabilities" data-rail-key="railRuntime">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="runEyebrow">09 · PRODUCTION RUNTIME</div>
         <h2 data-copy="runTitle">Built for production APIs: pagination, async polling, streams, and safe file IO</h2>
 
         <div class="cap-domains" aria-hidden="true">
@@ -497,9 +604,8 @@
       </div>
     </section>
 
-    <section id="adoption" class="chapter" data-rail-title="Three Entry Paths" data-rail-key="railAdoption">
+    <section id="adoption" class="chapter tinted" data-act="IV" data-act-num="4" data-act-title="Adoption &amp; Ecosystem" data-act-title-zh="落地路径与生态" data-rail-title="Three Entry Paths" data-rail-key="railAdoption">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="adoEyebrow">10 · THREE STARTING PATHS</div>
         <h2 data-copy="adoTitle">Three starting paths: scan legacy repos, wrap declared specs, or init a CLI-first app</h2>
         <p class="lede"><span data-copy="adoLede">Enter at whichever stage matches your codebase without rewriting backend services.</span></p>
 
@@ -537,9 +643,8 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="ecosystem" class="chapter tinted" data-rail-title="Ecosystem Map" data-rail-key="railEco">
+    <section id="ecosystem" class="chapter" data-act="IV" data-act-num="4" data-act-title="Adoption &amp; Ecosystem" data-act-title-zh="落地路径与生态" data-rail-title="Ecosystem Map" data-rail-key="railEco">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="ecoEyebrow">11 · THE LATHE-CLI ECOSYSTEM</div>
         <h2 data-copy="ecoTitle">Ten focused repositories form one lifecycle from discovery to independent evaluation</h2>
         <p class="lede"><span data-copy="ecoLede">Lathe core stays a lean spec compiler while sibling repos handle legacy scanning, skill installation, community recipe builds, and open CLI evaluation.</span></p>
 
@@ -555,9 +660,8 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="ecosystem-tools" class="chapter" data-rail-title="Sibling Toolkits" data-rail-key="railEcoTools">
+    <section id="ecosystem-tools" class="chapter tinted" data-act="IV" data-act-num="4" data-act-title="Adoption &amp; Ecosystem" data-act-title-zh="落地路径与生态" data-rail-title="Sibling Toolkits" data-rail-key="railEcoTools">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="eco2Eyebrow">12 · SIBLING TOOLKITS</div>
         <h2 data-copy="eco2Title">Four sibling toolkits solve cold-start, skill delivery, recipe builds, and open evaluation</h2>
         <p class="lede"><span data-copy="eco2Lede">Each tool enforces its own safety boundary so teams can adopt one piece or run the full loop.</span></p>
 
@@ -601,11 +705,59 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="sdk-generators" class="chapter tinted" data-rail-title="SDK Generators vs. Lathe" data-rail-key="railCodegen">
+    <section id="registry-catalog" class="chapter" data-act="IV" data-act-num="4" data-act-title="Adoption &amp; Ecosystem" data-act-title-zh="落地路径与生态" data-rail-title="Recipe Catalog" data-rail-key="railRegistry">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="cgEyebrow">13 · SDK GENERATORS VS. LATHE</div>
+        <h2 data-copy="regTitle">Fifteen open-source APIs compiled and verified in Lathe Registry</h2>
+        <p class="lede"><span data-copy="regLede">Contributors submit only pinned spec manifests and CLI policies. Registry CI verifies catalog integrity and intent search before publishing six-target binaries with embedded Agent Skills.</span></p>
+
+        <div class="invariant-strip">
+          <article class="invariant-card">
+            <h3 data-copy="regG1Title">Pinned Inputs Only</h3>
+            <div class="ui-strip"><span class="ui-chip is-ok">recipes/&lt;name&gt;/</span><span class="ui-chip is-no" data-copy="regG1Chip">✕ No Hand-Edited Go</span></div>
+            <p data-copy="regG1Body">Each recipe commits lathe.yaml, cli.yaml, specs/sources.yaml, and optional overlays. CI compiles every artifact from scratch.</p>
+          </article>
+          <article class="invariant-card">
+            <h3 data-copy="regG2Title">Catalog &amp; Smoke-Intent Gate</h3>
+            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="regG2Chip1">✓ Path Integrity</span><span class="ui-chip is-ok" data-copy="regG2Chip2">✓ smoke.intent</span></div>
+            <p data-copy="regG2Body">Every build checks all catalog path variables and verifies that smoke.intent surfaces the expected operation before publication.</p>
+          </article>
+          <article class="invariant-card">
+            <h3 data-copy="regG3Title">6-Target Archives &amp; Index</h3>
+            <div class="ui-strip"><span class="ui-chip">macOS · Linux · Win</span><span class="ui-chip is-ok">amd64 · arm64</span></div>
+            <p data-copy="regG3Body">Ships executable .tar.gz downloads, catalog snapshots, embedded Skills, and a stable index.json contract at lathe-cli.github.io/lathe-registry/.</p>
+          </article>
+        </div>
+
+        <div class="recipe-panel" role="region" aria-label="Fifteen verified community recipes in Lathe Registry" data-label="regRegionLabel">
+          <div class="recipe-panel-head">
+            <span class="recipe-panel-title" data-copy="regPanelTitle">Verified Recipes in lathe-cli/lathe-registry</span>
+            <span class="recipe-count" data-copy="regPanelCount">15 CLIs · 11 Categories · Apache 2.0</span>
+          </div>
+          <div class="recipe-grid">
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/grafana" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ grafana</span></div><span class="recipe-title">Grafana</span><span class="recipe-cat" data-copy="rcObs">Observability</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/signoz" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ signoz</span></div><span class="recipe-title">SigNoz</span><span class="recipe-cat" data-copy="rcObs">Observability</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/superset" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ superset</span></div><span class="recipe-title">Apache Superset</span><span class="recipe-cat" data-copy="rcAna">Analytics &amp; BI</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/coolify" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ coolify</span></div><span class="recipe-title">Coolify</span><span class="recipe-cat" data-copy="rcCloud">Cloud Platform</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/daocloud-dce" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ dc</span></div><span class="recipe-title">DaoCloud DCE</span><span class="recipe-cat" data-copy="rcCloud">Cloud Platform</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/gitea" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ gitea</span></div><span class="recipe-title">Gitea</span><span class="recipe-cat" data-copy="rcScm">Source Control</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/tyk" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ tyk</span></div><span class="recipe-title">Tyk Gateway</span><span class="recipe-cat" data-copy="rcGw">API Gateway</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/docuseal" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ docuseal</span></div><span class="recipe-title">DocuSeal</span><span class="recipe-cat" data-copy="rcDoc">Document Signing</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/trieve" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ trieve</span></div><span class="recipe-title">Trieve</span><span class="recipe-cat" data-copy="rcSearch">Search &amp; RAG</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/answer" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ answer</span></div><span class="recipe-title">Apache Answer</span><span class="recipe-cat" data-copy="rcKb">Knowledge Base</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/vikunja" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ vikunja</span></div><span class="recipe-title">Vikunja</span><span class="recipe-cat" data-copy="rcPm">Project Mgmt</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/pentagi" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ pentagi</span></div><span class="recipe-title">PentAGI</span><span class="recipe-cat" data-copy="rcSec">Security</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/owncast" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ owncast</span></div><span class="recipe-title">Owncast</span><span class="recipe-cat" data-copy="rcStream">Streaming</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/openwa" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ openwa</span></div><span class="recipe-title">OpenWA</span><span class="recipe-cat" data-copy="rcMsg">Messaging</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/kavita" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ kavita</span></div><span class="recipe-title">Kavita</span><span class="recipe-cat" data-copy="rcLib">Digital Library</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="sdk-generators" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="SDK Generators vs. Lathe" data-rail-key="railCodegen">
+      <div class="chapter-inner">
         <h2 data-copy="cgTitle">SDK generators output code libraries. Lathe delivers a ready-to-run CLI.</h2>
-        <p class="lede"><span data-copy="cgLede1">Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. </span><mark class="lede-accent" data-copy="cgLede2">Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.</mark></p>
+        <p class="lede"><span data-copy="cgLede1">Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. </span><strong class="lede-focus" data-copy="cgLede2">Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.</strong></p>
 
         <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of SDK code generators and Lathe across five stack layers" data-label="cgRegionLabel">
           <table class="ownership-matrix stack-compare">
@@ -696,9 +848,8 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="boundary" class="chapter" data-rail-title="Boundaries & Adopters" data-rail-key="railBoundary">
+    <section id="boundary" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Boundaries &amp; Adopters" data-rail-key="railBoundary">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="bndEyebrow">14 · BOUNDARIES &amp; ADOPTERS</div>
         <h2 data-copy="bndTitle">Explicit product boundaries and verified public adopters</h2>
         <p class="lede"><span data-copy="bndLede">Keeping discovery, skill installation, recipe distribution, and evaluation in sibling repos keeps Lathe core small and auditable.</span></p>
 
@@ -756,11 +907,10 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="opensource" class="chapter tinted" data-rail-title="Open Source" data-rail-key="railOss">
+    <section id="opensource" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Open Source" data-rail-key="railOss">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="ossEyebrow">15 · OPEN SOURCE &amp; QUICK START</div>
         <h2 data-copy="ossTitle">Apache 2.0 open source, with a generated-output exception for downstream teams</h2>
-        <p class="lede"><span data-copy="ossLede">Code generated into your repository is excluded from Lathe's license obligations under LICENSE.</span></p>
+        <p class="lede"><span data-copy="ossLede">Code generated into your repository is excluded from the license obligations of Lathe under LICENSE.</span></p>
 
         <div class="quickstart-compact">
           <div class="qs-step is-primary">
@@ -773,7 +923,7 @@ go test ./...</code>
           </div>
           <div class="qs-step">
             <div class="qs-head"><span class="qs-num">03</span><h3 data-copy="qs3Title">Generate or Initialize</h3></div>
-            <code class="cmd-inline">lathe bootstrap  # or: lathe init ./my-app</code>
+            <code class="cmd-inline">lathe bootstrap  # or: lathe init ./app</code>
           </div>
           <div class="qs-step">
             <div class="qs-head"><span class="qs-num">04</span><h3 data-copy="qs4Title">Verify Generated CLI</h3></div>

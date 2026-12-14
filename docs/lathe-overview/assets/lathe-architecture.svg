@@ -4,7 +4,7 @@
   <desc id="lt-arch-en-desc">Compile-time code generation parses pinned API specs and repo policies into static Go packages and an Agent Skill. At runtime, the compiled single-binary CLI serves human operators and AI agents from compiled declarations without reading raw specs or overlays.</desc>
   <defs>
     <pattern id="lt-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-en-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>

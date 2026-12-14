@@ -4,7 +4,7 @@
   <desc id="lt-arch-zh-desc">编译期读取锁定的 API 规格与仓库策略，生成静态 Go 命令代码与 Agent Skill；运行时单文件二进制直接服务工程师与 AI Agent，绝不读取原始规格、Overlay 或同步缓存。</desc>
   <defs>
     <pattern id="lt-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-zh-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>

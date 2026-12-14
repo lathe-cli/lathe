@@ -4,7 +4,7 @@
   <desc id="lt-eco-en-desc">Four decoupled stages across ten lathe-cli repositories: Entry via lathe-scan and four starter templates, Core Compiler via lathe, Distribution via kitup, lathe-registry, and homebrew-lathe, and Evaluation via experimental v0 cli-rubric.</desc>
   <defs>
     <pattern id="lt-eco-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-eco-en-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>

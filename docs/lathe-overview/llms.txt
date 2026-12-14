@@ -1,490 +1,143 @@
 # Lathe Overview
 
-[Lathe logo]
-
-Lathe / OVERVIEW
-
-# Compile API specs into one inspectable CLI for humans and AI agents
+Lathe / OVERVIEW — Compile API specs into one inspectable CLI for humans and AI agents.
 
 Turn Swagger, OpenAPI, Protobuf, and curated GraphQL contracts into a single Go binary with a machine-readable command catalog and matching Agent Skill.
 
-LICENSE Apache 2.0 · Generated-output exception
+- **License**: Apache 2.0 with generated-output exception
+- **Inputs**: Swagger 2 · OpenAPI 3 · Protobuf (`google.api.http`) · Policy-curated GraphQL
+- **Outputs**: Cobra CLI · Machine Command Catalog · Agent Skill
+- **Runtime**: Static Go binary with zero live spec parsing
+- **Repository**: [github.com/lathe-cli/lathe](https://github.com/lathe-cli/lathe)
 
-INPUTS Swagger 2 · OpenAPI 3 · Proto · GraphQL
-
-OUTPUTS Cobra CLI · Command Catalog · Agent Skill
-
-RUNTIME Static binary · Zero live spec parsing
-
-[github.com/lathe-cli/lathe](https://github.com/lathe-cli/lathe) Press ↓ ↑ to navigate · Press F for fullscreen
-
-02 · PROBLEM
-
-## Enterprise systems have APIs. Letting agents guess them causes incidents.
+## 02. Enterprise systems have APIs. Letting agents guess them causes incidents.
 
 Internal platforms already expose REST, Protobuf, and GraphQL endpoints. Without a verifiable execution contract, automation drifts or breaks production.
 
-CONTRACT DRIFT
+- **Contract Drift**: Every API release silently breaks duplicate Python scripts, custom CLIs, and separate MCP glue.
+- **Blind Writes**: Prose docs force models to guess nested JSON bodies, parameter locations, and read vs write impact before sending traffic.
+- **Auth Sprawl**: Staging and production tokens leak into shell history or prompts with no provenance back to the spec revision.
 
-### Hand-written wrappers fall behind
+## 03. For engineers, a terminal tool. For agents, a governed protocol.
 
-API Spec ─✕→ Scripts & Wrappers
+- **01 Deterministic**: Identical flags produce the exact same HTTP request, replayable by engineers and CI.
+- **02 Process-Isolated**: Credentials live in host config and local processes, never inside model prompts.
+- **03 Low Context**: Agents search by intent and inspect one command contract on demand instead of loading hundreds of schemas.
+- **04 Auditable**: Every binary embeds its source provenance and verifies its own command surface offline.
 
-Every API release silently breaks duplicate Python scripts, custom CLIs, and separate MCP glue.
+| Approach | Fast Start | Spec Sync | Dry-Run | Human + Agent | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Raw curl + Docs | Yes | No | No | No | Zero machine contract; secrets and guessed flags hit live endpoints directly. |
+| Hand-Written CLI | Yes | No | No | Partial | Ergonomic for operators, yet drifts from API specs and lacks a machine catalog. |
+| Standalone MCP | Yes | No | Partial | No | Requires a separate server layer; engineers still lack a terminal tool for debugging. |
+| Lathe CLI | Yes | Yes | Yes | Yes | One declared spec compiles into one static binary shared by operators, scripts, and agents. |
 
-BLIND WRITES
+## 04. Compile-time normalization, static runtime execution
 
-### Prose docs force agents to guess
+Generated Go packages separate build time from execution time. Downstream binaries run standalone and never read raw specs or overlays. Diagram: [Open SVG](./assets/lathe-architecture.svg)
 
-Raw Docs ─✕→ Unchecked DELETE
+- **Reproducible Inputs**: Git sources lock to immutable tags; local working-tree sources record their resolved path explicitly.
+- **Zero Runtime Spec Coupling**: Change specs, `cli.yaml`, or overlays and regenerate; never hand-edit generated Go or Skill files.
+- **Single Authority Surface**: Commands, runtime catalog, generated Skill, and verify checks all compile from the same declarations.
 
-Models mix up nested JSON bodies, query vs header names, and read vs write impact before sending traffic.
-
-AUTH SPRAWL
-
-### Credentials leak across environments
-
-✕ Tokens in Shell Multi-Host Mix
-
-Staging and production tokens end up in shell history or prompts with no provenance back to the spec revision.
-
-03 · EXECUTION SURFACE
-
-## For engineers, a terminal tool. For agents, a governed protocol.
-
-01
-
-### Deterministic
-
-Identical flags produce the exact same HTTP request, replayable by engineers and CI.
-
-02
-
-### Process-Isolated
-
-Credentials live in host config and local processes, never inside model prompts.
-
-03
-
-### Low Context
-
-Agents search by intent and inspect one command contract on demand instead of loading hundreds of schemas.
-
-04
-
-### Auditable
-
-Every binary embeds its source provenance and verifies its own command surface offline.
-
-Raw curl + Docs
-
-01 Fast Start
-
-02 Spec Sync
-
-03 Dry-Run
-
-04 Human + Agent
-
-Zero machine contract; secrets and guessed flags hit live endpoints directly.
-
-Hand-Written CLI
-
-01 Fast Start
-
-02 Spec Sync
-
-03 Dry-Run
-
-04 Human + Agent
-
-Ergonomic for operators, yet drifts from API specs and lacks a machine catalog.
-
-Standalone MCP
-
-01 Fast Start
-
-02 Spec Sync
-
-03 Dry-Run
-
-04 Human + Agent
-
-Requires a separate server layer; engineers still lack a terminal tool for debugging.
-
-Lathe CLI
-
-01 Fast Start
-
-02 Spec Sync
-
-03 Dry-Run
-
-04 Human + Agent
-
-One declared spec compiles into one static binary shared by operators, scripts, and agents.
-
-04 · ARCHITECTURE
-
-## Compile-time normalization, static runtime execution
-
-Generated Go packages separate build time from execution time. Downstream binaries run standalone and never read raw specs or overlays.
-
-[Lathe two-phase architecture showing codegen inputs, four spec parsers, compile-time Go seam, and single-binary runtime]
-
-Scroll sideways to view the full diagram. [Open SVG ↗](./assets/lathe-architecture.svg)
-
-### Reproducible Inputs
-
-✓ Pinned Git Taglocal_path
-
-Git sources lock to immutable tags; local working-tree sources record their resolved path explicitly.
-
-### Zero Runtime Spec Coupling
-
-✕ No Raw Spec at Runtime
-
-Change specs, cli.yaml, or overlays and regenerate; never hand-edit generated Go or Skill files.
-
-### Single Authority Surface
-
-✓ CLI = Catalog = Skill
-
-Commands, runtime catalog, generated Skill, and verify checks all compile from the same declarations.
-
-05 · FOUR SPEC BACKENDS
-
-## Four API specification formats, one consistent command surface
-
-Protocol quirks resolve during parsing so operators and agents see uniform flags, auth rules, and structured output.
+## 05. Four API specification formats, one consistent command surface
 
 | Format | Input Policy | Key Fidelity Features | Exposure Boundary |
 | --- | --- | --- | --- |
-| Swagger 2.0 | JSON files + optional source base_path | Document basePath, formData file uploads, csv/multi/ssv/pipes query arrays, security alternatives | Full REST + Overlay |
-| OpenAPI 3.x | YAML/JSON + expose tags, operation IDs & tag_groups | Local parameter $ref resolution, multipart part media types, parameter style/explode, base_path override | All or Allowlisted |
-| Protobuf | Entry .proto files + pinned Buf, Go module, or Git deps | google.api.http RPC bindings, multi-segment * and ** path template validation, ProtoJSON int64 handling | Annotated RPCs Only |
-| GraphQL | Schema file + explicit queries and mutations allowlist | Baked {query, variables} POST envelope, typed scalar/input-object flags, Relay cursor pagination, read/write classification | Curated Allowlist Only |
+| Swagger 2.0 | JSON files + optional source `base_path` | Document `basePath`, `formData` uploads, `csv`/`multi`/`ssv`/`pipes` query arrays, security alternatives | Full REST + Overlay |
+| OpenAPI 3.x | YAML/JSON + `expose` tags, operation IDs & `tag_groups` | Local parameter `$ref` resolution, multipart media types, parameter `style`/`explode`, `base_path` override | All or Allowlisted |
+| Protobuf | Entry `.proto` files + pinned Buf, Go module, or Git deps | `google.api.http` RPC bindings, multi-segment `*` and `**` path validation, ProtoJSON `int64` handling | Annotated RPCs Only |
+| GraphQL | Schema file + explicit `queries` and `mutations` allowlist | Baked `{query, variables}` POST envelope, typed scalar/input-object flags, Relay cursor pagination, read/write classification | Curated Allowlist Only |
 
-06 · OVERLAYS & WORKFLOWS
+## 06. Declarative CLI polish and multi-step workflows without editing generated code
 
-## Declarative CLI polish and multi-step workflows without editing generated code
+- **Codegen-Time Overlays**: Add search synonyms, hide internal operations, bind per-host contexts, and format currency or array-count table columns while rejecting unknown overlay keys.
+- **Linear API Workflows**: Compile multi-call API sequences (`workflow: version: 1`) with `inputs`, step chaining, `in` / `notin` guards, and `output.from` into root commands reusing the exact same auth, validation, and catalog contracts.
+- **Deliberate Workflow Boundary**: No shell, no loops, no local IO, and fail-fast without rollback.
 
-```
-# overlays/cli.yaml — compile-time command polish
-commands:
-  list-resources:
-    params:
-      organization_id: { context: organization }
-    output:
-      default_columns: [resourceId, status, spendMicro, items]
-      column_formats:
-        items: { kind: count }
-        spendMicro: { kind: currency, currency: USD, source_scale: 6 }
+## 07. Four durable inputs own the CLI. Day-2 API updates stay one command.
 
-# cli.yaml — linear API-only workflow command
-workflow:
-  version: 1
-  commands:
-    - use: deploy
-      steps:
-        - id: app
-          uses: console.Apps_Get
-          params: { appId: ${input.app_id} }
-        - id: release
-          uses: console.Deployments_Create
-          when: [{ value: ${input.region}, operator: in, values: [us-east-1] }]
-          set: { input.app_id: ${steps.app.data.id} }
-```
+- **01 Pin Spec Sources (`specs/sources.yaml`)**: Pin immutable Git tags for reproducible builds, or point `local_path` at a working tree validated by `sync-state.yaml`.
+- **02 Set CLI Policy & Polish (`cli.yaml + overlays/`)**: Configure auth modes, workflows, embedded `skill.bundle`, search synonyms, active contexts, and table column formats.
+- **03 Mount Compiled Packages (`cmd/<cli>/main.go`)**: Pass `generated.Mount` into `lathe.Run`. Keep `internal/generated/` and `skills/<cli>/` read-only compiler outputs.
+- **04 Upgrade & Detect Drift (`lathe bootstrap`)**: Bump `pinned_tag`, rerun `lathe bootstrap -overlay overlays`, build, run `__lathe verify --json`, and check stale local Skills with `skill status` / `skill install`.
 
-### Codegen-Time Overlays
+## 08. Inspect before execution: blind write calls stop before the network
 
-✓ Aliases & Shortcuts✓ Active Contexts✓ Typed Body Flags
+The running CLI catalog is execution authority. Search finds candidates. `commands show` and `--dry-run` verify every write. Diagram: [Open SVG](./assets/lathe-execution-loop.svg)
 
-Add search synonyms, hide internal operations, bind per-host contexts, and format currency or array-count table columns while rejecting unknown overlay keys.
+- **Accurate Read / Write Classification**: Mutation status comes from explicit overlays, GraphQL templates, and safe HTTP methods, never naive URL guesses.
+- **Conflict-Safe Control Flags**: When an API defines parameters named `file` or `dry-run`, Lathe prefixes control flags (`lathe-*`) and exposes exact resolved names in command detail.
 
-### Linear API Workflows
+## 09. Four versioned machine contracts decouple compiler, catalog, provenance, and errors
 
-✓ Step Chaining✓ in / notin Guards
+- **Compiler-Runtime Mount Check (`SchemaVersion 25`)**: `runtime.AssertSchema` requires exact equality when generated modules mount; outdated modules fail closed with a `lathe codegen` instruction.
+- **Agent Capability Catalog (`CatalogSchemaVersion 32`)**: `commands`, `commands show --json`, `commands schema --json`, and `search --json` expose `<in>:<name>` wire keys, resolved control flags (`body.flags`, `dry_run.flag`), `set_only_fields`, and OpenAPI security alternatives.
+- **Provenance & Self-Test (`Verify Report v2`)**: `__lathe verify --json` checks root help, catalog flags, an isolated `auth status` probe, sanitized Git commit provenance (`reproducible: true`), and compiled `skill_install` / `workflow_contract` checks.
+- **Value-Free Diagnostics (`Exit 0 / 1 / 2 / 3 / 4 / 130`)**: Local `usage` errors (`exit 2`) report schema paths and flag names without echoing user tokens or body values; `api_error` (`exit 3`) caps server detail at 240 sanitized runes; post-2xx local failures (`exit 1`) warn callers not to replay writes.
 
-Compile common multi-call API sequences into root commands that reuse the exact same auth, validation, and catalog contracts.
+## 10. Zero-trust authentication and transport guardrails baked into every binary
 
-### Deliberate Workflow Boundary
+Per-host OAuth PKCE, OAuth Device, and Cloudflare Access identity paired with four runtime security shields. Diagram: [Open SVG](./assets/lathe-enterprise-guardrails.svg)
 
-✕ No Shell✕ No Loops✕ No Local IO
+- `auth status` stays offline without invoking `cloudflared` (`auth status` is not a live network token probe).
+- Post-response local errors after a remote `2xx` exit `1` and warn callers not to replay mutations.
 
-Workflows stay API-only and fail-fast without rollback; imperative shell or interactive flows belong in ordinary Go code.
+## 11. Built for production APIs: pagination, async polling, streams, and safe file IO
 
-07 · INSPECT BEFORE EXECUTE
+- **Discovery & Verify**: Intent Search (English stems + CJK + synonyms), Command Detail, Binary Verify, Bundled Skill.
+- **Auth & Context**: OAuth PKCE & Device (OIDC S256 loopback + locked refresh), Cloudflare Access (`cloudflared` origin-pinned), Multi-Host Routing, Active Contexts.
+- **Inputs & Preflight**: Static Body Check, Runtime Schema fetch before write, Multipart Uploads, Safe Secret Input (`--file`, `--*-env`, `--*-stdin`).
+- **Async & Streams**: Auto Pagination (`--all`, `--max-pages`), `202` Polling (`--wait`), SSE Collection, Atomic Downloads (`--output-file`, mode `0600`, no overwrite).
+- **Output & Operator**: Clean Formats (`table`, `json`, `yaml`, `raw` + ANSI scrub), Table Formatters (fixed-point currency & array counts), Personal Snips (`snips.yml`), SHA-256 Release Updater.
 
-## Inspect before execution: blind write calls stop before the network
+## 12. Three starting paths: scan legacy repos, wrap declared specs, or init a CLI-first app
 
-The running CLI catalog is execution authority. Search finds candidates; commands show and --dry-run verify every write.
+- **Path A (Legacy Codebases)**: `lathe-scan ./service-a ./service-b --out ./scan-draft --merge` — offline, read-only scan across 16 web frameworks producing draft `sources.yaml` and `GAPS.md`.
+- **Path B (Declared Specs)**: `lathe bootstrap && go mod tidy && go build -o bin/acmectl ./cmd/acmectl && bin/acmectl __lathe verify --json` — wrap internal or SaaS APIs with zero backend changes.
+- **Path C (New Applications)**: `lathe init ./my-app --language go && cd my-app && go test ./...` — start a CLI-first app in Node.js, Go, Python, or Rust with synchronized OpenAPI, CLI, and Skill.
 
-[Six-step agent loop from verify and search through commands show, auth status, offline dry-run preview, and structured execution]
+## 13. Ten focused repositories form one lifecycle from discovery to independent evaluation
 
-Scroll sideways to view the full diagram. [Open SVG ↗](./assets/lathe-execution-loop.svg)
+Four decoupled stages across ten repositories (`lathe-scan` + 4 starters, `lathe`, `kitup` + `lathe-registry` + `homebrew-lathe`, experimental v0 `cli-rubric`) connected by explicit file contracts (`sources.yaml`, `SKILL.md`, `.kitup.json`, pinned recipes, public task packs). Diagram: [Open SVG](./assets/lathe-ecosystem.svg)
 
-### Accurate Read / Write Classification
+## 14. Four sibling toolkits solve cold-start, skill delivery, recipe builds, and open evaluation
 
-GET / GraphQL query → readwrite → preview or confirm
+- [lathe-cli/lathe-scan](https://github.com/lathe-cli/lathe-scan): Offline, read-only spec and route discovery across 16 web frameworks from repos or `.zip` archives.
+- [lathe-cli/kitup](https://github.com/lathe-cli/kitup): Multi-language Skill installer SDK (`npm`, Go, Cargo, PyPI) with local agent detection and `.kitup.json` overwrite protection.
+- [lathe-cli/lathe-registry](https://lathe-cli.github.io/lathe-registry/): Reproducible community recipe builds publishing cross-platform binaries with embedded Skills.
+- [lathe-cli/cli-rubric](https://github.com/lathe-cli/cli-rubric) (`Experimental v0`): Open CLI evaluation keeping Human Score and Agent Score separate (no official scores yet).
 
-Mutation status comes from explicit overlays, GraphQL templates, and safe HTTP methods, never naive URL guesses.
+## 15. Fifteen open-source APIs compiled and verified in Lathe Registry
 
-### Conflict-Safe Control Flags
+- **Pinned Inputs Only**: Each recipe under `recipes/<name>/` commits `lathe.yaml`, `cli.yaml`, `specs/sources.yaml`, and optional `overlays/` with zero hand-edited Go code.
+- **Catalog & Smoke-Intent Gate**: CI checks catalog path integrity and verifies `smoke.intent` surfaces `smoke.expect`.
+- **6-Target Archives & Index**: Publishes `macOS`, `Linux`, and `Windows` (`amd64` and `arm64`) `.tar.gz` bundles plus `index.json`.
+- **15 Verified Recipes**: `$ grafana` (Grafana · Observability), `$ signoz` (SigNoz · Observability), `$ superset` (Apache Superset · Analytics & BI), `$ coolify` (Coolify · Cloud Platform), `$ dc` (DaoCloud DCE · Cloud Platform), `$ gitea` (Gitea · Source Control), `$ tyk` (Tyk Gateway · API Gateway), `$ docuseal` (DocuSeal · Document Signing), `$ trieve` (Trieve · Search & RAG), `$ answer` (Apache Answer · Knowledge Base), `$ vikunja` (Vikunja · Project Mgmt), `$ pentagi` (PentAGI · Security), `$ owncast` (Owncast · Streaming), `$ openwa` (OpenWA · Messaging), `$ kavita` (Kavita · Digital Library).
 
-✓ Business params preservedlathe-* auto-prefix
-
-When an API defines parameters named file or dry-run, Lathe exposes exact resolved flag names inside command detail.
-
-08 · ZERO-TRUST & GUARDRAILS
-
-## Zero-trust authentication and transport guardrails baked into every binary
-
-[Per-host OAuth PKCE, OAuth Device, and Cloudflare Access identity paired with four runtime security shields]
-
-Scroll sideways to view the full diagram. [Open SVG ↗](./assets/lathe-enterprise-guardrails.svg)
-
-EXPLICIT SAFETY DISTINCTIONS
-
-auth status ≠ live network token probe Post-response local error ≠ safe to retry write
-
-Status checks stay offline without invoking cloudflared, and local failures after a remote 2xx explicitly warn callers not to replay mutations.
-
-09 · PRODUCTION RUNTIME
-
-## Built for production APIs: pagination, async polling, streams, and safe file IO
-
-Discovery & Verify
-
-Auth & Context
-
-Inputs & Preflight
-
-Async & Streams
-
-Output & Operator
-
-Intent Search
-
-English stems + CJK + synonyms
-
-Command Detail
-
-Exact flags, auth, body, read/write
-
-Binary Verify
-
-Source Git SHA & contract self-check
-
-Bundled Skill
-
-skill install & staleness status
-
-OAuth PKCE & Device
-
-OIDC S256 loopback + locked refresh
-
-Cloudflare Access
-
-Origin-pinned cloudflared tokens
-
-Multi-Host Routing
-
---hostname, env, or selected host
-
-Active Contexts
-
-Per-host org & project defaults
-
-Static Body Check
-
-Local JSON type & required validation
-
-Runtime Schema
-
-Fetch dynamic schema before write
-
-Multipart Uploads
-
-File path flags + media-type rules
-
-Safe Secret Input
-
---file, --*-env, --*-stdin modes
-
-Auto Pagination
-
-Cursor & offset --all + --max-pages
-
-202 Polling
-
---wait follows Location with timeout
-
-SSE Collection
-
-Reduce live events or pause cleanly
-
-Atomic Downloads
-
---output-file 0600, no overwrite
-
-Clean Formats
-
-table, json, yaml, raw + ANSI scrub
-
-Table Formatters
-
-Fixed-point currency & array counts
-
-Personal Snips
-
-Saved $1/$2 shortcuts in snips.yml
-
-Release Updater
-
-SHA-256 verified GitHub self-update
-
-10 · THREE STARTING PATHS
-
-## Three starting paths: scan legacy repos, wrap declared specs, or init a CLI-first app
-
-Enter at whichever stage matches your codebase without rewriting backend services.
-
-PATH A · LEGACY CODEBASES
-
-### Cold-start brownfield repos offline with lathe-scan
-
-✓ Read-Only Scan✓ 16 Web Frameworks
-
-Scan local directories or .zip archives to detect specs and routes, emit a draft sources.yaml and GAPS.md, then hand off after human review.
-
-`lathe-scan ./service-a ./service-b \ --out ./scan-draft --merge`
-
-PATH B · DECLARED SPECS
-
-### Wrap internal or SaaS APIs with zero server changes
-
-✓ Keep Existing Backend✓ Pin Git Tag or Path
-
-Declare sources.yaml and cli.yaml in a small Go repo, add optional overlays for messy specs, and compile one binary.
-
-`lathe bootstrap go mod tidy go build -o bin/acmectl ./cmd/acmectl bin/acmectl __lathe verify --json`
-
-PATH C · NEW APPLICATIONS
-
-### Start a CLI-first app in Node.js, Go, Python, or Rust
-
-Node.jsGoPythonRust
-
-lathe init clones a language starter into a clean local main repo (no remote, no commit) with synchronized OpenAPI, CLI, and Skill.
-
-`lathe init ./my-app --language go cd my-app go test ./...`
-
-11 · THE LATHE-CLI ECOSYSTEM
-
-## Ten focused repositories form one lifecycle from discovery to independent evaluation
-
-Lathe core stays a lean spec compiler while sibling repos handle legacy scanning, skill installation, community recipe builds, and open CLI evaluation.
-
-[Lathe ecosystem diagram showing four decoupled stages across ten repositories: Entry (lathe-scan and four starters), Core Compiler (lathe), Distribution (kitup, lathe-registry, homebrew-lathe), and Evaluation (experimental v0 cli-rubric)]
-
-Four decoupled stages connected by explicit file contracts (sources.yaml, SKILL.md, .kitup.json, pinned recipes, public task packs). [Open SVG ↗](./assets/lathe-ecosystem.svg)
-
-12 · SIBLING TOOLKITS
-
-## Four sibling toolkits solve cold-start, skill delivery, recipe builds, and open evaluation
-
-Each tool enforces its own safety boundary so teams can adopt one piece or run the full loop.
-
-[lathe-cli/lathe-scan Entry · Brownfield Discovery ✓ Offline & Read-Only✕ Never Runs Target Code Detects specs by content and extracts routes across 16 web frameworks from repos or .zip archives, emitting draft sources.yaml, report.json, and GAPS.md for human review.](https://github.com/lathe-cli/lathe-scan) [lathe-cli/kitup Distribution · Skill SDK npm · Go · Cargo · PyPI✕ No Remote Marketplace Powers <cli> skill install, --dry-run, status, and uninstall with local agent detection, SKILL.md validation, and .kitup.json overwrite protection.](https://github.com/lathe-cli/kitup) [lathe-cli/lathe-registry Distribution · Recipe Builds ✓ Pinned Inputs OnlymacOS · Linux · Win Accepts only pinned sources.yaml and cli.yaml recipes (never hand-edited code) and publishes cross-platform binaries with embedded Skills and static docs.](https://lathe-cli.github.io/lathe-registry/) [lathe-cli/cli-rubric Experimental v0 ✓ Evidence Before Scores✓ Human ≠ Agent Score Founding-stage open evaluation using shared public task packs across Lathe and external CLIs, keeping Human Score and Agent Score strictly separate (no official scores yet).](https://github.com/lathe-cli/cli-rubric)
-
-13 · SDK GENERATORS VS. LATHE
-
-## SDK generators output code libraries. Lathe delivers a ready-to-run CLI.
-
-Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.
+## 16. SDK generators output code libraries. Lathe delivers a ready-to-run CLI.
 
 | Stack Layer | SDK Generators (Cloudflare Forge · Fern · Stainless) | Lathe (Spec Compiler + Built-In Go Runtime) |
 | --- | --- | --- |
-| API Specs & Traceability | OpenAPI 3.x Input Reads OpenAPI files without locking upstream Git tags or recording spec commits. | ✓ 4 Specs + Embedded SHA Compiles Swagger 2, OpenAPI 3, Protobuf, and allowlisted GraphQL with embedded Git provenance. |
-| Delivered Artifact | Source Code Packages Emits language libraries, RPC bindings, or static MCP tools loaded all at once. | ✓ Static Binary + Skill Outputs one dependency-free Go binary with terminal commands, a JSON catalog, and an Agent Skill. |
-| Command Search & Write Preview | ✕ Handwritten by Team No CLI framework. Teams build intent search, schema lookup, and dry-run flags themselves. | ✓ Built Into Binary Agents search by intent, inspect one command schema on demand, and preview HTTP writes offline. |
-| Login & Credential Protection | ✕ Handwritten by Team Thin HTTP hooks only. Browser login, token refresh, and redirect stripping require custom code. | ✓ Built Into Binary Handles OAuth login, Cloudflare Access tokens, redirect header stripping, and blocks plain-text secret flags. |
-| Pagination, Async Jobs & Streams | ✕ Handwritten by Team Teams wire CLI pagination flags, background job waiting, live stream collection, and multi-call commands. | ✓ Built Into Binary Includes automatic page fetching, async job polling, SSE stream reduction, safe downloads, and API workflows. |
+| API Specs & Traceability | OpenAPI 3.x files without pinned Git tags or spec commits | 4 specs + embedded Git provenance SHA |
+| Delivered Artifact | Language libraries, RPC bindings, or static MCP tool lists | Static dependency-free Go binary + JSON catalog + Agent Skill |
+| Command Search & Write Preview | Handwritten by team | Built into binary (`search`, `commands show`, offline `--dry-run`) |
+| Login & Credential Protection | Thin HTTP hooks; auth & redirect stripping custom-built | Built-in OAuth, Cloudflare Access, redirect header strip, secret flag guard |
+| Pagination, Async Jobs & Streams | Handwritten by team | Built-in `--all`, `--wait`, SSE reduction, `0600` downloads, workflows |
 
-### Real-World Split: Cloudflare Forge + cf
+- **Real-World Split**: Cloudflare maintains `cloudflare/cf` separately on top of Forge; Lathe packages both layers into one step. Use SDK generators for code imports; use or pair Lathe for terminal operators and AI agents.
 
-Forge = Code Generatorcf = Separate Node.js CLI
+## 17. Explicit product boundaries and verified public adopters
 
-Cloudflare maintains a separate Node.js runtime in cloudflare/cf on top of Forge. Lathe packages both layers into one step for any API.
+- **In Scope**: Spec-to-CLI Compiler & Catalog.
+- **Out of Scope**: Runtime Plugin Loader, API Gateway or Hosted Proxy, GUI / TUI or Language SDKs.
+- **Verified Public Adopters**: [DaoCloud/daocloud-skills](https://github.com/DaoCloud/daocloud-skills) (`$ dce`, Swagger 2.0), [langgenius/mosoo-connector](https://github.com/langgenius/mosoo-connector) (`$ mosoo`, OpenAPI 3 + GraphQL), [samzong/awire](https://github.com/samzong/awire) (`$ awirectl`, OpenAPI 3).
 
-### Use SDK Generators for Code Imports
+## 18. Apache 2.0 open source, with a generated-output exception for downstream teams
 
-✓ Language Libraries✓ Custom Code Plugins
+1. `brew install lathe-cli/lathe/lathe`
+2. `lathe skill install`
+3. `lathe bootstrap` (or `lathe init ./app`)
+4. `./bin/<cli> __lathe verify --json`
 
-Pick Forge, Fern, or Stainless when application developers import your API inside TypeScript, Python, or Go code.
-
-### Use or Pair Lathe for Terminal & Agents
-
-✓ Zero Runtime Code✓ Runs Beside SDKs
-
-Pick Lathe for terminal operators and AI agents. Teams can generate SDKs with Forge and the CLI with Lathe from one OpenAPI file.
-
-14 · BOUNDARIES & ADOPTERS
-
-## Explicit product boundaries and verified public adopters
-
-Keeping discovery, skill installation, recipe distribution, and evaluation in sibling repos keeps Lathe core small and auditable.
-
-| Capability Area | Position | Why |
-| --- | --- | --- |
-| Spec-to-CLI Compiler & Catalog | In Scope | Core mission: keep human CLIs and machine contracts generated from one spec source. |
-| Runtime Plugin Loader | Out of Scope | Capabilities compile in statically so binaries remain auditable and dependency-free. |
-| API Gateway or Hosted Proxy | Out of Scope | Requests go directly from operator or sandbox to upstream APIs with zero central hop. |
-| GUI / TUI or Language SDKs | Out of Scope | Delivers inspectable terminal execution surfaces, not graphical dashboards or code libraries. |
-
-[DaoCloud/daocloud-skills$ dce Swagger 2.0Agent Skill Wraps DaoCloud Enterprise REST APIs across product modules into one CLI and Skill.](https://github.com/DaoCloud/daocloud-skills) [langgenius/mosoo-connector$ mosoo OpenAPI 3GraphQL Generates the mosoo Agent API CLI and Skill across cloud, local, and self-hosted targets.](https://github.com/langgenius/mosoo-connector) [samzong/awire$ awirectl OpenAPI 3Bundled Skill Manages GitHub event routing to Feishu, Slack, and Telegram through a compiled CLI.](https://github.com/samzong/awire)
-
-15 · OPEN SOURCE & QUICK START
-
-## Apache 2.0 open source, with a generated-output exception for downstream teams
-
-Code generated into your repository is excluded from Lathe's license obligations under LICENSE.
-
-01
-
-### Install Lathe
-
-`brew install lathe-cli/lathe/lathe`
-
-02
-
-### Install Lathe Skill
-
-`lathe skill install`
-
-03
-
-### Generate or Initialize
-
-`lathe bootstrap # or: lathe init ./my-app`
-
-04
-
-### Verify Generated CLI
-
-`./bin/<cli> __lathe verify --json`
-
-APACHE 2.0 GO · COBRA HOMEBREW
-
-[Lathe logo]
-
-### lathe-cli/lathe
-
-Spec-to-agent-toolchain generator turning OpenAPI, Swagger, Protobuf, and curated GraphQL specs into inspectable single-binary CLIs.
-
-[README](https://github.com/lathe-cli/lathe/blob/main/README.md) · [Architecture](https://github.com/lathe-cli/lathe/blob/main/docs/architecture.md) · [Machine Contracts](https://github.com/lathe-cli/lathe/blob/main/docs/contracts.md) · [lathe-scan](https://github.com/lathe-cli/lathe-scan) · [kitup](https://github.com/lathe-cli/kitup) · [Lathe Registry](https://lathe-cli.github.io/lathe-registry/) · [cli-rubric](https://github.com/lathe-cli/cli-rubric)
-
-[★ Star on GitHub](https://github.com/lathe-cli/lathe) [Releases ↗](https://github.com/lathe-cli/lathe/releases/latest)
-
-[[QR code linking to https://github.com/lathe-cli/lathe]](https://github.com/lathe-cli/lathe) SCAN FOR GITHUB github.com/lathe-cli/lathe
+Links: [README](https://github.com/lathe-cli/lathe/blob/main/README.md) · [Architecture](https://github.com/lathe-cli/lathe/blob/main/docs/architecture.md) · [Machine Contracts](https://github.com/lathe-cli/lathe/blob/main/docs/contracts.md) · [Lathe Registry](https://lathe-cli.github.io/lathe-registry/) · [Releases](https://github.com/lathe-cli/lathe/releases/latest)
