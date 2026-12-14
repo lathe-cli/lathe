@@ -49,11 +49,11 @@
     <text x="74" y="436" class="mono" fill="#0b2e4e">严格拦截任何跨 Origin 重定向</text>
 
     <rect x="58" y="476" width="370" height="128" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
-    <text x="74" y="500" class="sub-h">主机来源可追溯与活动上下文</text>
-    <text x="74" y="522" class="body">· 优先级：--hostname → 环境变量 → 当前选中主机</text>
-    <text x="74" y="542" class="body">· auth status 离线报告当前主机及命中来源</text>
+    <text x="74" y="500" class="sub-h">系统钥匙串、主机溯源与上下文</text>
+    <text x="74" y="522" class="body">· 桌面凭据存系统钥匙串，SSH/CI 回退 0600 文件</text>
+    <text x="74" y="542" class="body">· auth status 不解锁钥匙串，离线报告主机与存储</text>
     <text x="74" y="562" class="body">· 组织/项目等默认上下文按主机隔离持久化</text>
-    <text x="74" y="584" class="mono" fill="#0a7a4e">hosts.yml 独立存储，不暴露给提示词</text>
+    <text x="74" y="584" class="mono" fill="#0a7a4e">桌面凭据入系统钥匙串，hosts.yml 仅存元数据</text>
   </g>
 
   <g id="lt-sec-zh-shields" data-bp-node="runtime-shields" data-bp-label="四道运行时安全护栏">

@@ -49,11 +49,11 @@
     <text x="74" y="436" class="mono" fill="#0b2e4e">Strictly blocks cross-origin redirects</text>
 
     <rect x="58" y="476" width="370" height="128" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
-    <text x="74" y="500" class="sub-h">Host Provenance &amp; Active Contexts</text>
-    <text x="74" y="522" class="body">· Resolution order: --hostname → env → selected</text>
-    <text x="74" y="542" class="body">· auth status reports exact host &amp; source offline</text>
+    <text x="74" y="500" class="sub-h">OS Keyring, Host Provenance &amp; Contexts</text>
+    <text x="74" y="522" class="body">· Secrets in native OS keyring (SSH/CI 0600 file)</text>
+    <text x="74" y="542" class="body">· auth status reports host &amp; storage offline</text>
     <text x="74" y="562" class="body">· Account contexts (org, project) scoped per host</text>
-    <text x="74" y="584" class="mono" fill="#0a7a4e">hosts.yml isolated from model context</text>
+    <text x="74" y="584" class="mono" fill="#0a7a4e">OS keyring + 0600 hosts.yml metadata</text>
   </g>
 
   <g id="lt-sec-en-shields" data-bp-node="runtime-shields" data-bp-label="Four Runtime Safety Shields">

@@ -54,6 +54,7 @@ runtime catalog 才是执行权威。搜索结果和生成的 Skill 只负责发
 
 ## 文档
 
+- [产品与架构全景](docs/lathe-overview/llms.txt)（[交互式简报](https://lathe-overview.samzong.workers.dev)）— 18 章中英双语全景，覆盖编译边界、Agent 安全契约与生态仓库。
 - [架构](docs/architecture.md) — 生成期/运行期边界、包职责和不变量。
 - [CLI 使用说明](docs/cli-usage.md) — 安装、配置、生成、构建和执行。
 - [机器契约](docs/contracts.md) — 版本化的生成代码、catalog、verify 和错误契约。
