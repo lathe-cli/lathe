@@ -18,6 +18,11 @@ func keyringHosts(t *testing.T) *Hosts {
 	credentialKeyring = systemKeyring{}
 	t.Cleanup(func() { credentialKeyring = previous })
 	t.Setenv("LATHE_CREDENTIAL_STORAGE", "keyring")
+	for _, name := range []string{"CI", "SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("DISPLAY", ":keyring-test")
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "keyring-test")
 	h, err := loadHostsPath(filepath.Join(t.TempDir(), "hosts.yml"))
 	if err != nil {
 		t.Fatal(err)
