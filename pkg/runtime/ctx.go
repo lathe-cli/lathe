@@ -145,6 +145,9 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh, optional b
 		return HostResolution{}, ClientOptions{}, err
 	}
 	res, err := resolveHostFrom(cmd, hosts, defaultHostname)
+	if optional && errors.Is(err, ErrNotAuthenticated) {
+		return HostResolution{}, ClientOptions{}, NewUsageFault(cmd, "No hostname configured.", "Pass --hostname <host>.")
+	}
 	if err != nil {
 		return HostResolution{}, ClientOptions{}, err
 	}

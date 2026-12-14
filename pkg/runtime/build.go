@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
+
 	"github.com/spf13/cobra"
 )
 
@@ -230,7 +232,7 @@ func shortcutSpec(spec CommandSpec, shortcut CommandShortcut) (CommandSpec, erro
 	if shortcut.Scope != "" && shortcut.Scope != "group" {
 		return CommandSpec{}, fmt.Errorf("shortcut %q scope must be group or omitted", name)
 	}
-	if (shortcut.Scope != "" || len(shortcut.Body) > 0) && (!customToken(name) || reservedGroupCommand(name)) {
+	if (shortcut.Scope != "" || len(shortcut.Body) > 0) && (!customToken(name) || commandname.Reserved(name)) {
 		return CommandSpec{}, fmt.Errorf("invalid shortcut name %q", name)
 	}
 	target := spec

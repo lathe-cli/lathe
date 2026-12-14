@@ -17,6 +17,7 @@ import (
 )
 
 type SkillModule struct {
+	Flat   bool
 	Source *sourceconfig.Source
 	State  *specsync.State
 	Specs  []runtime.CommandSpec
@@ -25,7 +26,6 @@ type SkillModule struct {
 type moduleRef struct {
 	Module SkillModule
 	File   string
-	Flat   bool
 }
 
 const skillOwnerFile = ".lathe-skill"
@@ -76,10 +76,7 @@ func prepareSkillDirectory(root string, manifest *config.Manifest, modules []Ski
 	if err := ValidateSkillIncludeRoot(filepath.Dir(clean), include.Path); err != nil {
 		return nil, 0, err
 	}
-	allRefs, err := moduleReferences(manifest.CLI.CommandPath, modules)
-	if err != nil {
-		return nil, 0, err
-	}
+	allRefs := moduleReferences(modules)
 	allGenerated := renderSkillFiles(manifest, allRefs)
 	if err := validateSkillIncludePolicy(include, allGenerated); err != nil {
 		return nil, 0, err
@@ -100,7 +97,7 @@ func renderSkillFiles(manifest *config.Manifest, refs []moduleRef) map[string]sk
 		"references/catalog.md": newSkillFile(renderCatalogReference(manifest)),
 	}
 	for _, ref := range refs {
-		files["references/modules/"+ref.File] = newSkillFile(renderModuleReference(manifest, ref.Module, ref.Flat))
+		files["references/modules/"+ref.File] = newSkillFile(renderModuleReference(manifest, ref.Module, ref.Module.Flat))
 	}
 	return files
 }
@@ -198,7 +195,7 @@ func SkillDirName(name string) string {
 	return out
 }
 
-func moduleReferences(policy string, modules []SkillModule) ([]moduleRef, error) {
+func moduleReferences(modules []SkillModule) []moduleRef {
 	mods := append([]SkillModule(nil), modules...)
 	sort.SliceStable(mods, func(i, j int) bool {
 		return moduleName(mods[i]) < moduleName(mods[j])
@@ -206,17 +203,13 @@ func moduleReferences(policy string, modules []SkillModule) ([]moduleRef, error)
 	used := map[string]int{}
 	refs := make([]moduleRef, 0, len(mods))
 	for _, mod := range mods {
-		flat, err := ResolveFlatCommandPath(policy, len(mods), mod.Specs)
-		if err != nil {
-			return nil, err
-		}
 		base := SkillDirName(moduleName(mod))
 		used[base]++
 		fileBase := base
 		if used[base] > 1 {
 			fileBase = fmt.Sprintf("%s-%d", base, used[base])
 		}
-		refs = append(refs, moduleRef{Module: mod, File: fileBase + ".md", Flat: flat})
+		refs = append(refs, moduleRef{Module: mod, File: fileBase + ".md"})
 	}
-	return refs, nil
+	return refs
 }

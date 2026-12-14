@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/lathe-cli/lathe/internal/commandname"
 )
 
 const commandGroupAnnotation = "lathe.group.path"
@@ -87,7 +89,7 @@ func ValidateCommandGroups(specs []CommandSpec, reserved []string) error {
 			if previous, ok := groups[path]; ok && previous != raw {
 				return fmt.Errorf("group %q conflicts with group %q at generated path %q (command names and aliases must be unique)", raw, previous, path)
 			}
-			if len(segments) > 1 && (reservedGroupCommand(segment) || blocked[segment]) {
+			if len(segments) > 1 && (commandname.Reserved(segment) || blocked[segment]) {
 				return fmt.Errorf("group segment %q conflicts with a reserved or root command", segment)
 			}
 			groups[path] = raw
@@ -125,14 +127,6 @@ func ValidateCommandGroups(specs []CommandSpec, reserved []string) error {
 	}
 	_, err := groupDescriptions(specs)
 	return err
-}
-
-func reservedGroupCommand(name string) bool {
-	switch name {
-	case "auth", "login", "commands", "search", "snip", "update", "skill", "__lathe", "help", "completion":
-		return true
-	}
-	return false
 }
 
 func rootControlNames(root *cobra.Command) []string {

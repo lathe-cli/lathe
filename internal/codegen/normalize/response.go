@@ -72,7 +72,7 @@ func responseShape(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) *r
 	return shape
 }
 
-func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema) (string, string) {
+func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema, paginated bool) (string, string) {
 	if s == nil {
 		return "", ""
 	}
@@ -92,15 +92,31 @@ func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema) (string, s
 		}
 	}
 	hasDiagnostics := arrayItems("errors") != nil && arrayItems("messages") != nil
+	var path, ref string
 	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
 		if hasDiagnostics && (key == "errors" || key == "messages") {
 			continue
 		}
 		if items := arrayItems(key); items != nil {
-			return key, items.Ref
+			if paginated {
+				return key, items.Ref
+			}
+			if path != "" {
+				return "", ""
+			}
+			path, ref = key, items.Ref
+			continue
+		}
+		if paginated || paginationTokenFields[key] {
+			continue
+		}
+		switch key {
+		case "total", "count", "total_count", "totalCount", "page", "page_size", "pageSize", "offset", "limit", "has_more", "hasMore", "pagination", "meta":
+		default:
+			return "", ""
 		}
 	}
-	return "", ""
+	return path, ref
 }
 
 const maxDefaultColumns = 6

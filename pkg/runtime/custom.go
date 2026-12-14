@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -123,7 +125,7 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	} else {
 		group := spec.Parent
 		for i, name := range spec.Parent {
-			if !customToken(name) || i == 0 && reservedGroupCommand(name) {
+			if !customToken(name) || i == 0 && commandname.Reserved(name) {
 				return fmt.Errorf("invalid custom parent %q", name)
 			}
 			child := findChildCommand(parent, name)
@@ -147,7 +149,7 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	}
 	names := append([]string{c.Use}, aliases...)
 	for i, name := range names {
-		if !customToken(name) || parent == root && reservedGroupCommand(name) || slices.Contains(names[:i], name) {
+		if !customToken(name) || parent == root && commandname.Reserved(name) || slices.Contains(names[:i], name) {
 			return fmt.Errorf("invalid or reserved command name %q", name)
 		}
 		if existing := findChildCommand(parent, name); existing != nil && existing != replaced {

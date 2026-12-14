@@ -1,0 +1,9 @@
+sources:
+  accounts:
+    backend: proto
+    local_path: .
+    proto:
+      staging:
+        - from: .
+          to: .
+      entries: [accounts.proto]

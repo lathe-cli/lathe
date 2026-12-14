@@ -79,9 +79,6 @@ func resolveNames(ctx context.Context, s CommandSpec, input OperationInput, opts
 		if !lookup {
 			continue
 		}
-		if strings.TrimSpace(name) == "" {
-			return false, NewError(CodeUsage, ExitUsage, "missing lookup name", "supply a name after name:", nil)
-		}
 		if err := p.Resolve.Validate(s, p); err != nil {
 			return false, err
 		}

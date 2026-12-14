@@ -203,6 +203,11 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 		if err != nil {
 			return "", nil, ClientOptions{}, err
 		}
+		if p.Resolve != nil {
+			if name, lookup := strings.CutPrefix(operationStringValue(v), "name:"); lookup && strings.TrimSpace(name) == "" {
+				return "", nil, ClientOptions{}, WithUsageDetail(fmt.Errorf("missing lookup name"), "supply a name after name:")
+			}
+		}
 		switch p.In {
 		case InPath:
 			if present {
