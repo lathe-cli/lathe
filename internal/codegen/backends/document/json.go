@@ -71,7 +71,6 @@ func (r *jsonReader) node() (*Node, error) {
 	case json.Delim('{'):
 		fields := map[string]*Node{}
 		for r.decoder.More() {
-			keyPosition := r.nextPosition()
 			t, err := r.decoder.Token()
 			if err != nil {
 				return nil, err
@@ -83,9 +82,6 @@ func (r *jsonReader) node() (*Node, error) {
 			value, err := r.node()
 			if err != nil {
 				return nil, err
-			}
-			if _, exists := fields[key]; exists {
-				r.diags.Add(keyPosition, "duplicate object key %q", key)
 			}
 			fields[key] = value
 		}

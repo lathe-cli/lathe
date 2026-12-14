@@ -82,7 +82,9 @@ func (r *referenceResolver) resolve(n *document.Node, kind string) (*document.No
 		}
 	}
 	out := n.WithFields(fields)
-	diags = append(diags, validateObject(out, kind)...)
+	if len(layers) > 0 {
+		diags = append(diags, validateObject(out, kind)...)
+	}
 	return out, diags
 }
 
@@ -123,6 +125,9 @@ func (r *referenceResolver) parameters(n *document.Node) *document.Node {
 		}
 		resolved, diags := r.resolve(param, "parameters")
 		r.diags = append(r.diags, diags...)
+		if len(diags) > 0 {
+			continue
+		}
 		if resolved.Fields() != nil {
 			if resolved.Get("name").Text() == "" {
 				r.diags.Add(resolved.Position, "parameter requires a name")

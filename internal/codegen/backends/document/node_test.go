@@ -32,17 +32,35 @@ func TestReadYAMLStringsAndAliases(t *testing.T) {
 func TestReadRejectsAmbiguousOrUnboundedDocuments(t *testing.T) {
 	for _, tc := range []struct{ name, input string }{
 		{"byte-expansion.yaml", "a: &a " + strings.Repeat("x", 20000) + "\nb: [" + strings.Repeat("*a,", 100) + "]\n"},
-		{"duplicate.json", `{"a":1,"a":2}`},
 		{"duplicate.yaml", "a: 1\na: 2\n"},
 		{"cycle.yaml", "a: &a [*a]\n"},
 		{"merge-cycle.yaml", "a: &a {<<: *a}\n"},
-		{"documents.yaml", "a: 1\n---\nb: 2\n"},
 		{"trailing.json", `{} {}`},
 		{"expansion.yaml", "a: &a [0, 0, 0, 0, 0]\nb: &b [*a, *a, *a, *a, *a]\nc: &c [*b, *b, *b, *b, *b]\nd: &d [*c, *c, *c, *c, *c]\ne: &e [*d, *d, *d, *d, *d]\nf: [*e, *e, *e, *e, *e]\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, diags := Read(tc.name, []byte(tc.input)); len(diags) == 0 {
 				t.Fatal("invalid or unbounded document accepted")
+			}
+		})
+	}
+}
+
+func TestReadKeepsExistingDocumentSelection(t *testing.T) {
+	for _, tc := range []struct{ name, input string }{
+		{"duplicate.json", `{"a":1,"a":2}`},
+		{"documents.yaml", "a: 2\n---\nb: 3\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, diags := Read(tc.name, []byte(tc.input))
+			if len(diags) != 0 {
+				t.Fatal(diags)
+			}
+			var got struct {
+				A int `json:"a"`
+			}
+			if diags := Decode(n, &got); len(diags) != 0 || got.A != 2 || n.Get("b") != nil {
+				t.Fatalf("document selection changed: %+v %v", got, diags)
 			}
 		})
 	}

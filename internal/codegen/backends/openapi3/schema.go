@@ -59,6 +59,25 @@ func (t *schemaType) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (t *schemaType) UnmarshalDocument(value *document.Node) diagnostic.Collection {
+	if value.Items() == nil {
+		return document.Decode(value, &t.Value)
+	}
+	var many []string
+	if diags := document.Decode(value, &many); len(diags) > 0 {
+		return diags
+	}
+	primary, err := primarySchemaType(many)
+	if err != nil {
+		var diags diagnostic.Collection
+		diags.Add(value.Position, "%v", err)
+		return diags
+	}
+	t.Value = primary
+	t.Nullable = primary != "null" && slices.Contains(many, "null")
+	return nil
+}
+
 func (p *schemaAdditionalProperties) UnmarshalDocument(value *document.Node) diagnostic.Collection {
 	if allowed, ok := value.Value.(bool); ok {
 		p.Allowed = allowed

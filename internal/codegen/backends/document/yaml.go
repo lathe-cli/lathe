@@ -26,21 +26,6 @@ func readYAML(path string, data []byte) (*Node, diagnostic.Collection) {
 		return nil, r.diags
 	}
 	n := r.node(&root)
-	for {
-		var next yaml.Node
-		err := decoder.Decode(&next)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			r.diags.Add(diagnostic.Position{File: path}, "invalid YAML: %v", err)
-			break
-		}
-		if len(next.Content) != 0 && next.Content[0].Tag != "!!null" {
-			r.diags.Add(r.position(next.Content[0]), "multiple YAML documents are not supported")
-			break
-		}
-	}
 	return n, r.diags
 }
 
@@ -120,6 +105,10 @@ func (r *yamlReader) node(n *yaml.Node) *Node {
 		}
 		out.Value = items
 	case yaml.ScalarNode:
+		if n.Tag != "!!null" {
+			text := n.Value
+			out.yamlText = &text
+		}
 		if err := n.Decode(&out.Value); err != nil {
 			r.diags.Add(p, "invalid YAML scalar: %v", err)
 		}

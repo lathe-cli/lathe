@@ -96,6 +96,10 @@ func decodeValue(n *Node, dst reflect.Value) diagnostic.Collection {
 }
 
 func decodeScalar(n *Node, dst reflect.Value) diagnostic.Collection {
+	if dst.Kind() == reflect.String && n.yamlText != nil {
+		dst.SetString(*n.yamlText)
+		return nil
+	}
 	var diags diagnostic.Collection
 	data, err := json.Marshal(n)
 	if err == nil {

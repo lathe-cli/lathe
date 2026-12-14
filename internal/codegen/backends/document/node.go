@@ -11,6 +11,7 @@ import (
 type Node struct {
 	Position diagnostic.Position
 	Value    any
+	yamlText *string
 }
 
 func (n *Node) Fields() map[string]*Node {
@@ -39,6 +40,9 @@ func (n *Node) Get(path ...string) *Node {
 func (n *Node) Text() string {
 	if n == nil {
 		return ""
+	}
+	if n.yamlText != nil {
+		return *n.yamlText
 	}
 	value, _ := n.Value.(string)
 	return value
