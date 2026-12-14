@@ -295,7 +295,7 @@ window.__LATHE_ZH_LOCALE__ = {
     regG3Title: "六平台归档与稳定索引",
     regG3Body: "自动发布 macOS、Linux、Windows（amd64 / arm64）可执行 .tar.gz、目录快照、内嵌 Skill 与 index.json 契约。",
     regPanelTitle: "lathe-cli/lathe-registry 已验证社区配方",
-    regPanelCount: "15 款 CLI · 11 个领域 · Apache 2.0",
+    regPanelCount: "15 款 CLI · 13 个领域 · Apache 2.0",
     rcObs: "可观测性",
     rcAna: "数据分析",
     rcCloud: "云平台",
