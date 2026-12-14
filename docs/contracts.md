@@ -303,12 +303,49 @@ without regeneration.
 Framework catalog commands accept `table`, `json`, and `yaml`. Their `--json` flag selects JSON for success and error envelopes.
 An explicit `--json` with another explicit output format is a usage error in JSON format.
 Generated API operations use `-o json`. A business parameter named `json` remains a business parameter.
+The default format uses this precedence, from highest to lowest:
+
+| Selector | Default behavior |
+| --- | --- |
+| Explicit `-o` / `--output`, or a framework `--json` flag | Selects the requested format. Conflicting explicit flags fail as described above. |
+| `<CLI>_OUTPUT` | Selects a format for this process. |
+| `cli.default_output` in `cli.yaml` | Selects a default for the built CLI. |
+| An enabled coding-agent marker | Selects JSON. |
+| No selector | Selects table, for terminals and ordinary shell pipes. |
+
+`<CLI>` is `cli.name` in uppercase, with dots and hyphens replaced by underscores.
+For `demo-cli`, the variable is `DEMO_CLI_OUTPUT`.
+The output variable and `cli.default_output` accept `table`, `json`, `yaml`, `yml`, and `raw`.
+Both trim whitespace and ignore letter case. An empty output variable is unset.
+Omitting `cli.default_output` permits agent detection. Setting it to `table` overrides agent detection.
+The output variable cannot share a name with host, configuration-directory, context, or OAuth client-ID variables.
+
+The coding-agent markers are `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, and `ANTIGRAVITY_AGENT`.
+A marker is enabled when its trimmed value is nonempty and is neither `0` nor `false`, ignoring letter case.
+Child processes inherit these markers. Scripts that require tables can use `<CLI>_OUTPUT=table` or explicit `-o table`.
+`--stream` still requires table output. Use `--stream -o table` when the default is JSON.
+Catalog `output.default_format` reports the resolved default before explicit flags.
+
+An invalid output variable returns a usage error without its value in help or errors.
+Explicit `-o` or a framework `--json` overrides that variable.
+The error uses the next default: `cli.default_output`, an enabled agent marker, or table.
+An invalid explicit output format also uses the resolved default for its error.
+Explicit table and raw modes use human-readable errors.
+Framework catalog commands reject raw mode. Use `--json` or `-o json` to inspect them when the default is raw.
+An explicit empty output value retains its existing meaning, table.
+
 HTTP previews always print request JSON, independent of the selected output format.
 JSON and YAML errors go to stderr. Table and raw modes use human-readable errors on stderr.
 
 Table output removes ANSI escapes, OSC sequences including OSC-52, C0/C1 controls, and bidirectional controls from displayed data and labels.
 Structured JSON and YAML preserve data. Raw mode preserves response bytes.
 An empty list with declared columns prints its headers. Without declared columns, stdout is empty and stderr contains `No items found.`.
+
+An empty HTTP 204 response writes exactly zero bytes to stdout in JSON, YAML, raw, and table modes.
+It adds no `null`, `{}`, or newline. Stream collection also skips an HTTP 204 body, including terminal-event requirements.
+Nonempty JSON values such as `null`, `{}`, and `[]` retain their normal rendering.
+A workflow does not print individual step responses. Its completion summary remains available.
+An explicit `output_from` that selects an empty step retains the JSON `null` value.
 
 ## Structured errors
 

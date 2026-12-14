@@ -464,6 +464,9 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 			return nil, binaryContentTypeError(media, resp.StatusCode)
 		}
 	}
+	if resp.StatusCode == http.StatusNoContent {
+		return &RawResult{StatusCode: resp.StatusCode, Header: resp.Header}, nil
+	}
 	if consume != nil {
 		data, err := consume(resp.Body)
 		if err != nil {

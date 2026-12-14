@@ -565,15 +565,17 @@ func ExecuteArgs(cmd *cobra.Command, args []string) int {
 	if matched == nil {
 		matched = cmd
 	}
+	var outputError interface{ ErrorOutputFormat() string }
+	if errors.As(err, &outputError) {
+		return FormatError(err, outputError.ErrorOutputFormat(), cmd.ErrOrStderr())
+	}
 	var fault *UsageFault
 	if ((errors.As(err, &fault) && fault.flagParse) || matched.DisableFlagParsing) && len(args) > 0 {
 		return FormatError(err, errorOutputFormatForCommand(matched, args), cmd.ErrOrStderr())
 	}
-	format, modeErr := OutputMode(matched, true)
-	if modeErr != nil || format == "" {
-		if out, _ := cmd.Root().PersistentFlags().GetString("output"); out != "" {
-			format = NormalizeOutputFormat(out)
-		}
+	format, _ := OutputMode(matched, true)
+	if format == "" {
+		format = defaultCommandOutput(matched)
 	}
 	return FormatError(err, format, cmd.ErrOrStderr())
 }

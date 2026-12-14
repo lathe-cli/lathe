@@ -21,6 +21,7 @@ func NewApp(m *config.Manifest) *cobra.Command {
 		panic("lathe: NewApp requires a non-nil manifest")
 	}
 	config.Bind(m)
+	defaultOutput, invalidOutputEnv := defaultOutputFormat(m)
 
 	cmd := &cobra.Command{
 		Use:     m.CLI.Name,
@@ -33,6 +34,12 @@ func NewApp(m *config.Manifest) *cobra.Command {
 		},
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SetContext(runtime.WithAccessSession(cmd.Context()))
+			if cmd.DisableFlagParsing {
+				return nil
+			}
+			if invalidOutputEnv != "" && !cmd.Root().PersistentFlags().Changed("output") && !runtime.JSONOutputRequested(cmd) {
+				return runtime.NewUsageFault(cmd, "$"+invalidOutputEnv+" accepts: table, json, yaml, yml, raw", "pass --output to override the environment")
+			}
 			format, err := runtime.OutputMode(cmd, true)
 			if err != nil {
 				return err
@@ -47,7 +54,7 @@ func NewApp(m *config.Manifest) *cobra.Command {
 	})
 	cmd.SetVersionTemplate("{{.Use}} {{.Version}}\n")
 	cmd.PersistentFlags().String("hostname", "", fmt.Sprintf("Server hostname (overrides $%s)", m.CLI.HostEnv))
-	cmd.PersistentFlags().StringP("output", "o", "table", "Output format: table|json|yaml|raw")
+	cmd.PersistentFlags().StringP("output", "o", defaultOutput, "Output format: table|json|yaml|raw")
 	cmd.PersistentFlags().Bool("insecure", false, "Skip TLS certificate verification for this invocation")
 	cmd.PersistentFlags().Bool("debug", false, "Print HTTP request/response details to stderr")
 	_ = cmd.PersistentFlags().MarkHidden("insecure")

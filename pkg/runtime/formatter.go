@@ -107,14 +107,18 @@ func NormalizeOutputFormat(format string) string {
 	return format
 }
 
+func JSONOutputRequested(cmd *cobra.Command) bool {
+	if cmd.Annotations[catalogCommandAnnotation] == "" {
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		return jsonOut
+	}
+	return false
+}
+
 func OutputMode(cmd *cobra.Command, allowRaw bool) (string, error) {
 	format, _ := cmd.Root().PersistentFlags().GetString("output")
 	format = NormalizeOutputFormat(format)
-	jsonOut := false
-	if cmd.Annotations[catalogCommandAnnotation] == "" {
-		jsonOut, _ = cmd.Flags().GetBool("json")
-	}
-	if jsonOut {
+	if JSONOutputRequested(cmd) {
 		flag := cmd.Root().PersistentFlags().Lookup("output")
 		if flag != nil && flag.Changed && format != "json" {
 			return "json", NewUsageFault(cmd, "--json cannot be combined with a different explicit --output format", "")
@@ -126,7 +130,7 @@ func OutputMode(cmd *cobra.Command, allowRaw bool) (string, error) {
 	}
 	if allowRaw {
 		if _, ok := lookupFormatter(format); !ok {
-			return format, InvalidOutputFormat(cmd)
+			return defaultCommandOutput(cmd), InvalidOutputFormat(cmd)
 		}
 	}
 	return format, nil
@@ -158,16 +162,37 @@ func FormatCommandOutput(cmd *cobra.Command, data []byte, format string, hints O
 
 func ErrorOutputFormat(args []string, jsonAlias ...bool) string {
 	allowJSON := len(jsonAlias) == 0 || jsonAlias[0]
-	return scanOutputFormat(nil, args, allowJSON)
+	return scanOutputFormat(nil, args, allowJSON, "table")
+}
+
+func ErrorOutputFormatWithDefault(args []string, defaultFormat string) string {
+	return scanOutputFormat(nil, args, true, defaultFormat)
+}
+
+func defaultCommandOutput(cmd *cobra.Command) string {
+	if cmd == nil {
+		return "table"
+	}
+	if flag := cmd.Root().PersistentFlags().Lookup("output"); flag != nil {
+		return NormalizeOutputFormat(flag.DefValue)
+	}
+	return "table"
 }
 
 func errorOutputFormatForCommand(matched *cobra.Command, args []string) string {
 	allowJSON := matched == nil || matched.Annotations[catalogCommandAnnotation] == "" || matched.Flags().Lookup("json") == nil
-	return scanOutputFormat(matched, args, allowJSON)
+	return scanOutputFormat(matched, args, allowJSON, defaultCommandOutput(matched))
 }
 
-func scanOutputFormat(matched *cobra.Command, args []string, allowJSON bool) string {
-	format := "table"
+func scanOutputFormat(matched *cobra.Command, args []string, allowJSON bool, defaultFormat string) string {
+	format := NormalizeOutputFormat(defaultFormat)
+	if matched != nil {
+		if current, err := matched.Root().PersistentFlags().GetString("output"); err == nil {
+			if _, ok := lookupFormatter(NormalizeOutputFormat(current)); ok {
+				format = NormalizeOutputFormat(current)
+			}
+		}
+	}
 	jsonOut := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -194,6 +219,7 @@ func scanOutputFormat(matched *cobra.Command, args []string, allowJSON bool) str
 			}
 		}
 		value := ""
+		hasValue := false
 		switch {
 		case arg == "--json" || arg == "--json=true":
 			jsonOut = allowJSON
@@ -203,16 +229,23 @@ func scanOutputFormat(matched *cobra.Command, args []string, allowJSON bool) str
 			if i+1 < len(args) {
 				i++
 				value = args[i]
+				hasValue = true
 			}
 		case strings.HasPrefix(arg, "--output="):
 			value = strings.TrimPrefix(arg, "--output=")
+			hasValue = true
 		case strings.HasPrefix(arg, "-o="):
 			value = strings.TrimPrefix(arg, "-o=")
+			hasValue = true
 		case strings.HasPrefix(arg, "-o") && len(arg) > 2:
 			value = arg[2:]
+			hasValue = true
 		}
-		if value != "" {
-			format = NormalizeOutputFormat(value)
+		if hasValue {
+			normalized := NormalizeOutputFormat(value)
+			if _, ok := lookupFormatter(normalized); ok {
+				format = normalized
+			}
 		}
 	}
 	if jsonOut {

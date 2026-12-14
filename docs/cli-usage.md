@@ -661,11 +661,38 @@ API operations accept `-o` or `--output` with `table`, `json`, `yaml`, `yml`, or
 Catalog commands accept table, JSON, and YAML. Their `--json` flag selects JSON for success and errors.
 An explicit `--json` with another explicit output format fails with a JSON usage error.
 Use `-o json` for generated API operations. Their business parameter named `json` retains its API meaning.
+The default format follows: explicit `-o` or framework `--json`, then `<CLI>_OUTPUT`, then `cli.default_output`, then an enabled agent marker, then table.
+Terminals and ordinary shell pipes keep table output when no selector is active.
+For `cli.name: demo-cli`, the output variable is `DEMO_CLI_OUTPUT`.
+The variable and `cli.default_output` accept `table`, `json`, `yaml`, `yml`, or `raw`, ignoring case and surrounding whitespace.
+An empty output variable is unset. For a built CLI default, add this field to `cli.yaml`:
+
+```yaml
+cli:
+  name: demo-cli
+  default_output: json
+```
+
+Update the embedded copy beside `main.go`, then rebuild the CLI.
+Omit `default_output` to permit agent detection. Set it to `table` to override agent detection.
+The markers are `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, and `ANTIGRAVITY_AGENT`.
+A trimmed, nonempty marker enables JSON unless it equals `0` or `false`, ignoring case.
+Child processes inherit markers. Use `<CLI>_OUTPUT=table` or `-o table` in scripts that require tables.
+Use `--stream -o table` for live streams when the default is JSON.
+Catalog `output.default_format` reports the default before explicit flags.
+
+Invalid output variables return usage errors without echoing their values. Explicit `-o` or framework `--json` overrides them.
+Their errors use the next default. Invalid explicit formats also use the resolved default for errors.
+Catalog commands reject raw mode. Use `--json` or `-o json` when the default is raw.
+An explicit empty output value means table.
 HTTP previews always print JSON. JSON and YAML errors appear on stderr as error envelopes.
 Table and raw modes print human-readable errors on stderr.
 
 Table output removes terminal escape sequences, OSC-52 clipboard sequences, C0/C1 controls, and bidirectional controls from data and column labels.
 JSON, YAML, and raw output preserve the data. Empty lists print declared column headers.
+An empty HTTP 204 response writes zero bytes to stdout in JSON, YAML, raw, and table modes, including stream collection.
+No `null`, `{}`, or blank line is added. Nonempty JSON `null`, `{}`, and `[]` keep their normal rendering.
+Workflow completion summaries remain available. An `output_from` that selects an empty step still produces the JSON `null` value.
 If no columns are declared, an empty list leaves stdout empty and prints `No items found.` on stderr.
 Usage error detail comes from declared command and flag metadata. It never echoes input tokens or values.
 

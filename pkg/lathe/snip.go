@@ -232,9 +232,6 @@ func snipRunCmd(m *config.Manifest) *cobra.Command {
 func executeNamedSnip(cmd *cobra.Command, m *config.Manifest, rawArgs []string, requireName bool) error {
 	root := cmd.Root()
 	leadingFlags, snipName, invokeArgs, helpRequested, err := splitLeadingRootFlags(root, rawArgs)
-	if f := errorOutputFormat(leadingFlags); f == "json" || f == "yaml" {
-		_ = root.PersistentFlags().Set("output", f)
-	}
 	if err != nil {
 		return runtime.UsageError(cmd, err)
 	}
@@ -311,11 +308,12 @@ func executeNamedSnip(cmd *cobra.Command, m *config.Manifest, rawArgs []string, 
 	}
 
 	root.SetArgs(expandedArgs)
-	execErr := root.ExecuteContext(cmd.Context())
+	matched, execErr := root.ExecuteContextC(cmd.Context())
 	if execErr != nil {
-		if f := errorOutputFormat(expandedArgs); f == "json" || f == "yaml" {
-			_ = root.PersistentFlags().Set("output", f)
+		if matched == nil {
+			matched = root
 		}
+		return runtime.WithCommandErrorOutput(matched, expandedArgs, execErr)
 	}
 	return execErr
 }

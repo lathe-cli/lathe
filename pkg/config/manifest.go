@@ -28,12 +28,29 @@ type ContextInfo struct {
 }
 
 type CLIInfo struct {
-	Name         string `yaml:"name"`
-	Short        string `yaml:"short"`
-	ConfigDir    string `yaml:"config_dir"`
-	ConfigDirEnv string `yaml:"config_dir_env"`
-	HostEnv      string `yaml:"host_env"`
-	CommandPath  string `yaml:"command_path"`
+	Name          string `yaml:"name"`
+	Short         string `yaml:"short"`
+	ConfigDir     string `yaml:"config_dir"`
+	ConfigDirEnv  string `yaml:"config_dir_env"`
+	HostEnv       string `yaml:"host_env"`
+	CommandPath   string `yaml:"command_path"`
+	DefaultOutput string `yaml:"default_output,omitempty"`
+}
+
+func (c CLIInfo) OutputEnv() string {
+	if c.Name == "" {
+		return ""
+	}
+	return environmentPrefix(c.Name) + "_OUTPUT"
+}
+
+func environmentPrefix(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.ToUpper(name))
 }
 
 type UpdateInfo struct {
@@ -150,12 +167,16 @@ func Load(data []byte) (*Manifest, error) {
 	default:
 		return nil, fmt.Errorf("cli.command_path must be one of %q, %q, or %q", CommandPathAuto, CommandPathFlat, CommandPathNamespaced)
 	}
-	upper := strings.Map(func(r rune) rune {
-		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' {
-			return r
-		}
-		return '_'
-	}, strings.ToUpper(m.CLI.Name))
+	m.CLI.DefaultOutput = strings.ToLower(strings.TrimSpace(m.CLI.DefaultOutput))
+	if m.CLI.DefaultOutput == "yml" {
+		m.CLI.DefaultOutput = "yaml"
+	}
+	switch m.CLI.DefaultOutput {
+	case "", "table", "json", "yaml", "raw":
+	default:
+		return nil, fmt.Errorf("cli.default_output must be table, json, yaml, yml, or raw")
+	}
+	upper := environmentPrefix(m.CLI.Name)
 	m.CLI.ConfigDir = strings.TrimSpace(m.CLI.ConfigDir)
 	m.CLI.HostEnv = strings.TrimSpace(m.CLI.HostEnv)
 	m.CLI.ConfigDirEnv = strings.TrimSpace(m.CLI.ConfigDirEnv)
@@ -177,8 +198,15 @@ func Load(data []byte) (*Manifest, error) {
 	if strings.EqualFold(m.CLI.HostEnv, m.CLI.ConfigDirEnv) {
 		return nil, fmt.Errorf("cli.host_env and cli.config_dir_env must use different environment variable names")
 	}
+	outputEnv := m.CLI.OutputEnv()
+	if strings.EqualFold(m.CLI.HostEnv, outputEnv) || strings.EqualFold(m.CLI.ConfigDirEnv, outputEnv) {
+		return nil, fmt.Errorf("cli.host_env and cli.config_dir_env must not use the reserved output environment variable")
+	}
+	if m.Auth.Login != nil && strings.EqualFold(m.Auth.Login.ClientIDEnv, outputEnv) {
+		return nil, fmt.Errorf("auth.login.client_id_env must not use the reserved output environment variable")
+	}
 	for name, info := range m.Contexts {
-		if info.Env != "" && (strings.EqualFold(info.Env, m.CLI.HostEnv) || strings.EqualFold(info.Env, m.CLI.ConfigDirEnv)) {
+		if info.Env != "" && (strings.EqualFold(info.Env, m.CLI.HostEnv) || strings.EqualFold(info.Env, m.CLI.ConfigDirEnv) || strings.EqualFold(info.Env, outputEnv)) {
 			return nil, fmt.Errorf("contexts.%s.env %q is reserved by CLI configuration", name, info.Env)
 		}
 	}
