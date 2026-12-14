@@ -1,4 +1,6 @@
 commands:
+  list:
+    search_terms: [browse]
   get:
     shortcuts:
       - use: pet-123

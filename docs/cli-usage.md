@@ -562,6 +562,87 @@ body-cursor pagination.
 Overlays own bounded behavior that upstream specs cannot express cleanly. They
 are merged during codegen and never read at runtime.
 
+### Test search terms on pull requests and releases
+
+Collect phrases that people use to search your CLI. Remove private data first.
+The example prints every query in CI. Record the command that each phrase
+needs to find. Include queries for nearby commands that a new term could displace.
+
+Copy [checks/search.go](../examples/petstore/checks/search.go) and
+[search.csv](../examples/petstore/search.csv) from Petstore. The example uses
+the Go standard library and runs only `commands` and `search` on your CLI.
+Replace the sample rows with your cases. Use the full command path from
+`commands --json` without the executable name. Set `max_rank` to the worst
+position you accept. Use `1` when the command must appear first.
+
+```csv
+query,expected_command,max_rank
+browse pets,pets list,1
+pet by id,pets get,1
+delete pet,pets delete,1
+```
+
+Build the [Petstore example](../examples/petstore/README.md) first.
+Run the following commands from `examples/petstore`.
+
+```sh
+go run ./checks/search.go ./bin/petstore search.csv
+```
+
+The example searches the full catalog for each query. Each row shows
+the target rank and up to five candidates in order.
+The numbers in parentheses after the paths are search scores.
+Compare ranks across versions. Scores can change without a change in order.
+
+1. If the target is absent from the visible catalog, inspect its path and visibility first.
+2. If no command matches, compare the original query with the target's name and existing terms.
+3. If the target ranks too low, inspect the commands above it.
+   Without a term for `browse`, all three Petstore commands tie for `browse pets`.
+
+Try one missing synonym at a time. For example, Petstore adds `browse` to
+`list` in [overlays/pets.yaml](../examples/petstore/overlays/pets.yaml).
+The file name uses the source key in `specs/sources.yaml`. Preserve other
+overrides when you edit the command.
+
+```yaml
+commands:
+  list:
+    search_terms: [browse]
+```
+
+Regenerate and rebuild after each change. Make sure that the binary contains
+the term. Run the entire set again to catch regressions in other commands.
+
+```sh
+lathe codegen -cache fixtures -overlay overlays
+go build -o bin/petstore ./cmd/petstore
+./bin/petstore commands show pets list --json
+go run ./checks/search.go ./bin/petstore search.csv
+```
+
+With `browse` in the overlay, `pets list` comes first for `browse pets`.
+Commit the cases with the overlay. Review changes to expected paths or limits
+separately. A missing target or a rank worse than `max_rank` fails the job.
+
+On each pull request and before each release, run the cases after the build.
+For GitHub Actions, add this step to both jobs. Use the path to your new
+binary for the runner's operating system and architecture.
+
+```yaml
+- name: Test search rankings
+  run: go run ./checks/search.go ./bin/petstore search.csv
+```
+
+For a stricter comparison, pass a trusted build from the base commit or
+previous release as the last argument. Both binaries must run on the CI host.
+The example runs the same cases on both. A drop from first to second now
+fails even when `max_rank` is `3`. If the previous build had no match, only
+the committed limit applies.
+
+```sh
+go run ./checks/search.go ./bin/petstore search.csv ./bin/previous
+```
+
 ### Command Shape
 
 OpenAPI 3 and Swagger document-level `tags[].description` supplies group help

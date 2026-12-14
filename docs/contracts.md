@@ -117,6 +117,8 @@ so a single curated term surfaces the command without outranking exact
 command-name or operation-id matches. Generated Skill module references list
 them per operation. Downstream CLIs must be regenerated to pick up
 `search_terms` (SchemaVersion 15, CatalogSchemaVersion 22).
+See [Test search terms on pull requests and releases](cli-usage.md#test-search-terms-on-pull-requests-and-releases)
+for an example that compares two builds.
 
 Catalog 32 exposes actual control names as bare flag names. Add `--` when you invoke a control.
 `body.flags` contains `file`, `set`, and `set_str` for commands with JSON body controls.

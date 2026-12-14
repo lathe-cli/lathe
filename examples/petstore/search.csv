@@ -1,0 +1,5 @@
+query,expected_command,max_rank
+browse pets,pets list,1
+list pets,pets list,1
+pet by id,pets get,1
+delete pet,pets delete,1

@@ -57,6 +57,7 @@ Gate contract. Green on the checks below is the claim that a PR is safe to merge
 | Tests | `make test` | `ci.yml`: `go test -race ./...` (CI adds `-race`) |
 | Generated Skill Markdown ends with one newline and has no trailing whitespace | `go test ./internal/codegen/render` | `ci.yml`: `go test -race ./...` |
 | Example CLIs regenerate, build, pass `__lathe verify`, and inherit root flags | scratch `codegen -cache fixtures` + `<cli> __lathe verify --json` | `ci.yml`: `generated-clis` |
+| Petstore search meets the ranks in `search.csv` | From the rebuilt Petstore example, run `go run ./checks/search.go ./bin/petstore search.csv` | `ci.yml`: `generated-clis` |
 | Static security analysis | none | `codeql.yml` on pull requests |
 | Release build and race tests on tags | none | `release.yml` only, on `v*` tags |
 
