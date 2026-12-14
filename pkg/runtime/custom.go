@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -104,7 +106,11 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 			return fmt.Errorf("operation %q has shortcuts, set DropShortcuts to remove them", ref.OperationID)
 		}
 		for _, shortcut := range target.Shortcuts {
-			child := findChildCommand(root, shortcut.Use)
+			owner := root
+			if shortcut.Scope == "group" {
+				owner = parent
+			}
+			child := findChildCommand(owner, shortcut.Use)
 			if child == nil || child.Name() != shortcut.Use || child.Annotations[shortcutAnnotation] != "true" {
 				return fmt.Errorf("missing generated shortcut %q", shortcut.Use)
 			}
@@ -119,7 +125,7 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	} else {
 		group := spec.Parent
 		for i, name := range spec.Parent {
-			if !customToken(name) || i == 0 && reservedGroupCommand(name) {
+			if !customToken(name) || i == 0 && commandname.Reserved(name) {
 				return fmt.Errorf("invalid custom parent %q", name)
 			}
 			child := findChildCommand(parent, name)
@@ -143,7 +149,7 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	}
 	names := append([]string{c.Use}, aliases...)
 	for i, name := range names {
-		if !customToken(name) || parent == root && reservedGroupCommand(name) || slices.Contains(names[:i], name) {
+		if !customToken(name) || parent == root && commandname.Reserved(name) || slices.Contains(names[:i], name) {
 			return fmt.Errorf("invalid or reserved command name %q", name)
 		}
 		if existing := findChildCommand(parent, name); existing != nil && existing != replaced {
@@ -162,7 +168,7 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	if replaced != nil {
 		parent.RemoveCommand(replaced)
 		for _, shortcut := range shortcuts {
-			root.RemoveCommand(shortcut)
+			shortcut.Parent().RemoveCommand(shortcut)
 		}
 	}
 	parent.AddCommand(c)
@@ -289,7 +295,7 @@ func ValidateCustomCommands(root *cobra.Command) error {
 func overrideTarget(root *cobra.Command, ref OperationRef) (CatalogCommand, error) {
 	var target CatalogCommand
 	for _, item := range BuildCatalog(root, CatalogOptions{IncludeHidden: true}).Commands {
-		if len(item.Path) < 2 || item.OperationID != ref.OperationID || ref.Service != "" && item.Service != ref.Service {
+		if item.Shortcut || len(item.Path) < 2 || item.OperationID != ref.OperationID || ref.Service != "" && item.Service != ref.Service {
 			continue
 		}
 		if item.Kind != "operation" && item.Kind != "custom" {

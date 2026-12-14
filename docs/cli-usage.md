@@ -795,7 +795,7 @@ commands:
 ```
 
 `ignore: true` removes a command. `hidden: true` keeps it out of normal help,
-search, and catalog output; `--include-hidden` can still inspect it. Root
+search, and catalog output; `--include-hidden` can still inspect it. Root and group
 shortcuts remain visible and executable even when their canonical command is
 hidden. Those shortcuts have their own catalog entries and appear in generated
 Skill guidance. Fully hidden groups and modules stay executable but are omitted
@@ -809,7 +809,7 @@ from help; a group with any visible command remains visible.
 | `groups.<name>.short` | module | Override the group summary in CLI help, catalog `group_description`, and generated Skill headings. |
 | `use`, `match`, `group` | command | Rename a command, match by `method` and full `path`, or move the command to another group. |
 | `short`, `long`, `aliases` | command | Override command descriptions and add subcommand aliases. |
-| `shortcuts` | command | Add root-level shortcut commands (`use`) with preset `params` values. |
+| `shortcuts` | command | Add root or group commands with `params` defaults and fixed `body` fields. |
 | `hidden`, `ignore`, `mutation` | command | Hide or remove a command, or set explicit `mutation: read\|write`. |
 | `search_terms` | command | Add curated discovery synonyms indexed by `search`. |
 | `notes`, `prerequisites`, `known_errors` | command | Add operational notes and HTTP status-to-cause mappings (`status`, `cause`). Runtime `api_error` uses `known_errors[].cause` as `error.detail` when the server returns no JSON message. |
@@ -818,6 +818,66 @@ from help; a group with any visible command remains visible.
 | `body` | command | Enable flat typed `flags: true` or bind a `runtime_schema` GET preflight operation. |
 | `output` | command | Configure `default_columns`, `column_labels`, `column_formats` (`currency`, `count`), `column_alignments`, and `streaming` collection. |
 | `context.set_on_success` | command | Persist a parameter value (`from_param`) as an active host context (`name`) after the command succeeds. |
+
+### Shortcut bodies and name lookup
+
+One PATCH operation can expose separate commands for closing and reopening an issue.
+This overlay assumes that `update` accepts a string path parameter `id`
+and a JSON object with a required `state` field.
+
+```yaml
+commands:
+  update:
+    group: org/issues
+    body: {flags: true}
+    shortcuts:
+      - use: close
+        body: {state: closed}
+      - use: reopen
+        scope: group
+        body: {state: open}
+    params:
+      id:
+        resolve:
+          operation_id: Issue_List
+          query_param: q
+          list_path: items
+          match_field: name
+          value_field: id
+```
+
+In a flat CLI, run `acmectl close --id name:build --dry-run` to preview
+the PATCH with `{"state":"closed"}`. The preview keeps `name:build` in the URL.
+Remove `--dry-run` to look up the ID and send the PATCH.
+Use `acmectl org issues reopen --id 42` to send the ID directly.
+If the CLI mounts a module, insert the module name before `org`.
+The root shortcut stays at the root.
+
+Each shortcut fixes whole top-level fields. Use a nonempty JSON object.
+The generator rejects templates, multipart bodies, and top-level schema composition.
+Use quoted strings for dates. Presets appear in generated code, the catalog,
+and the Skill. Never put secrets in them.
+Use `--file` with a JSON object or use typed flags and `--set` or `--set-str`
+for other fields. A fixed field has no typed flag. The CLI rejects any attempt
+to supply that field or a child of it, even with the same value.
+
+Use `resolve` on a non-sensitive string path or query parameter without an enum
+or path pattern. The prefix `name:` reserves the rest of the value for an exact,
+case-sensitive match. All other values pass through as IDs.
+The example sends `q=build` to `Issue_List` and reads the array at `items`.
+Omit `query_param` to request the full list. Omit `list_path` for a root array.
+Each row must contain a string match field. Exactly one row must match.
+Its ID must be a nonempty string or an integer. A missing or ambiguous name
+stops the target request. Supply an ID to disambiguate.
+
+Choose a visible, read-only JSON GET in the same module without a body,
+streaming, pagination, or another lookup. The operation must return all
+candidates in one response. Lathe cannot detect undeclared server limits.
+The query filter must be a string. Other required parameters need defaults.
+Both operations must declare the same hostname. The lookup must be public
+or have identical authentication requirements. It uses the target host and
+Access session. Workflows reference the original operation and supply their own
+body fields. A saved snip can invoke either shortcut.
 
 ### Multipart Input
 
@@ -1335,7 +1395,7 @@ To replace an operation, omit `Parent` and set
 Use the leaf name from `commands show`. Omit `Service` only for a unique ID.
 Missing and ambiguous targets fail at startup. If the operation has shortcuts,
 registration fails unless you set `DropShortcuts: true`. That removes those
-root commands. Update saved snips that use them. Workflows still run the
+root and group shortcuts. Update saved snips that use them. Workflows still run the
 compiled operation. Inspect the running catalog after each override because
 generated Skill examples can still describe the original leaf.
 

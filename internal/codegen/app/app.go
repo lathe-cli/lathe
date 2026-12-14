@@ -56,14 +56,16 @@ func (a *App) Validate() error {
 	for _, module := range a.Modules {
 		for _, spec := range module.Specs {
 			for _, shortcut := range spec.Shortcuts {
-				groupReserved = append(groupReserved, shortcut.Use)
+				if shortcut.Scope == "" {
+					groupReserved = append(groupReserved, shortcut.Use)
+				}
 			}
 		}
 	}
 	for _, module := range a.Modules {
 		nested := false
 		for _, spec := range module.Specs {
-			nested = nested || len(spec.GroupSegments()) > 1
+			nested = nested || len(spec.GroupSegments()) > 1 || len(spec.Shortcuts) > 0
 		}
 		if nested {
 			if err := runtime.ValidateCommandGroups(module.Specs, groupReserved); err != nil {

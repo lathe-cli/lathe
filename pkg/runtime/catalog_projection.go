@@ -44,7 +44,7 @@ func catalogCommand(service string, spec CommandSpec, path []string) CatalogComm
 		cmd.SetsContext = &CatalogContextSet{Name: spec.SetContext.Name, FromParam: spec.SetContext.Param}
 	}
 	if spec.RequestBody != nil {
-		cmd.Body = &CatalogBody{
+		cmd.Body = &CatalogBody{Preset: spec.RequestBody.Preset,
 			Required:          spec.RequestBody.Required,
 			MediaType:         spec.RequestBody.MediaType,
 			Schema:            spec.RequestBody.Schema,
@@ -151,7 +151,11 @@ func catalogFlags(params []ParamSpec) []CatalogFlag {
 			position++
 			argumentPosition = position
 		}
-		flags = append(flags, CatalogFlag{
+		var lookup *Lookup
+		if p.Resolve != nil {
+			lookup = &p.Resolve.Lookup
+		}
+		flags = append(flags, CatalogFlag{Resolve: lookup,
 			Key:           p.Key(),
 			Hidden:        p.Hidden,
 			Name:          p.Name,
@@ -229,7 +233,9 @@ func catalogContextBindings(params []ParamSpec, mappings map[string]string) []Ca
 func cloneShortcuts(shortcuts []CommandShortcut) []CommandShortcut {
 	out := make([]CommandShortcut, 0, len(shortcuts))
 	for _, shortcut := range shortcuts {
-		out = append(out, CommandShortcut{Use: shortcut.Use, Params: cloneCatalogMap(shortcut.Params)})
+		shortcut.Params = cloneCatalogMap(shortcut.Params)
+		shortcut.Body = append([]byte(nil), shortcut.Body...)
+		out = append(out, shortcut)
 	}
 	return out
 }

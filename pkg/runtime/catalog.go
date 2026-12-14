@@ -15,6 +15,7 @@ const catalogCapabilitiesAnnotation = "lathe.catalog.capabilities"
 
 func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) {
 	entry := catalogCommand(service, spec, nil)
+	entry.Shortcut = cmd.Annotations[shortcutAnnotation] == "true"
 	if flag := WiredDryRunFlag(cmd); flag != "" {
 		entry.DryRun = &CatalogDryRun{Mode: DryRunHTTPPreview, Flag: flag}
 	}
@@ -158,7 +159,7 @@ func findCatalogShortcut(root *cobra.Command, path []string, opts CatalogOptions
 	}
 	for _, cmd := range BuildCatalog(root, opts).Commands {
 		for _, shortcut := range cmd.Shortcuts {
-			if shortcut.Use == path[0] {
+			if shortcut.Scope == "" && shortcut.Use == path[0] {
 				return cmd, true
 			}
 		}

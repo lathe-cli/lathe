@@ -71,6 +71,19 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 	if !securitySatisfied(s.Security, clientOpts.Auth, path, clientOpts.Headers) {
 		return OperationResult{}, unsatisfiedSecurityError(opts.Hostname, s.Security)
 	}
+	resolved, err := resolveNames(ctx, s, input, opts)
+	if err != nil {
+		return OperationResult{}, err
+	}
+	if resolved {
+		path, body, clientOpts, err = resolveOperationRequest(s, input, opts.Client)
+		if err != nil {
+			return OperationResult{}, err
+		}
+		if !securitySatisfied(s.Security, clientOpts.Auth, path, clientOpts.Headers) {
+			return OperationResult{}, unsatisfiedSecurityError(opts.Hostname, s.Security)
+		}
+	}
 	if s.RequestBody != nil && s.RequestBody.RuntimeSchema != nil {
 		if err := validateRuntimeSchemaBody(ctx, s, input, body, opts); err != nil {
 			return OperationResult{}, err
@@ -189,6 +202,11 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 		v, present, err := operationValue(input, p)
 		if err != nil {
 			return "", nil, ClientOptions{}, err
+		}
+		if p.Resolve != nil {
+			if name, lookup := strings.CutPrefix(operationStringValue(v), "name:"); lookup && strings.TrimSpace(name) == "" {
+				return "", nil, ClientOptions{}, WithUsageDetail(fmt.Errorf("missing lookup name"), "supply a name after name:")
+			}
 		}
 		switch p.In {
 		case InPath:

@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
+
 	"github.com/spf13/cobra"
 )
 
@@ -117,6 +119,19 @@ func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*c
 			g.Hidden = g.Hidden && c.Hidden
 		}
 		parent.AddCommand(c)
+		for _, shortcut := range s.Shortcuts {
+			if shortcut.Scope != "group" {
+				continue
+			}
+			cmd, err := buildShortcut(root, service, s, shortcut)
+			if err != nil {
+				return nil, err
+			}
+			parent.AddCommand(cmd)
+			for _, g := range ancestors {
+				g.Hidden = false
+			}
+		}
 	}
 	return ordered, nil
 }
@@ -134,19 +149,30 @@ func helpCommand(use, short string) *cobra.Command {
 	}
 }
 
+func buildShortcut(root *cobra.Command, service string, spec CommandSpec, shortcut CommandShortcut) (*cobra.Command, error) {
+	target, err := shortcutSpec(spec, shortcut)
+	if err != nil {
+		return nil, err
+	}
+	cmd := buildCmd(target, root)
+	cmd.Annotations[shortcutAnnotation] = "true"
+	if spec.Hidden || shortcut.Scope == "group" || len(shortcut.Body) > 0 {
+		AttachCatalogCommand(cmd, service, target)
+	}
+	return cmd, nil
+}
+
 func mountShortcuts(root *cobra.Command, service string, specs []CommandSpec) error {
 	for _, spec := range specs {
 		for _, shortcut := range spec.Shortcuts {
-			target, err := shortcutSpec(spec, shortcut)
+			if shortcut.Scope == "group" {
+				continue
+			}
+			cmd, err := buildShortcut(root, service, spec, shortcut)
 			if err != nil {
 				return err
 			}
-			cmd := buildCmd(target, root)
 			cmd.GroupID = ModuleGroupID
-			if spec.Hidden {
-				AttachCatalogCommand(cmd, service, target)
-			}
-			cmd.Annotations[shortcutAnnotation] = "true"
 			root.AddCommand(cmd)
 		}
 	}
@@ -166,6 +192,12 @@ func ValidateShortcuts(specs []CommandSpec, rootNames []string) error {
 			name, err := shortcutName(shortcut.Use, spec.Use)
 			if err != nil {
 				return err
+			}
+			if shortcut.Scope == "group" {
+				if _, err := shortcutSpec(spec, shortcut); err != nil {
+					return err
+				}
+				continue
 			}
 			if roots[name] {
 				return fmt.Errorf("shortcut %q conflicts with root command", name)
@@ -197,6 +229,12 @@ func shortcutSpec(spec CommandSpec, shortcut CommandShortcut) (CommandSpec, erro
 	if err != nil {
 		return CommandSpec{}, err
 	}
+	if shortcut.Scope != "" && shortcut.Scope != "group" {
+		return CommandSpec{}, fmt.Errorf("shortcut %q scope must be group or omitted", name)
+	}
+	if (shortcut.Scope != "" || len(shortcut.Body) > 0) && (!customToken(name) || commandname.Reserved(name)) {
+		return CommandSpec{}, fmt.Errorf("invalid shortcut name %q", name)
+	}
 	target := spec
 	target.Hidden = false
 	target.Use = name
@@ -225,6 +263,16 @@ func shortcutSpec(spec CommandSpec, shortcut CommandShortcut) (CommandSpec, erro
 		target.Params[i].Default = value
 		target.Params[i].Required = false
 		target.Params[i].Context = ""
+	}
+	if len(shortcut.Body) > 0 {
+		for index := range set {
+			if spec.Params[index].In == InBody {
+				return CommandSpec{}, fmt.Errorf("use body for shortcut body fields")
+			}
+		}
+		if err := applyPreset(&target, shortcut.Body); err != nil {
+			return CommandSpec{}, fmt.Errorf("shortcut %q: %w", name, err)
+		}
 	}
 	return target, nil
 }

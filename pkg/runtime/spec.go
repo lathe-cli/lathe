@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 26
+const SchemaVersion = 27
 
 type CommandSpec struct {
 	Group             string
@@ -58,12 +58,15 @@ type ExampleOutputHints struct {
 }
 
 type CommandShortcut struct {
+	Scope  string            `json:"scope,omitempty"`
+	Body   json.RawMessage   `json:"body,omitempty"`
 	Use    string            `json:"use"`
 	Params map[string]string `json:"params,omitempty"`
 }
 
 type ParamSpec struct {
-	PathPattern   string `json:",omitempty"`
+	Resolve       *ResolutionSpec `json:",omitempty"`
+	PathPattern   string          `json:",omitempty"`
 	Name          string
 	Flag          string
 	Aliases       []string `json:",omitempty"`
@@ -97,6 +100,7 @@ const (
 )
 
 type RequestBody struct {
+	Preset        json.RawMessage `json:",omitempty"`
 	Required      bool
 	MediaType     string             `json:",omitempty"`
 	Schema        *SchemaSpec        `json:",omitempty"`

@@ -299,6 +299,22 @@ func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.C
 	if !reflect.DeepEqual(found, entry) {
 		return fmt.Errorf("commands show mismatch for %q", path)
 	}
+	for _, shortcut := range entry.Shortcuts {
+		if shortcut.Scope == "" && len(shortcut.Body) == 0 {
+			continue
+		}
+		shortcutPath := []string{shortcut.Use}
+		if shortcut.Scope == "group" {
+			shortcutPath = append(append([]string(nil), entry.Path[:len(entry.Path)-1]...), shortcut.Use)
+		}
+		leaf, ok := runtime.FindCatalogCommand(root, shortcutPath, catalogOptions(m, true))
+		if !ok || !leaf.Shortcut || leaf.OperationID != entry.OperationID || leaf.Service != entry.Service {
+			return fmt.Errorf("%q has an invalid shortcut %q", path, shortcut.Use)
+		}
+		if len(shortcut.Body) > 0 && (leaf.Body == nil || !reflect.DeepEqual(leaf.Body.Preset, shortcut.Body)) {
+			return fmt.Errorf("%q shortcut %q has a different body preset", path, shortcut.Use)
+		}
+	}
 	for _, flag := range entry.Flags {
 		if flag.Flag == "" {
 			return fmt.Errorf("%q has catalog flag with empty name", path)

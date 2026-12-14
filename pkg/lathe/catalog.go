@@ -110,7 +110,11 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 	if len(entry.Shortcuts) > 0 {
 		fmt.Fprintln(w, "\nShortcuts:")
 		for _, s := range entry.Shortcuts {
-			fmt.Fprintf(w, "  %s\n", s.Use)
+			name := s.Use
+			if s.Scope == "group" {
+				name = strings.Join(entry.Path[:len(entry.Path)-1], " ") + " " + name
+			}
+			fmt.Fprintf(w, "  %s\n", name)
 		}
 	}
 	if entry.Kind == "custom" {
@@ -191,6 +195,9 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 			if f.Location == "body" {
 				fmt.Fprintf(w, "  --%s\n", f.Flag)
 			}
+		}
+		if len(entry.Body.Preset) > 0 {
+			fmt.Fprintf(w, "  Fixed fields: %s\n", entry.Body.Preset)
 		}
 		if flags := entry.Body.Flags; flags != nil {
 			fmt.Fprintf(w, "  --%s, --%s, --%s\n", flags.File, flags.Set, flags.SetStr)
