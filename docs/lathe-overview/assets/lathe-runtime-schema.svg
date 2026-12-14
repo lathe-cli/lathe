@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 400" role="img" aria-labelledby="lt-schema-en-title lt-schema-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-schema-en-title">Lathe Runtime Dynamic Schema Preflight</title>
+  <desc id="lt-schema-en-desc">Four-stage runtime validation flow for endpoints with dynamic per-target JSON payloads: caller input, static envelope check, same-module schema fetch, and local Draft 2020-12 payload validation before sending the write request. Offline dry-run skips the remote fetch.</desc>
+  <defs>
+    <pattern id="lt-sc-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
+    </pattern>
+    <marker id="lt-sc-en-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-sc-en-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .step-k { font-size: 11.5px; font-weight: 700; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .box-h { font-size: 14.5px; font-weight: 700; }
+      .body { font-size: 12.2px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #fcd34d; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .seam-v { font-size: 12.5px; font-weight: 500; fill: #f1f5f9; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="400" fill="#ffffff"/>
+  <rect width="1360" height="400" fill="url(#lt-sc-en-dots)"/>
+
+  <rect x="36" y="24" width="1288" height="262" rx="16" fill="#f5f6fa" stroke="#154c79" stroke-width="1.6"/>
+
+  <g id="lt-sc-en-s1" data-bp-node="caller-input" data-bp-label="Stage 1: Caller Input">
+    <rect x="58" y="48" width="268" height="214" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+    <text x="76" y="74" class="step-k" fill="#526277">STEP 01 · INPUT</text>
+    <text x="76" y="96" class="box-h" fill="#0b2e4e">Caller Command</text>
+    <line x1="76" y1="108" x2="308" y2="108" stroke="#dbe3ee" stroke-width="1"/>
+    <text x="76" y="132" class="mono" fill="#154c79">cli apps run billing-sync</text>
+    <text x="76" y="152" class="mono" fill="#154c79">  --set batch_size=50</text>
+    <text x="76" y="182" class="body">Typed flags handle outer fields.</text>
+    <text x="76" y="202" class="body">--set or --file carries nested</text>
+    <text x="76" y="222" class="body">per-app dynamic JSON keys.</text>
+    <text x="76" y="248" class="mono" fill="#526277">Zero network calls yet</text>
+  </g>
+
+  <g id="lt-sc-en-s2" data-bp-node="envelope-check" data-bp-label="Stage 2: Static Envelope Check">
+    <rect x="372" y="48" width="268" height="214" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.5"/>
+    <text x="390" y="74" class="step-k" fill="#154c79">STEP 02 · LOCAL</text>
+    <text x="390" y="96" class="box-h" fill="#0b2e4e">Static Envelope Check</text>
+    <line x1="390" y1="108" x2="622" y2="108" stroke="#dbe3ee" stroke-width="1"/>
+    <text x="390" y="134" class="body">· Verify required path &amp; query args</text>
+    <text x="390" y="158" class="body">· Check host auth &amp; base URL</text>
+    <text x="390" y="182" class="body">· Parse JSON flags &amp; --file input</text>
+    <text x="390" y="206" class="body">· Reject malformed outer fields</text>
+    <text x="390" y="248" class="mono" fill="#154c79">Compiled OpenAPI rules</text>
+  </g>
+
+  <g id="lt-sc-en-s3" data-bp-node="schema-fetch" data-bp-label="Stage 3: Same-Module Schema Fetch">
+    <rect x="686" y="48" width="286" height="214" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.6"/>
+    <text x="704" y="74" class="step-k" fill="#154c79">STEP 03 · LIVE FETCH</text>
+    <text x="704" y="96" class="box-h" fill="#0b2e4e">Same-Module Schema GET</text>
+    <line x1="704" y1="108" x2="954" y2="108" stroke="#b5d2ec" stroke-width="1"/>
+    <text x="704" y="132" class="mono" fill="#0b2e4e">GET /apps/billing-sync/schema</text>
+    <text x="704" y="160" class="body">· Declared by compile-time overlay</text>
+    <text x="704" y="184" class="body">· Reuses same host, auth &amp; TLS</text>
+    <text x="704" y="208" class="body">· Extracts JSON Schema fragment</text>
+    <text x="704" y="248" class="mono" fill="#0b2e4e">Read-only schema preflight</text>
+  </g>
+
+  <g id="lt-sc-en-s4" data-bp-node="payload-validate" data-bp-label="Stage 4: Draft 2020-12 Check and Write">
+    <rect x="1018" y="48" width="284" height="214" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="1036" y="74" class="step-k" fill="#0a7a4e">STEP 04 · VALIDATE &amp; WRITE</text>
+    <text x="1036" y="96" class="box-h" fill="#065f3d">JSON Schema Payload Guard</text>
+    <line x1="1036" y1="108" x2="1284" y2="108" stroke="#86c9a9" stroke-width="1"/>
+    <text x="1036" y="134" class="body">· Validate payload against schema</text>
+    <text x="1036" y="158" class="body">· Bad field? Fail locally (0 writes)</text>
+    <text x="1036" y="182" class="body">· Valid? Send write request:</text>
+    <text x="1036" y="206" class="mono" fill="#065f3d">POST /apps/billing-sync/run</text>
+    <text x="1036" y="248" class="mono" fill="#065f3d">Blocks bad payloads pre-flight</text>
+  </g>
+
+  <path d="M326 155H366" class="conn" stroke="#154c79" marker-end="url(#lt-sc-en-arr-navy)"/>
+  <path d="M640 155H680" class="conn" stroke="#154c79" marker-end="url(#lt-sc-en-arr-navy)"/>
+  <path d="M972 155H1012" class="conn" stroke="#0a7a4e" marker-end="url(#lt-sc-en-arr-green)"/>
+
+  <g id="lt-sc-en-note" data-bp-node="dry-run-boundary" data-bp-label="Offline Dry-Run Boundary">
+    <rect x="36" y="310" width="1288" height="66" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="336" class="seam-k">OFFLINE --dry-run BOUNDARY</text>
+    <text x="60" y="358" class="seam-v">--dry-run stays strictly offline: it prints the redacted HTTP envelope and skips Step 3 remote schema fetch. Live runs enforce Step 3 and Step 4.</text>
+  </g>
+</svg>

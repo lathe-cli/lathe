@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 400" role="img" aria-labelledby="lt-schema-zh-title lt-schema-zh-desc" font-family="'MiSans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', Inter, system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="lt-schema-zh-title">Lathe 运行时动态 Schema 预检流</title>
+  <desc id="lt-schema-zh-desc">动态参数接口的四阶段运行时预检流：读取调用输入、本地静态外壳校验、拉取同模块只读 Schema、按 Draft 2020-12 本地校验后才发送写请求。离线 dry-run 不发起远程拉取。</desc>
+  <defs>
+    <pattern id="lt-sc-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
+    </pattern>
+    <marker id="lt-sc-zh-arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
+    </marker>
+    <marker id="lt-sc-zh-arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <style>
+      .step-k { font-size: 11.5px; font-weight: 700; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .box-h { font-size: 15px; font-weight: 700; }
+      .body { font-size: 12.5px; font-weight: 400; fill: #334155; }
+      .mono { font-size: 11.5px; font-weight: 600; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .conn { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .seam-k { font-size: 12px; font-weight: 700; fill: #fcd34d; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .seam-v { font-size: 12.8px; font-weight: 500; fill: #f1f5f9; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="400" fill="#ffffff"/>
+  <rect width="1360" height="400" fill="url(#lt-sc-zh-dots)"/>
+
+  <rect x="36" y="24" width="1288" height="262" rx="16" fill="#f5f6fa" stroke="#154c79" stroke-width="1.6"/>
+
+  <g id="lt-sc-zh-s1" data-bp-node="caller-input" data-bp-label="步骤 1：调用输入">
+    <rect x="58" y="48" width="268" height="214" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+    <text x="76" y="74" class="step-k" fill="#526277">STEP 01 · 输入</text>
+    <text x="76" y="96" class="box-h" fill="#0b2e4e">调用方命令输入</text>
+    <line x1="76" y1="108" x2="308" y2="108" stroke="#dbe3ee" stroke-width="1"/>
+    <text x="76" y="132" class="mono" fill="#154c79">cli apps run billing-sync</text>
+    <text x="76" y="152" class="mono" fill="#154c79">  --set batch_size=50</text>
+    <text x="76" y="182" class="body">顶层固定字段走强类型参数。</text>
+    <text x="76" y="204" class="body">每个应用独有的动态字段通过</text>
+    <text x="76" y="224" class="body">--set 或 --file 传入。</text>
+    <text x="76" y="248" class="mono" fill="#526277">尚未发起任何网络请求</text>
+  </g>
+
+  <g id="lt-sc-zh-s2" data-bp-node="envelope-check" data-bp-label="步骤 2：本地静态校验">
+    <rect x="372" y="48" width="268" height="214" rx="12" fill="#ffffff" stroke="#154c79" stroke-width="1.5"/>
+    <text x="390" y="74" class="step-k" fill="#154c79">STEP 02 · 本地外壳</text>
+    <text x="390" y="96" class="box-h" fill="#0b2e4e">静态外壳参数校验</text>
+    <line x1="390" y1="108" x2="622" y2="108" stroke="#dbe3ee" stroke-width="1"/>
+    <text x="390" y="134" class="body">· 核对必填路径与查询参数</text>
+    <text x="390" y="158" class="body">· 校验目标主机与鉴权配置</text>
+    <text x="390" y="182" class="body">· 解析 --set 与 --file 载荷</text>
+    <text x="390" y="206" class="body">· 先拦截明显格式错误</text>
+    <text x="390" y="248" class="mono" fill="#154c79">依据编译期 OpenAPI 规则</text>
+  </g>
+
+  <g id="lt-sc-zh-s3" data-bp-node="schema-fetch" data-bp-label="步骤 3：同模块拉取 Schema">
+    <rect x="686" y="48" width="286" height="214" rx="12" fill="#e7f1fa" stroke="#154c79" stroke-width="1.6"/>
+    <text x="704" y="74" class="step-k" fill="#154c79">STEP 03 · 实时拉取</text>
+    <text x="704" y="96" class="box-h" fill="#0b2e4e">拉取同模块只读 Schema</text>
+    <line x1="704" y1="108" x2="954" y2="108" stroke="#b5d2ec" stroke-width="1"/>
+    <text x="704" y="132" class="mono" fill="#0b2e4e">GET /apps/billing-sync/schema</text>
+    <text x="704" y="160" class="body">· 由编译期 Overlay 声明路径</text>
+    <text x="704" y="184" class="body">· 复用当前主机、凭据与 TLS</text>
+    <text x="704" y="208" class="body">· 提取该应用的 JSON Schema</text>
+    <text x="704" y="248" class="mono" fill="#0b2e4e">同源只读预检，不触碰写接口</text>
+  </g>
+
+  <g id="lt-sc-zh-s4" data-bp-node="payload-validate" data-bp-label="步骤 4：本地校验后执行写请求">
+    <rect x="1018" y="48" width="284" height="214" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="1036" y="74" class="step-k" fill="#0a7a4e">STEP 04 · 校验与执行</text>
+    <text x="1036" y="96" class="box-h" fill="#065f3d">本地 JSON Schema 校验与写入</text>
+    <line x1="1036" y1="108" x2="1284" y2="108" stroke="#86c9a9" stroke-width="1"/>
+    <text x="1036" y="134" class="body">· 本地逐字段校验动态载荷</text>
+    <text x="1036" y="158" class="body">· 缺项或错型立刻退出（0 写入）</text>
+    <text x="1036" y="182" class="body">· 全部通过后才发出写请求：</text>
+    <text x="1036" y="206" class="mono" fill="#065f3d">POST /apps/billing-sync/run</text>
+    <text x="1036" y="248" class="mono" fill="#065f3d">在发往生产前挡住坏参数</text>
+  </g>
+
+  <path d="M326 155H366" class="conn" stroke="#154c79" marker-end="url(#lt-sc-zh-arr-navy)"/>
+  <path d="M640 155H680" class="conn" stroke="#154c79" marker-end="url(#lt-sc-zh-arr-navy)"/>
+  <path d="M972 155H1012" class="conn" stroke="#0a7a4e" marker-end="url(#lt-sc-zh-arr-green)"/>
+
+  <g id="lt-sc-zh-note" data-bp-node="dry-run-boundary" data-bp-label="离线预演边界">
+    <rect x="36" y="310" width="1288" height="66" rx="12" fill="#0a0a0f"/>
+    <text x="60" y="336" class="seam-k">OFFLINE --dry-run 边界说明</text>
+    <text x="60" y="358" class="seam-v">--dry-run 严格离线运行：打印脱敏后的请求外壳并跳过第 3 步远程拉取。真实写入前才会执行第 3 步与第 4 步实时校验。</text>
+  </g>
+</svg>
