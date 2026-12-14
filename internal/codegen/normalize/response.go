@@ -93,11 +93,14 @@ func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema, paginated 
 	}
 	hasDiagnostics := arrayItems("errors") != nil && arrayItems("messages") != nil
 	var path, ref string
-	for key := range s.Properties {
+	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
 		if hasDiagnostics && (key == "errors" || key == "messages") {
 			continue
 		}
 		if items := arrayItems(key); items != nil {
+			if paginated {
+				return key, items.Ref
+			}
 			if path != "" {
 				return "", ""
 			}

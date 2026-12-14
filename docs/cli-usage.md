@@ -1137,7 +1137,7 @@ Cursor pagination follows continuation metadata even when a page contains no
 items.
 
 Tables use a top-level array or a collection under `items`, `data`, `list` or `result`.
-For other array names, Lathe looks for one collection in a paginated response.
+For other array names, paginated responses keep the first eligible array in alphabetical order.
 Without pagination, only recognized metadata such as a count can accompany that collection.
 An object with its own fields, such as an issue with an ID and assignees, stays a single row.
 

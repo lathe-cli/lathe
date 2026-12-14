@@ -76,27 +76,30 @@ func RewriteCommandExamples(cli, module string, specs []runtime.CommandSpec, fla
 }
 
 func rewriteExample(example, cli string, paths map[string]string) string {
-	for start := 0; start < len(example); {
-		line, _, _ := strings.Cut(example[start:], "\n")
+	if example == "" {
+		return ""
+	}
+	lines := strings.Split(example, "\n")
+	for i, line := range lines {
 		command := strings.TrimLeft(line, " \t")
 		if strings.HasPrefix(command, cli+" ") {
-			offset := start + len(line) - len(command)
-			for end := len(cli); end <= len(command); end++ {
-				if end < len(command) && command[end] != ' ' && command[end] != '\t' && command[end] != '\r' {
-					continue
-				}
-				if target, ok := paths[command[:end]]; ok {
-					return example[:offset] + target + example[offset+end:]
-				}
+			end := len(strings.TrimSuffix(command, "\r"))
+			if flags := strings.Index(command, " -"); flags >= 0 {
+				end = flags
 			}
-			break
+			for end > len(cli) {
+				if target, ok := paths[command[:end]]; ok {
+					lines[i] = line[:len(line)-len(command)] + target + command[end:]
+					break
+				}
+				end = strings.LastIndexAny(command[:end], " \t")
+			}
 		}
 		if strings.ContainsAny(line, "'\"\\`<") {
 			break
 		}
-		start += len(line) + 1
 	}
-	return example
+	return strings.Join(lines, "\n")
 }
 
 func flatPathConflict(specs []runtime.CommandSpec) (string, bool) {
