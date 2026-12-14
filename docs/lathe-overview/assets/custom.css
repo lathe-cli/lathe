@@ -598,21 +598,21 @@
 
 table.ownership-matrix.stack-compare thead th {
   text-align: left;
-  padding: 12px 16px;
+  padding: 12px 14px;
 }
 
 table.ownership-matrix.stack-compare thead th:first-child {
-  width: 210px;
+  width: 152px;
 }
 
 table.ownership-matrix.stack-compare tbody th {
-  padding: 11px 16px;
+  padding: 11px 14px;
   font-size: 13.5px;
   vertical-align: top;
 }
 
 table.ownership-matrix.stack-compare tbody td {
-  padding: 11px 16px;
+  padding: 11px 14px;
   text-align: left;
   vertical-align: top;
 }
@@ -777,50 +777,40 @@ table.ownership-matrix.stack-compare tbody td {
   }
 
   #sdk-generators .lede {
-    margin-top: 8px;
-    font-size: 15px;
-    line-height: 1.45;
+    margin-top: 10px;
+    font-size: 15.5px;
+    line-height: 1.5;
   }
 
   #sdk-generators .matrix-wrap {
-    margin-top: 10px;
+    margin-top: 14px;
   }
 
   #sdk-generators table.ownership-matrix.stack-compare thead th {
-    padding: 7px 10px;
+    padding: 9px 12px;
   }
 
   #sdk-generators table.ownership-matrix.stack-compare tbody th,
   #sdk-generators table.ownership-matrix.stack-compare tbody td {
-    padding: 6px 10px;
-  }
-
-  #sdk-generators .stack-compare .ui-strip {
-    margin: 0 0 3px;
-  }
-
-  #sdk-generators .stack-cell-desc {
-    font-size: 12px;
-    line-height: 1.38;
-  }
-
-  #sdk-generators .invariant-strip {
-    margin-top: 10px;
-    gap: 10px;
-  }
-
-  #sdk-generators .invariant-card {
     padding: 9px 12px;
   }
 
-  #sdk-generators .invariant-card h3 {
-    font-size: 14px;
-    margin-bottom: 4px;
+  #sdk-generators .stack-compare .ui-strip {
+    margin: 0 0 4px;
   }
 
-  #sdk-generators .invariant-card p {
-    font-size: 12.2px;
-    line-height: 1.4;
+  #sdk-generators .stack-cell-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  #tool-fit .pillar-grid {
+    margin-top: 18px;
+    gap: 14px;
+  }
+
+  #tool-fit .callout-box {
+    margin-top: 18px;
   }
 
   #boundary .matrix-wrap {

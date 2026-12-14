@@ -119,25 +119,30 @@ Four decoupled stages across ten repositories (`lathe-scan` + 4 starters, `lathe
 - **6-Target Archives & Index**: Publishes `macOS`, `Linux`, and `Windows` (`amd64` and `arm64`) `.tar.gz` bundles plus `index.json`.
 - **15 Verified Recipes**: `$ grafana` (Grafana · Observability), `$ signoz` (SigNoz · Observability), `$ superset` (Apache Superset · Analytics & BI), `$ coolify` (Coolify · Cloud Platform), `$ dc` (DaoCloud DCE 3-Mod · Cloud Platform), `$ gitea` (Gitea · Source Control), `$ tyk` (Tyk Gateway · API Gateway), `$ docuseal` (DocuSeal · Document Signing), `$ trieve` (Trieve · Search & RAG), `$ answer` (Apache Answer · Knowledge Base), `$ vikunja` (Vikunja · Project Mgmt), `$ pentagi` (PentAGI · Security), `$ owncast` (Owncast · Streaming), `$ openwa` (OpenWA · Messaging), `$ kavita` (Kavita · Digital Library).
 
-## 16. Dynamic CLIs parse specs live. Commercial platforms target single APIs. Lathe compiles multi-spec platforms locally.
+## 16. Three API-to-CLI architectures across the runtime stack
 
-| Stack Layer | Alternatives (Restish · Stainless · Fern · Speakeasy · Forge + cf) | Lathe (Apache 2.0 Local Compiler + Go Runtime) |
-| --- | --- | --- |
-| Deployment & Spec Scope | Commercial generators target single OpenAPI 3 products via hosted builds. Restish fetches specs at runtime. | 100% local Apache 2.0 compiler federating Swagger 2, OpenAPI 3, Protobuf, and curated GraphQL with embedded Git SHA provenance |
-| Runtime & Artifact | Commercial CLIs tie to vendor generators. Forge requires a separate Node.js CLI runtime in `cloudflare/cf`. | One dependency-free Go binary with a machine catalog, embedded Skill installer, and offline self-test |
-| Multi-Service Scale & Context | Raw MCP servers load hundreds of schemas upfront. Product CLIs rarely federate 20+ internal services together. | 2,500+ multi-module operations in one binary with intent `search`, `lathe verify search` CI gates, and auto-JSON in coding agents |
-| Write Guardrails & Errors | Standard CLIs expose flags and pagination, yet rarely enforce catalog mutation authority or offline write previews | Catalog `mutation` authority, conflict-safe `lathe-*` flags, offline `--dry-run` preview, value-free `exit 2` checks, and post-2xx warnings |
-| Zero-Trust & Secret Safety | Teams add custom glue for Cloudflare Access, cross-origin redirect stripping, and blocking plaintext secret flags | Native OS keyring + `0600` fallback, OAuth PKCE/Device 401 auto-refresh, Cloudflare Access, redirect stripping, and `--set` secret blocking |
+| Stack Layer | Dynamic CLI & Raw MCP (Restish · OpenAPI-MCP) | Commercial & Split Suites (Stainless · Fern · Speakeasy · Forge+cf) | Lathe (Apache 2.0 Compiler + Go Runtime) |
+| --- | --- | --- | --- |
+| Spec & Build | Zero build step. Parses live OpenAPI URLs at runtime. | Hosted or repo pipeline scoped to one public OpenAPI 3 product. | Local reproducible build across Swagger 2, OpenAPI 3, Proto, and GraphQL with embedded Git SHA provenance. |
+| Runtime Artifact | Runs inside generic `restish` or a separate MCP server process. | Vendor-generated CLI, or Forge paired with Node.js `cloudflare/cf`. | One dependency-free Go binary with catalog, Skill installer, and self-test. |
+| 2,000+ Op Scale | Exposing hundreds of raw MCP schemas floods agent context. | Designed per product rather than federating 20+ internal modules. | Federates 2,500+ ops with intent `search` and `lathe verify search` gates. |
+| Write Safety | Commands hit live endpoints without catalog mutation authority. | Strong terminal UX and paging, without offline `--dry-run` contracts. | Enforces mutation rules, offline `--dry-run`, value-free `exit 2`, and auto-JSON. |
+| Zero-Trust Auth | Stores profile tokens locally without zero-trust gateway hooks. | Teams wire Cloudflare Access and secret-flag guards themselves. | Native OS keyring, `401` OAuth refresh, Access tokens, and `--set` secret block. |
 
-- **When to Pick Each**: Use a dynamic runtime CLI like Restish for ad-hoc local exploration against a live OpenAPI URL. Use Stainless, Fern, Speakeasy, or Forge for public client libraries imported in application code. Use or pair Lathe when operators and AI agents need one auditable binary across multi-service specs.
+## 17. Choose by job, or pair SDKs and Lathe on one spec
 
-## 17. Explicit product boundaries and verified public adopters
+- **Ad-Hoc Debugging (Restish)**: Best when one developer wants a zero-build `curl` upgrade against a live endpoint without publishing a binary.
+- **Code Imports (Stainless / Fern / Speakeasy / Forge)**: Best when external or app developers import idiomatic client libraries inside TypeScript, Python, or Go code.
+- **Terminal & AI Agents (Lathe)**: Best when operators and AI agents share one auditable, zero-trust binary across internal or multi-service APIs.
+- **Parallel Pairing**: Generate client libraries with Forge, Stainless, Fern, or Speakeasy while Lathe compiles the CLI and Agent Skill from the same `openapi.yaml` file, without maintaining a separate runtime like `cloudflare/cf`.
+
+## 18. Explicit product boundaries and verified public adopters
 
 - **In Scope**: Spec-to-CLI Compiler & Catalog.
 - **Out of Scope**: Runtime Plugin Loader, API Gateway or Hosted Proxy, GUI / TUI or Language SDKs.
 - **Verified Public Adopters**: [DaoCloud/daocloud-skills](https://github.com/DaoCloud/daocloud-skills) (`$ dce`, 21 Swagger modules / 2,549 ops, layered diagnosis Skills & agent benchmarks), [langgenius/mosoo-connector](https://github.com/langgenius/mosoo-connector) (`$ mosoo`, 3 OpenAPI 3 surfaces + 62-op, 12-group GraphQL), [samzong/awire](https://github.com/samzong/awire) (`$ awirectl`, OpenAPI 3 + embedded Skill + CI drift checks).
 
-## 18. Apache 2.0 open source, with a generated-output exception for downstream teams
+## 19. Apache 2.0 open source, with a generated-output exception for downstream teams
 
 1. `brew install lathe-cli/lathe/lathe`
 2. `lathe skill install`

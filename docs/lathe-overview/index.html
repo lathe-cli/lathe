@@ -755,101 +755,157 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="sdk-generators" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="CLI Alternatives vs. Lathe" data-rail-key="railCodegen">
+    <section id="sdk-generators" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Stack Comparison" data-rail-key="railCodegen">
       <div class="chapter-inner">
-        <h2 data-copy="cgTitle">Dynamic CLIs parse specs live. Commercial platforms target single APIs. Lathe compiles multi-spec platforms locally.</h2>
-        <p class="lede"><span data-copy="cgLede1">Restish interprets OpenAPI live, Cloudflare pairs Forge codegen with a separate Node.js runtime in cloudflare/cf, and commercial platforms (Stainless, Fern, Speakeasy) generate public SDKs and single-API CLIs. </span><strong class="lede-focus" data-copy="cgLede2">Lathe is an Apache 2.0 local compiler and Go runtime built for multi-service REST, Protobuf, and GraphQL platforms.</strong></p>
+        <h2 data-copy="cgTitle">Three API-to-CLI architectures across the runtime stack</h2>
+        <p class="lede"><span data-copy="cgLede1">Dynamic tools interpret live specs, and commercial suites target single-API products. </span><strong class="lede-focus" data-copy="cgLede2">Lathe compiles multi-service specs locally into one governed binary.</strong></p>
 
-        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of API CLI alternatives and Lathe across five stack layers" data-label="cgRegionLabel">
+        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of three API-to-CLI architectures across five stack layers" data-label="cgRegionLabel">
           <table class="ownership-matrix stack-compare">
             <thead>
               <tr>
                 <th data-copy="cgCol1">Stack Layer</th>
-                <th data-copy="cgCol2">Alternatives (Restish · Stainless · Fern · Speakeasy · Forge + cf)</th>
-                <th data-copy="cgCol3">Lathe (Apache 2.0 Local Compiler + Go Runtime)</th>
+                <th data-copy="cgCol2">Dynamic CLI &amp; Raw MCP (Restish · OpenAPI-MCP)</th>
+                <th data-copy="cgCol3">Commercial &amp; Split Suites (Stainless · Fern · Speakeasy · Forge+cf)</th>
+                <th data-copy="cgCol4">Lathe (Apache 2.0 Compiler + Go Runtime)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row" data-copy="cgR1Layer">Deployment &amp; Spec Scope</th>
+                <th scope="row" data-copy="cgR1Layer">Spec &amp; Build</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1B1">SaaS Pipeline or Live OpenAPI</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR1Sdk">Commercial generators target single OpenAPI 3 products via hosted builds. Restish fetches specs at runtime.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1DChip">Live Spec Fetch</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Dyn">Zero build step. Parses live OpenAPI URLs at runtime.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1B2">✓ Local 4-Spec Federation</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR1Lathe">100% local Apache 2.0 compiler federating Swagger 2, OpenAPI 3, Protobuf, and curated GraphQL with embedded Git SHA provenance.</p>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" data-copy="cgR2Layer">Runtime &amp; Artifact</th>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2B1">Hosted Target or Split Runtime</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR2Sdk">Commercial CLIs tie to vendor generators. Forge requires a separate Node.js CLI runtime in cloudflare/cf.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1CChip">OpenAPI 3 Pipeline</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Com">Hosted or repo pipeline scoped to one public OpenAPI 3 product.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2B2">✓ Static Binary + Skill</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR2Lathe">Compiles one dependency-free Go binary with a machine catalog, embedded Skill installer, and offline self-test.</p>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1LChip">✓ 4 Specs + Git SHA</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Lathe">Local reproducible build across Swagger 2, OpenAPI 3, Proto, and GraphQL.</p>
                 </td>
               </tr>
               <tr>
-                <th scope="row" data-copy="cgR3Layer">Multi-Service Scale &amp; Context</th>
+                <th scope="row" data-copy="cgR2Layer">Runtime Artifact</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR3B1">Single API or Heavy MCP</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR3Sdk">Raw MCP servers load hundreds of schemas upfront. Product CLIs rarely federate 20+ internal services together.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2DChip">Shared Interpreter</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Dyn">Runs inside generic restish or a separate MCP server process.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3B2">✓ 2,500+ Ops + Search Gate</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR3Lathe">Federates thousands of operations with intent search, lathe verify search CI gates, and auto-JSON output in coding agents.</p>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" data-copy="cgR4Layer">Write Guardrails &amp; Errors</th>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR4B1">Generic Help &amp; Live Calls</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR4Sdk">Standard CLIs expose flags and pagination, yet rarely enforce catalog mutation authority or offline write previews.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2CChip">Vendor CLI or Split Node</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Com">Vendor-generated CLI, or Forge paired with Node.js cloudflare/cf.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4B2">✓ Built Into Binary</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR4Lathe">Enforces mutation classification, conflict-safe lathe-* flags, offline --dry-run preview, value-free exit 2 checks, and post-2xx warnings.</p>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2LChip">✓ Static Binary + Skill</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Lathe">One dependency-free Go binary with catalog, Skill installer, and self-test.</p>
                 </td>
               </tr>
               <tr>
-                <th scope="row" data-copy="cgR5Layer">Zero-Trust &amp; Secret Safety</th>
+                <th scope="row" data-copy="cgR3Layer">2,000+ Op Scale</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR5B1">Standard Profile Tokens</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR5Sdk">Teams add custom glue for Cloudflare Access, cross-origin redirect stripping, and blocking plaintext secret flags.</p>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR3DChip">✕ Raw MCP Context Bloat</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Dyn">Exposing hundreds of raw MCP schemas floods agent context.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5B2">✓ Built Into Binary</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR5Lathe">Native OS keyring + 0600 fallback, OAuth PKCE/Device 401 refresh, Cloudflare Access, redirect stripping, and --set secret blocking.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR3CChip">1 API → 1 Product CLI</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Com">Designed per product rather than federating 20+ internal modules.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3LChip">✓ Multi-Module + Search Gate</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Lathe">Federates 2,500+ ops with intent search and lathe verify search gates.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR4Layer">Write Safety</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR4DChip">Direct Live Requests</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Dyn">Commands hit live endpoints without catalog mutation authority.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR4CChip">Flags &amp; Auto-Paging</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Com">Strong terminal UX and paging, without offline --dry-run contracts.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4LChip">✓ Catalog + Offline Preview</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Lathe">Enforces mutation rules, offline --dry-run, value-free exit 2, and auto-JSON.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR5Layer">Zero-Trust Auth</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR5DChip">Local Profile Files</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Dyn">Stores profile tokens locally without zero-trust gateway hooks.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR5CChip">Custom Enterprise Glue</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Com">Teams wire Cloudflare Access and secret-flag guards themselves.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5LChip">✓ OS Keyring + CF Access</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Lathe">Native OS keyring, 401 OAuth refresh, Access tokens, and --set secret block.</p>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
 
-        <div class="invariant-strip">
-          <article class="invariant-card">
-            <h3 data-copy="cgC1Title">Ad-Hoc Exploration: Dynamic CLIs</h3>
-            <div class="ui-strip"><span class="ui-chip" data-copy="cgC1Chip1">Restish</span><span class="ui-chip" data-copy="cgC1Chip2">Zero Compile Step</span></div>
-            <p data-copy="cgC1Body">Pick a dynamic runtime CLI like Restish when one engineer wants an instant curl replacement against a live OpenAPI URL without shipping a binary.</p>
+    <section id="tool-fit" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="When to Choose Which" data-rail-key="railToolFit">
+      <div class="chapter-inner">
+        <h2 data-copy="tfTitle">Choose by job, or pair SDKs and Lathe on one spec</h2>
+        <p class="lede"><span data-copy="tfLede1">Exploration, client libraries, and governed operations are distinct jobs. </span><strong class="lede-focus" data-copy="tfLede2">Use the tool built for each layer.</strong></p>
+
+        <div class="pillar-grid">
+          <article class="brief-card">
+            <span class="role-tag role-accent" data-copy="tf1Tag">AD-HOC DEBUGGING</span>
+            <h3 data-copy="tf1Title">Dynamic CLI · Restish</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf1A">Live OpenAPI URL</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf1B">Instant Request</span>
+            </div>
+            <p data-copy="tf1Body">Best when one developer wants a zero-build curl upgrade against a live endpoint without publishing a binary.</p>
           </article>
-          <article class="invariant-card">
-            <h3 data-copy="cgC2Title">Public SDKs: Commercial Platforms</h3>
-            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC2Chip1">✓ Stainless · Fern · Speakeasy</span><span class="ui-chip is-ok" data-copy="cgC2Chip2">✓ Forge</span></div>
-            <p data-copy="cgC2Body">Pick Stainless, Fern, Speakeasy, or Forge when your primary goal is shipping idiomatic TypeScript, Python, or Go client libraries for code imports.</p>
+
+          <article class="brief-card">
+            <span class="role-tag role-a" data-copy="tf2Tag">CODE IMPORTS</span>
+            <h3 data-copy="tf2Title">SDK Suites · Stainless / Fern / Speakeasy / Forge</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf2A">OpenAPI 3</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf2B">TS · Python · Go SDKs</span>
+            </div>
+            <p data-copy="tf2Body">Best when external or app developers import idiomatic client libraries inside TypeScript, Python, or Go code.</p>
           </article>
-          <article class="invariant-card">
-            <h3 data-copy="cgC3Title">Governed Platform CLI: Lathe</h3>
-            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC3Chip1">✓ Local Apache 2.0</span><span class="ui-chip is-ok" data-copy="cgC3Chip2">✓ Runs Beside SDKs</span></div>
-            <p data-copy="cgC3Body">Pick Lathe when operators and AI agents need one auditable binary across multi-service specs. Teams can pair SDK generators and Lathe on one OpenAPI file.</p>
+
+          <article class="brief-card">
+            <span class="role-tag role-a" data-copy="tf3Tag">TERMINAL &amp; AI AGENTS</span>
+            <h3 data-copy="tf3Title">Lathe · Local Compiler + Go Runtime</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf3A">4 Spec Types</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf3B">✓ Binary + Catalog + Skill</span>
+            </div>
+            <p data-copy="tf3Body">Best when operators and AI agents share one auditable, zero-trust binary across internal or multi-service APIs.</p>
           </article>
+        </div>
+
+        <div class="callout-box">
+          <div class="callout-label" data-copy="tfPairLabel">PARALLEL PAIRING · ONE OPENAPI SOURCE OF TRUTH</div>
+          <div class="ui-strip">
+            <span class="ui-chip" data-copy="tfPairC1">openapi.yaml</span>
+            <span class="ui-arrow" aria-hidden="true">→</span>
+            <span class="ui-chip is-ok" data-copy="tfPairC2">✓ SDK Suite → Language Packages</span>
+            <span class="ui-chip is-ok" data-copy="tfPairC3">✓ Lathe → Static CLI + Agent Skill</span>
+          </div>
+          <p data-copy="tfPairBody">Generate client libraries with Forge, Stainless, Fern, or Speakeasy while Lathe compiles the CLI and Agent Skill from the same file, without maintaining a separate runtime like cloudflare/cf.</p>
         </div>
       </div>
     </section>
 
-    <section id="boundary" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Boundaries &amp; Adopters" data-rail-key="railBoundary">
+    <section id="boundary" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Boundaries &amp; Adopters" data-rail-key="railBoundary">
       <div class="chapter-inner">
         <h2 data-copy="bndTitle">Explicit product boundaries and verified public adopters</h2>
         <p class="lede"><span data-copy="bndLede">Keeping discovery, skill installation, recipe distribution, and evaluation in sibling repos keeps Lathe core small and auditable.</span></p>
@@ -908,7 +964,7 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="opensource" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Open Source" data-rail-key="railOss">
+    <section id="opensource" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Open Source" data-rail-key="railOss">
       <div class="chapter-inner">
         <h2 data-copy="ossTitle">Apache 2.0 open source, with a generated-output exception for downstream teams</h2>
         <p class="lede"><span data-copy="ossLede">Code generated into your repository is excluded from the license obligations of Lathe under LICENSE.</span></p>
