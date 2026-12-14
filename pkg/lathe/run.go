@@ -61,6 +61,11 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 			if ctx.Err() != nil {
 				return runtime.FormatError(ctx.Err(), format, stderr)
 			}
+			if cause, ok := err.(registrationError); ok {
+				problem := runtime.NewError(runtime.CodeGeneral, runtime.ExitGeneral, "custom command registration failed", "fix the command registration and rebuild the CLI", cause)
+				problem.Detail = cause.Error()
+				return runtime.FormatError(problem, format, stderr)
+			}
 			err = runtime.NewError(runtime.CodeGeneral, runtime.ExitGeneral, "generated CLI failed to start", "re-run code generation and rebuild the CLI", err)
 			return runtime.FormatError(err, format, stderr)
 		}
@@ -89,5 +94,23 @@ func setVersionInfo(opts RunOptions) {
 	}
 	if opts.Date != "" {
 		Date = opts.Date
+	}
+}
+
+type registrationError struct{ error }
+
+func WithCommands(mount func(*cobra.Command) error, commands ...runtime.CustomCommand) func(*cobra.Command) error {
+	return func(root *cobra.Command) error {
+		if mount != nil {
+			if err := mount(root); err != nil {
+				return err
+			}
+		}
+		for _, command := range commands {
+			if err := runtime.RegisterCustom(root, command); err != nil {
+				return registrationError{err}
+			}
+		}
+		return nil
 	}
 }

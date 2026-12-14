@@ -125,6 +125,9 @@ func verifyGenerated(root *cobra.Command, m *config.Manifest) verifyReport {
 	report.add("commands_schema", verifyCommandsSchema(root, catalog))
 	report.add("commands_json", verifyCommandsJSON(catalog))
 	report.add("catalog_nonempty", verifyCatalogNonempty(catalog))
+	if err := runtime.ValidateCustomCommands(root); err != nil {
+		report.add("custom_commands", err)
+	}
 	for _, entry := range catalog.Commands {
 		report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry))
 	}

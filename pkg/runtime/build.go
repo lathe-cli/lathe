@@ -32,7 +32,7 @@ func Build(root *cobra.Command, service string, specs []CommandSpec) error {
 		return err
 	}
 	svc.GroupID = ModuleGroupID
-	svc.Annotations = map[string]string{resourceNamespaceAnnotation: "true"}
+	svc.Annotations = map[string]string{resourceNamespaceAnnotation: "true", moduleAnnotation: service}
 	svc.Hidden = len(groups) > 0
 	for _, group := range groups {
 		svc.Hidden = svc.Hidden && group.Hidden
@@ -112,6 +112,7 @@ func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*c
 		}
 		c := buildCmd(s, root)
 		AttachCatalogCommand(c, service, s)
+		c.Annotations[operationAnnotation] = "true"
 		for _, g := range ancestors {
 			g.Hidden = g.Hidden && c.Hidden
 		}
@@ -145,6 +146,7 @@ func mountShortcuts(root *cobra.Command, service string, specs []CommandSpec) er
 			if spec.Hidden {
 				AttachCatalogCommand(cmd, service, target)
 			}
+			cmd.Annotations[shortcutAnnotation] = "true"
 			root.AddCommand(cmd)
 		}
 	}
