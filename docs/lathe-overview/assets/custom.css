@@ -802,11 +802,11 @@ a.oss-qr-sub:focus-visible {
   }
 
   .deck-rail .deck-rail-track {
-    gap: 1px;
+    gap: 1.5px;
   }
 
   .deck-rail .deck-rail-tick {
-    height: 8px;
+    height: 9px;
   }
 
   .deck-rail .deck-rail-tick.is-act-start {

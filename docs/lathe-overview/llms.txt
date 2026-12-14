@@ -1,4 +1,4 @@
-# Lathe · Two Faces of One API Tool (70 Chapters)
+# Lathe · Two Faces of One API Tool (55 Chapters)
 
 Maintain one pinned API spec. Compile one CLI with a human terminal, a machine command catalog, and a matching Agent Skill.
 
@@ -30,140 +30,104 @@ Agents already run shells and parse JSON. Classic CLIs only lacked a machine con
 
 ### P09 · Same backend APIs, one tool with two faces
 
-### P10 · What each face optimizes for
-
-### P11 · 60-second live build on a real observability API
-Take one open-source OpenAPI spec and run a live alert triage from scratch.
-
 ## Act II · 60-Second Live Walkthrough
 
-### P12 · Start with two short YAML files
+### P10 · 60-second build: two YAML files to one portable binary
 
-### P13 · Two commands build one portable binary and Skill
+### P11 · Human face: aligned tables with terminal injection scrubbed
 
-### P14 · Human face: aligned tables with terminal injection scrubbed
+### P12 · Bare container test: root --help teaches the 4-step loop in 120 tokens
 
-### P15 · Switch to AI: drop only the binary into a bare container
-Real coding sandboxes often ship zero pre-installed Skills. The binary must teach itself.
+### P13 · Local intent search maps business terms and favors reads
 
-### P16 · Root --help teaches the 4-step safe loop in under 120 tokens
+### P14 · Inspect one exact contract: four typed fields drive every decision
 
-### P17 · Local intent search maps business terms and favors reads
+### P15 · Confirm active host and credential source before writing
 
-### P18 · Inspect one exact contract instead of loading 84 schemas
+### P16 · Preview live writes offline with --dry-run
 
-### P19 · Four typed fields drive every agent safety decision
+### P17 · Local validation errors guide callers straight to the fix
 
-### P20 · Confirm active host and credential source before writing
+### P18 · Agent subprocesses receive pure JSON automatically
 
-### P21 · Preview live writes offline with --dry-run
-
-### P22 · Local validation errors guide callers straight to the fix
-
-### P23 · Agent subprocesses receive pure JSON automatically
-
-### P24 · The 60-second walkthrough by the numbers
+### P19 · The 60-second walkthrough by the numbers
 
 ## Act III · Beyond Weekend Toys: Compiler & Polish
 
-### P25 · Wrapping Petstore takes one Saturday afternoon
+### P20 · 10 clean endpoints take a weekend. The next 2,490 are the job.
 
-### P26 · 10 clean endpoints take a weekend. The next 2,490 are the job.
+### P21 · Three real specimens from five-year-old enterprise specs
 
-### P27 · Three real specimens from five-year-old enterprise specs
+### P22 · Local spec caching skips downloads, yet misses compile-time gates
 
-### P28 · Local spec caching skips downloads, yet misses compile-time gates
+### P23 · Two-phase architecture across the compile-time seam
 
-### P29 · Two-phase architecture across the compile-time seam
+### P24 · Four enterprise API specs normalized into one command model
 
-### P30 · Three production environments unlocked by static compilation
+### P25 · Solving multi-segment Proto paths and GraphQL POST mutations
 
-### P31 · Four enterprise API specs normalized into one command model
+### P26 · Pinpoint exact file, line, and column across split $ref trees
 
-### P32 · Solving multi-segment Proto paths and GraphQL POST mutations
-
-### P33 · Pinpoint exact file, line, and column across split $ref trees
-
-### P34 · Compile-time Overlay: polish CLI UX without editing upstream specs
+### P27 · Compile-time Overlay: polish CLI UX without editing upstream specs
 An Overlay is a small YAML policy file beside your spec that reshapes commands during codegen.
 
-### P35 · Turn internal codenames into intuitive groups and hide plumbing
+### P28 · Turn internal codenames into intuitive groups and hide plumbing
 
-### P36 · Four input hurdles once a caller finds the right command
-Humans want fewer keystrokes, while AI requires zero ambiguity across every payload shape.
+### P29 · Split catch-all PATCH routes into locked verbs like close and reopen
 
-### P37 · Split catch-all PATCH routes into locked verbs like close and reopen
-
-### P38 · Replace UUID memorization with per-host contexts and safe name: lookup
+### P30 · Replace UUID memorization with per-host contexts and safe name: lookup
 Active org/project defaults isolate per host. 64-bit integer IDs decode without float64 precision loss.
 
-### P39 · Handle 200-field payloads with top-level flags plus --file and --set
+### P31 · Handle 200-field payloads with top-level flags plus --file and --set
 
-### P40 · What when one POST /apps/{id}/run expects different keys per app?
-Static OpenAPI only declares inputs: {type: object}, so compile-time flags cannot validate app-specific keys.
+### P32 · Same-module Schema preflight blocks bad dynamic payloads before POST
 
-### P41 · Same-module Schema preflight blocks bad dynamic payloads before POST
-
-### P42 · Three subtle details that build daily operator trust
+### P33 · Three subtle details that build daily operator trust
 
 ## Act IV · 2,500-Endpoint Scale & Day-2 Guardrails
 
-### P43 · Six production CLIs running across cloud, IAM, billing, and hybrid APIs
+### P34 · Six production CLIs running across cloud, IAM, billing, and hybrid APIs
 
-### P44 · Flat commands for one service, module namespaces for federations
+### P35 · Flat commands for one service, module namespaces for federations
 
-### P45 · Three credential storage tiers matched to every environment
+### P36 · Block inline plaintext secrets at entry and isolate stored credentials
 
-### P46 · Sensitive fields refuse inline CLI values before HTTP fires
+### P37 · Zero-trust auth flows and four transport security shields
 
-### P47 · Zero-trust auth flows and four transport security shields
+### P38 · Built-in guards for pagination, async jobs, retries, and partial failures
 
-### P48 · Built-in traffic guards for pagination, async jobs, and retries
+### P39 · Live SSE streams and atomic downloads built for both faces
 
-### P49 · Live SSE streams and atomic downloads built for both faces
+### P40 · Rung 1: save personal $1/$2 macros locally with snip
 
-### P50 · Warn clearly when remote 2xx succeeded but local disk save failed
+### P41 · Rung 2: chain linear API steps in cli.yaml with deliberate boundaries
 
-### P51 · Rung 1: save personal $1/$2 macros locally with snip
+### P42 · Rung 3: mount custom Go commands into the exact same catalog
 
-### P52 · Rung 2: chain routine multi-step API chores in cli.yaml
+### P43 · Rung 4: embed team troubleshooting runbooks and detect stale installs
 
-### P53 · Why declarative workflows stop strictly at linear API steps
+### P44 · Gate 1: local working tree for dev, Git SHA for release, strict overlays
 
-### P54 · Rung 3: mount custom Go commands into the exact same catalog
+### P45 · Gate 2: fail-closed contract checks and built-in binary self-audit
 
-### P55 · Rung 4: embed team troubleshooting runbooks and detect stale installs
-
-### P56 · Six months and 30 backend releases later: what silently rots
-Day-1 generation is easy. Three silent Day-2 failures break teams unless gated automatically.
-
-### P57 · Gate 1: local working tree for dev, Git SHA for release, strict overlays
-
-### P58 · Gate 2: fail-closed contract checks and built-in binary self-audit
-
-### P59 · The API compiles green, yet one doc edit broke AI search. Block it in CI.
+### P46 · The API compiles green, yet one doc edit broke AI search. Block it in CI.
 
 ## Act V · Ecosystem, Split Rubric & Quickstart
 
-### P60 · Choose by job: Dynamic CLIs vs SDK Suites vs Lathe
+### P47 · Choose by job: Dynamic CLIs vs SDK Suites vs Lathe
 
-### P61 · Pair SDK suites and Lathe from the exact same OpenAPI spec
+### P48 · Pair SDK suites and Lathe from the exact same OpenAPI spec
 
-### P62 · Path 1 (New apps): lathe init wires API, CLI, and CI from commit one
+### P49 · Two immediate entry paths: new apps and existing live APIs
 
-### P63 · Path 2 (Existing APIs): wrap live services with SHA-256 self-update
+### P50 · Path 3 (No spec yet): scan 16 web frameworks offline and read-only
 
-### P64 · Path 3 (No spec yet): scan 16 web frameworks offline and read-only
+### P51 · Path 4 (Try in 10 seconds): 15 verified open-source CLIs ready now
 
-### P65 · Path 4 (Try in 10 seconds): 15 verified open-source CLIs ready now
+### P52 · Install Skills into local coding agents without overwriting edits
 
-### P66 · Install Skills into local coding agents without overwriting edits
+### P53 · Open evaluation scores human ergonomics and AI accuracy separately
 
-### P67 · Open evaluation scores human ergonomics and AI accuracy separately
+### P54 · Three explicit non-goals keep Lathe core small and auditable
 
-### P68 · Three explicit non-goals keep Lathe core small and auditable
-
-### P69 · Apache 2.0 with an explicit license exception for generated code
-Commercial and closed-source repositories adopt Lathe with zero license contagion on generated outputs.
-
-### P70 · Maintain one API spec. Ship the terminal humans prefer and the contract agents trust.
+### P55 · Maintain one API spec. Ship the terminal humans prefer and the contract agents trust.
