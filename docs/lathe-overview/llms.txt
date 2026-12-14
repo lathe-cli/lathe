@@ -398,7 +398,39 @@ Each tool enforces its own safety boundary so teams can adopt one piece or run t
 
 [lathe-cli/lathe-scan Entry · Brownfield Discovery ✓ Offline & Read-Only✕ Never Runs Target Code Detects specs by content and extracts routes across 16 web frameworks from repos or .zip archives, emitting draft sources.yaml, report.json, and GAPS.md for human review.](https://github.com/lathe-cli/lathe-scan) [lathe-cli/kitup Distribution · Skill SDK npm · Go · Cargo · PyPI✕ No Remote Marketplace Powers <cli> skill install, --dry-run, status, and uninstall with local agent detection, SKILL.md validation, and .kitup.json overwrite protection.](https://github.com/lathe-cli/kitup) [lathe-cli/lathe-registry Distribution · Recipe Builds ✓ Pinned Inputs OnlymacOS · Linux · Win Accepts only pinned sources.yaml and cli.yaml recipes (never hand-edited code) and publishes cross-platform binaries with embedded Skills and static docs.](https://lathe-cli.github.io/lathe-registry/) [lathe-cli/cli-rubric Experimental v0 ✓ Evidence Before Scores✓ Human ≠ Agent Score Founding-stage open evaluation using shared public task packs across Lathe and external CLIs, keeping Human Score and Agent Score strictly separate (no official scores yet).](https://github.com/lathe-cli/cli-rubric)
 
-13 · BOUNDARIES & ADOPTERS
+13 · SDK GENERATORS VS. LATHE
+
+## SDK generators output code libraries. Lathe delivers a ready-to-run CLI.
+
+Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.
+
+| Stack Layer | SDK Generators (Cloudflare Forge · Fern · Stainless) | Lathe (Spec Compiler + Built-In Go Runtime) |
+| --- | --- | --- |
+| API Specs & Traceability | OpenAPI 3.x Input Reads OpenAPI files without locking upstream Git tags or recording spec commits. | ✓ 4 Specs + Embedded SHA Compiles Swagger 2, OpenAPI 3, Protobuf, and allowlisted GraphQL with embedded Git provenance. |
+| Delivered Artifact | Source Code Packages Emits language libraries, RPC bindings, or static MCP tools loaded all at once. | ✓ Static Binary + Skill Outputs one dependency-free Go binary with terminal commands, a JSON catalog, and an Agent Skill. |
+| Command Search & Write Preview | ✕ Handwritten by Team No CLI framework. Teams build intent search, schema lookup, and dry-run flags themselves. | ✓ Built Into Binary Agents search by intent, inspect one command schema on demand, and preview HTTP writes offline. |
+| Login & Credential Protection | ✕ Handwritten by Team Thin HTTP hooks only. Browser login, token refresh, and redirect stripping require custom code. | ✓ Built Into Binary Handles OAuth login, Cloudflare Access tokens, redirect header stripping, and blocks plain-text secret flags. |
+| Pagination, Async Jobs & Streams | ✕ Handwritten by Team Teams wire CLI pagination flags, background job waiting, live stream collection, and multi-call commands. | ✓ Built Into Binary Includes automatic page fetching, async job polling, SSE stream reduction, safe downloads, and API workflows. |
+
+### Real-World Split: Cloudflare Forge + cf
+
+Forge = Code Generatorcf = Separate Node.js CLI
+
+Cloudflare maintains a separate Node.js runtime in cloudflare/cf on top of Forge. Lathe packages both layers into one step for any API.
+
+### Use SDK Generators for Code Imports
+
+✓ Language Libraries✓ Custom Code Plugins
+
+Pick Forge, Fern, or Stainless when application developers import your API inside TypeScript, Python, or Go code.
+
+### Use or Pair Lathe for Terminal & Agents
+
+✓ Zero Runtime Code✓ Runs Beside SDKs
+
+Pick Lathe for terminal operators and AI agents. Teams can generate SDKs with Forge and the CLI with Lathe from one OpenAPI file.
+
+14 · BOUNDARIES & ADOPTERS
 
 ## Explicit product boundaries and verified public adopters
 
@@ -413,7 +445,7 @@ Keeping discovery, skill installation, recipe distribution, and evaluation in si
 
 [DaoCloud/daocloud-skills$ dce Swagger 2.0Agent Skill Wraps DaoCloud Enterprise REST APIs across product modules into one CLI and Skill.](https://github.com/DaoCloud/daocloud-skills) [langgenius/mosoo-connector$ mosoo OpenAPI 3GraphQL Generates the mosoo Agent API CLI and Skill across cloud, local, and self-hosted targets.](https://github.com/langgenius/mosoo-connector) [samzong/awire$ awirectl OpenAPI 3Bundled Skill Manages GitHub event routing to Feishu, Slack, and Telegram through a compiled CLI.](https://github.com/samzong/awire)
 
-14 · OPEN SOURCE & QUICK START
+15 · OPEN SOURCE & QUICK START
 
 ## Apache 2.0 open source, with a generated-output exception for downstream teams
 

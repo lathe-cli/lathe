@@ -601,9 +601,104 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="boundary" class="chapter tinted" data-rail-title="Boundaries & Adopters" data-rail-key="railBoundary">
+    <section id="sdk-generators" class="chapter tinted" data-rail-title="SDK Generators vs. Lathe" data-rail-key="railCodegen">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="bndEyebrow">13 · BOUNDARIES &amp; ADOPTERS</div>
+        <div class="eyebrow" data-copy="cgEyebrow">13 · SDK GENERATORS VS. LATHE</div>
+        <h2 data-copy="cgTitle">SDK generators output code libraries. Lathe delivers a ready-to-run CLI.</h2>
+        <p class="lede"><span data-copy="cgLede1">Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. </span><mark class="lede-accent" data-copy="cgLede2">Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.</mark></p>
+
+        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of SDK code generators and Lathe across five stack layers" data-label="cgRegionLabel">
+          <table class="ownership-matrix stack-compare">
+            <thead>
+              <tr>
+                <th data-copy="cgCol1">Stack Layer</th>
+                <th data-copy="cgCol2">SDK Generators (Cloudflare Forge · Fern · Stainless)</th>
+                <th data-copy="cgCol3">Lathe (Spec Compiler + Built-In Go Runtime)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" data-copy="cgR1Layer">API Specs &amp; Traceability</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1B1">OpenAPI 3.x Input</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Sdk">Reads OpenAPI files without locking upstream Git tags or recording spec commits.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1B2">✓ 4 Specs + Embedded SHA</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Lathe">Compiles Swagger 2, OpenAPI 3, Protobuf, and allowlisted GraphQL with embedded Git provenance.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR2Layer">Delivered Artifact</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2B1">Source Code Packages</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Sdk">Emits language libraries, RPC bindings, or static MCP tools loaded all at once.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2B2">✓ Static Binary + Skill</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Lathe">Outputs one dependency-free Go binary with terminal commands, a JSON catalog, and an Agent Skill.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR3Layer">Command Search &amp; Write Preview</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR3B1">✕ Handwritten by Team</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Sdk">No CLI framework. Teams build intent search, schema lookup, and dry-run flags themselves.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3B2">✓ Built Into Binary</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Lathe">Agents search by intent, inspect one command schema on demand, and preview HTTP writes offline.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR4Layer">Login &amp; Credential Protection</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR4B1">✕ Handwritten by Team</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Sdk">Thin HTTP hooks only. Browser login, token refresh, and redirect stripping require custom code.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4B2">✓ Built Into Binary</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Lathe">Handles OAuth login, Cloudflare Access tokens, redirect header stripping, and blocks plain-text secret flags.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR5Layer">Pagination, Async Jobs &amp; Streams</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR5B1">✕ Handwritten by Team</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Sdk">Teams wire CLI pagination flags, background job waiting, live stream collection, and multi-call commands.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5B2">✓ Built Into Binary</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Lathe">Includes automatic page fetching, async job polling, SSE stream reduction, safe downloads, and API workflows.</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="invariant-strip">
+          <article class="invariant-card">
+            <h3 data-copy="cgC1Title">Real-World Split: Cloudflare Forge + cf</h3>
+            <div class="ui-strip"><span class="ui-chip" data-copy="cgC1Chip1">Forge = Code Generator</span><span class="ui-chip" data-copy="cgC1Chip2">cf = Separate Node.js CLI</span></div>
+            <p data-copy="cgC1Body">Cloudflare maintains a separate Node.js runtime in cloudflare/cf on top of Forge. Lathe packages both layers into one step for any API.</p>
+          </article>
+          <article class="invariant-card">
+            <h3 data-copy="cgC2Title">Use SDK Generators for Code Imports</h3>
+            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC2Chip1">✓ Language Libraries</span><span class="ui-chip is-ok" data-copy="cgC2Chip2">✓ Custom Code Plugins</span></div>
+            <p data-copy="cgC2Body">Pick Forge, Fern, or Stainless when application developers import your API inside TypeScript, Python, or Go code.</p>
+          </article>
+          <article class="invariant-card">
+            <h3 data-copy="cgC3Title">Use or Pair Lathe for Terminal &amp; Agents</h3>
+            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC3Chip1">✓ Zero Runtime Code</span><span class="ui-chip is-ok" data-copy="cgC3Chip2">✓ Runs Beside SDKs</span></div>
+            <p data-copy="cgC3Body">Pick Lathe for terminal operators and AI agents. Teams can generate SDKs with Forge and the CLI with Lathe from one OpenAPI file.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="boundary" class="chapter" data-rail-title="Boundaries & Adopters" data-rail-key="railBoundary">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="bndEyebrow">14 · BOUNDARIES &amp; ADOPTERS</div>
         <h2 data-copy="bndTitle">Explicit product boundaries and verified public adopters</h2>
         <p class="lede"><span data-copy="bndLede">Keeping discovery, skill installation, recipe distribution, and evaluation in sibling repos keeps Lathe core small and auditable.</span></p>
 
@@ -661,9 +756,9 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="opensource" class="chapter" data-rail-title="Open Source" data-rail-key="railOss">
+    <section id="opensource" class="chapter tinted" data-rail-title="Open Source" data-rail-key="railOss">
       <div class="chapter-inner">
-        <div class="eyebrow" data-copy="ossEyebrow">14 · OPEN SOURCE &amp; QUICK START</div>
+        <div class="eyebrow" data-copy="ossEyebrow">15 · OPEN SOURCE &amp; QUICK START</div>
         <h2 data-copy="ossTitle">Apache 2.0 open source, with a generated-output exception for downstream teams</h2>
         <p class="lede"><span data-copy="ossLede">Code generated into your repository is excluded from Lathe's license obligations under LICENSE.</span></p>
 
