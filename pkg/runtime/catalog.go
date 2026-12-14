@@ -100,7 +100,7 @@ func BuildCatalog(root *cobra.Command, opts CatalogOptions) Catalog {
 	return Catalog{
 		CatalogSchemaVersion: CatalogSchemaVersion,
 		CLI:                  CatalogCLI{Name: opts.CLIName, Version: opts.CLIVersion, Capabilities: capabilities},
-		Output:               CatalogOutputFormats{DefaultFormat: "table", Formats: FormatterNames()},
+		Output:               CatalogOutputFormats{DefaultFormat: defaultCommandOutput(root), Formats: FormatterNames()},
 		Commands:             commands,
 	}
 }

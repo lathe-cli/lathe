@@ -211,8 +211,8 @@ func verifyEnvironmentVariables(m *config.Manifest) error {
 		return errors.New("manifest is nil")
 	}
 	pattern := regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	if !pattern.MatchString(m.CLI.HostEnv) || !pattern.MatchString(m.CLI.ConfigDirEnv) {
-		return errors.New("host and configuration environment variable names must be POSIX identifiers")
+	if !pattern.MatchString(m.CLI.HostEnv) || !pattern.MatchString(m.CLI.ConfigDirEnv) || !pattern.MatchString(m.CLI.OutputEnv()) {
+		return errors.New("host, configuration, and output environment variable names must be POSIX identifiers")
 	}
 	return nil
 }
@@ -452,10 +452,10 @@ func verifySkillInstall(root *cobra.Command, m *config.Manifest) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tempDir) }()
-	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "user", "--agent", "codex", "--dry-run", "--yes"); err != nil {
+	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "user", "--agent", "codex", "--dry-run", "--yes", "--json"); err != nil {
 		return errors.New("isolated Skill installation preview failed")
 	}
-	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "project", "--agent", "codex", "--yes"); err != nil {
+	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "project", "--agent", "codex", "--yes", "--json"); err != nil {
 		return errors.New("isolated Skill installation failed")
 	}
 	target := filepath.Join(tempDir, ".agents", "skills", skillName(m.CLI.Name))

@@ -102,6 +102,9 @@ func TestRunVerifyGeneratedJSON(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
+	for _, name := range append(agentOutputMarkers, "MYCTL_OUTPUT", "DEMO_OUTPUT") {
+		_ = os.Unsetenv(name)
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "auth" || os.Args[1] == "skill") {
 		root := NewApp(testManifest())
 		skillbundle.Mount(root, fstest.MapFS{"SKILL.md": {Data: []byte("---\nname: myctl\ndescription: Test CLI\n---\nUse myctl.\n")}}, ".")
@@ -294,7 +297,7 @@ func verifyReportHasCheck(report verifyReport, name string) bool {
 func TestVerifyEnvironmentVariables(t *testing.T) {
 	for _, env := range []string{"", "BAD-HOST", "1HOST", " HOST", "HOST=VALUE", "HÖST"} {
 		for _, host := range []bool{true, false} {
-			m := &config.Manifest{CLI: config.CLIInfo{HostEnv: "DEMO_HOST", ConfigDirEnv: "DEMO_CONFIG_DIR"}}
+			m := &config.Manifest{CLI: config.CLIInfo{Name: "demo", HostEnv: "DEMO_HOST", ConfigDirEnv: "DEMO_CONFIG_DIR"}}
 			if host {
 				m.CLI.HostEnv = env
 			} else {
@@ -308,7 +311,7 @@ func TestVerifyEnvironmentVariables(t *testing.T) {
 	if err := verifyEnvironmentVariables(nil); err == nil {
 		t.Error("accepted nil manifest")
 	}
-	if err := verifyEnvironmentVariables(&config.Manifest{CLI: config.CLIInfo{HostEnv: "_HOST_2", ConfigDirEnv: "demo_config"}}); err != nil {
+	if err := verifyEnvironmentVariables(&config.Manifest{CLI: config.CLIInfo{Name: "demo", HostEnv: "_HOST_2", ConfigDirEnv: "demo_config"}}); err != nil {
 		t.Fatal(err)
 	}
 }

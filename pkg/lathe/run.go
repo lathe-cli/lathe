@@ -32,7 +32,8 @@ func Run(opts RunOptions) int {
 }
 
 func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
-	format := errorOutputFormat(args)
+	defaultOutput, _ := defaultOutputFormat(nil)
+	format := runtime.ErrorOutputFormatWithDefault(args, defaultOutput)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	releaseInterruptOnCancel(ctx, stop)
@@ -45,6 +46,8 @@ func run(opts RunOptions, args []string, stdout, stderr io.Writer) int {
 		return runtime.FormatError(err, format, stderr)
 	}
 
+	defaultOutput, _ = defaultOutputFormat(m)
+	format = runtime.ErrorOutputFormatWithDefault(args, defaultOutput)
 	setVersionInfo(opts)
 
 	root := NewApp(m)
@@ -75,10 +78,6 @@ func releaseInterruptOnCancel(ctx context.Context, stop context.CancelFunc) {
 		<-ctx.Done()
 		stop()
 	}()
-}
-
-func errorOutputFormat(args []string) string {
-	return runtime.ErrorOutputFormat(args)
 }
 
 func setVersionInfo(opts RunOptions) {
