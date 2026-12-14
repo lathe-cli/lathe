@@ -64,6 +64,7 @@ var relevanceCases = []relevanceCase{
 	{"exact", "download invoice", "billing invoices download-invoice"},
 	{"exact", "cancel subscription", "billing subscriptions cancel-subscription"},
 	{"exact", "run", "jobs jobs run-job"},
+	{"exact", "user", "core users get-user"},
 
 	{"inflected", "revoking", "core tokens revoke-token"},
 	{"inflected", "revoked token", "core tokens revoke-token"},
@@ -85,9 +86,31 @@ var relevanceCases = []relevanceCase{
 	{"noisy", "show_user stray", "core users get-user"},
 	{"noisy", "cancel a running job", "jobs jobs cancel-job"},
 	{"noisy", "i want to list all widgets", "core widgets list-widgets"},
+	{"typo", "lsit invocies", "billing invoices list-invoices"},
+	{"typo", "cancel joob", "jobs jobs cancel-job"},
 }
 
-var relevanceNoMatch = []string{"doesnotexist", "zzzz", "quantum"}
+func TestSearchCatalog_QualifiedActionAndResource(t *testing.T) {
+	root := newRootWithModuleGroup()
+	mustBuild(t, root, "global-management", []CommandSpec{
+		{Group: "Users", Use: "list-user-groups", OperationID: "Users_ListUserGroups", Method: "GET", PathTpl: "/users/groups"},
+		{Group: "Users", Use: "list-users", Aliases: []string{"members"}, OperationID: "Users_ListUsers", Method: "GET", PathTpl: "/users"},
+		{Group: "Users", Use: "list-members", OperationID: "Users_ListMembers", Method: "GET", PathTpl: "/members"},
+		{Group: "Users", Use: "list-user-tokens", OperationID: "Users_ListUserTokens", Method: "GET", PathTpl: "/users/tokens"},
+	})
+	for query, want := range map[string]string{
+		"members":                            "global-management users list-users",
+		"global management list users":       "global-management users list-users",
+		"global management list user groups": "global-management users list-user-groups",
+		"global management lsit user toknes": "global-management users list-user-tokens",
+	} {
+		if paths := searchPaths(root, query); len(paths) == 0 || paths[0] != want {
+			t.Errorf("search %q = %v, want %s first", query, paths, want)
+		}
+	}
+}
+
+var relevanceNoMatch = []string{"doesnotexist", "zzzz", "quantum", "lost", "pets owner"}
 
 func searchPaths(root *cobra.Command, query string) []string {
 	results := SearchCatalog(root, query, SearchOptions{Limit: 10})

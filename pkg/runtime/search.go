@@ -34,6 +34,10 @@ func SearchCatalog(root *cobra.Command, query string, opts SearchOptions) []Sear
 		if results[i].Score != results[j].Score {
 			return results[i].Score > results[j].Score
 		}
+		readI, readJ := results[i].Command.Mutation == MutationRead, results[j].Command.Mutation == MutationRead
+		if readI != readJ {
+			return readI
+		}
 		return slices.Compare(results[i].Command.Path, results[j].Command.Path) < 0
 	})
 	if len(results) > limit {
@@ -47,6 +51,7 @@ type matchKind int
 const (
 	matchNone matchKind = iota
 	matchSubstring
+	matchTypo
 	matchStemPrefix
 	matchStemExact
 	matchPrefix
@@ -64,35 +69,34 @@ type searchField struct {
 }
 
 type searchView struct {
+	name        searchField
+	path        searchField
 	identity    []searchField
 	descriptive []searchField
 	fullPath    string
 	use         string
 	operationID string
-	shortcuts   []string
+	aliases     []string
 }
 
-// newSearchView precomputes the normalized tokens and stems of every searchable
-// field once per command, so scoring a query is plain slice comparison.
 func newSearchView(cmd CatalogCommand) searchView {
+	path := strings.Join(cmd.Path, " ")
 	view := searchView{
-		fullPath:    strings.ToLower(strings.Join(cmd.Path, " ")),
+		name:        newSearchField(cmd.Use, weightUse),
+		path:        newSearchField(path, weightPath),
+		fullPath:    strings.ToLower(path),
 		use:         strings.ToLower(cmd.Use),
 		operationID: strings.ToLower(cmd.OperationID),
 	}
-	for _, shortcut := range cmd.Shortcuts {
-		view.shortcuts = append(view.shortcuts, strings.ToLower(shortcut.Use))
-	}
-
 	view.identity = appendSearchField(view.identity, cmd.OperationID, weightOperationID)
-	view.identity = appendSearchField(view.identity, cmd.Use, weightUse)
 	for _, alias := range cmd.Aliases {
+		view.aliases = append(view.aliases, normalizeSearchText(alias))
 		view.identity = appendSearchField(view.identity, alias, weightAlias)
 	}
 	for _, shortcut := range cmd.Shortcuts {
+		view.aliases = append(view.aliases, normalizeSearchText(shortcut.Use))
 		view.identity = appendSearchField(view.identity, shortcut.Use, weightAlias)
 	}
-	view.identity = appendSearchField(view.identity, strings.Join(cmd.Path, " "), weightPath)
 	view.identity = appendSearchField(view.identity, cmd.HTTP.PathTemplate, weightPathTemplate)
 	for _, term := range cmd.SearchTerms {
 		view.identity = appendSearchField(view.identity, term, weightText)
@@ -122,24 +126,38 @@ const (
 	weightFlagHelp     = 10
 )
 
-func appendSearchField(fields []searchField, text string, weight int) []searchField {
+func newSearchField(text string, weight int) searchField {
 	tokens := searchTokens(text)
-	if len(tokens) == 0 {
+	return searchField{tokens: tokens, stems: stemTokens(tokens), weight: weight}
+}
+
+func appendSearchField(fields []searchField, text string, weight int) []searchField {
+	field := newSearchField(text, weight)
+	if len(field.tokens) == 0 {
 		return fields
 	}
-	return append(fields, searchField{tokens: tokens, stems: stemTokens(tokens), weight: weight})
+	return append(fields, field)
 }
 
 func scoreCatalogCommand(view searchView, tokens []string, stems []string, fullQuery string, normalizedQuery string) (int, bool) {
 	score := 0
+	nameScore := 0
 	matches := 0
 	identity := false
 	uncasedMatch := false
 	for i, token := range tokens {
-		best := 0
-		// Whether the token identifies the command is independent of which field
-		// scores highest: a stem hit on the operation ID still identifies it even
-		// when the summary spells the query verbatim and outscores it.
+		name := scoreField(view.name, token, stems[i])
+		path := scoreField(view.path, token, stems[i])
+		identity = identity || name > 0 || path > 0
+		if name == 0 && (len(tokens) > 1 || len(token) >= 5) {
+			name = scoreTypo(view.name, token)
+			if name == 0 && path == 0 {
+				path = scoreTypo(view.path, token)
+			}
+			identity = identity || len(tokens) == 1 && (name > 0 || path > 0)
+		}
+		nameScore += name
+		best := max(name, path)
 		for _, field := range view.identity {
 			if value := scoreField(field, token, stems[i]); value > 0 {
 				identity = true
@@ -160,17 +178,15 @@ func scoreCatalogCommand(view searchView, tokens []string, stems []string, fullQ
 	if matches == 0 || (!identity && !uncasedMatch && matches < 2) {
 		return 0, false
 	}
-	// Covering more of the query beats scoring higher on part of it: "creating
-	// tokens" must rank create-token above list-tokens, which only matches the
-	// noun. Unmatched noise tokens scale every candidate equally, so they shift
-	// no ordering.
+	if len(view.name.tokens) > 0 {
+		score += min(weightUse, nameScore/len(view.name.tokens))
+	}
 	score = score * matches / len(tokens)
 	if fullQuery == view.fullPath || fullQuery == view.operationID || fullQuery == view.use ||
 		normalizedQuery == normalizeSearchText(view.fullPath) ||
 		normalizedQuery == normalizeSearchText(view.operationID) ||
 		normalizedQuery == normalizeSearchText(view.use) ||
-		slices.Contains(view.shortcuts, fullQuery) ||
-		slices.Contains(view.shortcuts, normalizedQuery) {
+		slices.Contains(view.aliases, normalizedQuery) {
 		score += 100
 	}
 	return score, true
@@ -188,6 +204,51 @@ func scoreField(field searchField, token string, stem string) int {
 		}
 	}
 	return scaleWeight(field.weight, best)
+}
+
+func scoreTypo(field searchField, token string) int {
+	for _, word := range field.tokens {
+		if matchesTypo(word, token) {
+			return scaleWeight(field.weight, matchTypo)
+		}
+	}
+	return 0
+}
+
+func matchesTypo(a, b string) bool {
+	if len(a) < len(b) {
+		a, b = b, a
+	}
+	if len(a) < 4 || len(b) < 3 || len(a)-len(b) > 1 || !asciiWord(a) || !asciiWord(b) {
+		return false
+	}
+	for i := range len(b) {
+		if a[i] == b[i] {
+			continue
+		}
+		if len(a) != len(b) {
+			if a[i+1:] == b[i:] {
+				return true
+			}
+			if a[len(b)] != 's' {
+				return false
+			}
+			a = a[:len(b)]
+		} else if a[i+1:] == b[i+1:] {
+			return true
+		}
+		return i+1 < len(b) && a[i] == b[i+1] && a[i+1] == b[i] && a[i+2:] == b[i+2:]
+	}
+	return len(a) != len(b)
+}
+
+func asciiWord(s string) bool {
+	for i := range len(s) {
+		if s[i] < 'a' || s[i] > 'z' {
+			return false
+		}
+	}
+	return true
 }
 
 func matchToken(candidate string, candidateStem string, token string, stem string) matchKind {
@@ -223,6 +284,8 @@ func scaleWeight(weight int, kind matchKind) int {
 		return weight * 45 / 100
 	case matchStemPrefix:
 		return weight * 28 / 100
+	case matchTypo:
+		return weight * 24 / 100
 	case matchSubstring:
 		return weight * 10 / 100
 	default:
