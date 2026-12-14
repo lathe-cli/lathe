@@ -201,10 +201,21 @@ if `dry_run.mode` is `http_preview`; if preview is unavailable, obtain
 explicit user confirmation before execution. Generated Skill files explain
 this loop but never override the catalog.
 
-Search supports keyword containment for uncased-script text such as Chinese,
-Japanese, and Thai, including combining marks. These matches score below
-exact tokens, prefixes, and English stems. Latin infix matches remain excluded;
-no language configuration is required.
+Search favors matches that cover more of the command name. An exact alias
+or shortcut also gets a bonus. At equal scores, read operations come first.
+
+Search can match a word in a command name or path after one insertion,
+deletion, substitution, or adjacent letter swap. Only ASCII letters qualify.
+A one-word query needs at least five letters. In longer queries, both
+words in a comparison need at least three letters, and one needs at least four.
+For example, `search "lsit invocies"` can find `list-invoices`.
+Exact words, prefixes, and English stems carry more weight than typos in the same field.
+
+Search also matches text within words in uncased scripts such as Chinese,
+Japanese, and Thai, including combining marks. These matches need no language
+configuration and score below exact words, prefixes, and English stems.
+Search excludes Latin infix matches. Search does not translate queries.
+Use `search_terms` for project vocabulary in another language.
 
 ## HTTP redirects
 
