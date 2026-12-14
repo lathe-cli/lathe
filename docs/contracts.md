@@ -66,6 +66,11 @@ command overlays compile these paths into `CommandSpec.GroupPath`. Raw source
 tags keep their existing command token. Existing single-segment group names
 keep their command paths and help behavior.
 
+For hand-written `CommandSpec` values, an unset `GroupPath` makes `/` in `Group`
+a path separator. Set a single-element `GroupPath` to preserve a literal command
+token: `Group: "Legacy/Tag", GroupPath: []string{"legacy/tag"}`. The token must
+match the lowercase first whitespace-separated word of `Group`.
+
 Each new path segment accepts ASCII letters, digits, dots, underscores, and
 hyphens. Empty segments, `.` and `..`, leading hyphens, and other characters
 fail generation. Leading, trailing, and repeated slashes also fail.
