@@ -1,16 +1,14 @@
 package openapi3
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/backends/document"
-	"gopkg.in/yaml.v3"
+	"github.com/lathe-cli/lathe/internal/diagnostic"
 )
 
 type oas3Doc struct {
@@ -31,7 +29,6 @@ type serverVariable struct {
 }
 
 type components struct {
-	Parameters      map[string]*parameter              `json:"parameters,omitempty" yaml:"parameters,omitempty"`
 	Schemas         map[string]*schemaNode             `json:"schemas,omitempty" yaml:"schemas,omitempty"`
 	SecuritySchemes map[string]document.SecurityScheme `json:"securitySchemes,omitempty" yaml:"securitySchemes,omitempty"`
 }
@@ -63,10 +60,11 @@ type operation struct {
 	serverBasePath string
 	pathParams     []parameter
 	exposed        bool
+	position       diagnostic.Position
+	sourceSchemes  map[string]document.SecurityScheme
 }
 
 type parameter struct {
-	Ref           string      `json:"$ref,omitempty" yaml:"$ref,omitempty"`
 	Name          string      `json:"name" yaml:"name"`
 	In            string      `json:"in" yaml:"in"`
 	Required      bool        `json:"required" yaml:"required"`
@@ -178,17 +176,8 @@ func resolveServerBasePath(servers []server, module, origin string) string {
 	return basePath
 }
 
-func unmarshalAuto(path string, data []byte, v any) error {
-	ext := strings.ToLower(filepath.Ext(path))
-	switch ext {
-	case ".yaml", ".yml":
-		return yaml.Unmarshal(data, v)
-	default:
-		return json.Unmarshal(data, v)
-	}
-}
-
-func mergeDoc(dst, add *oas3Doc, paths map[operationPath]map[string]*operation, module, origin string) error {
+func mergeDoc(dst, add *oas3Doc, paths map[operationPath]map[string]*operation, module, origin string) diagnostic.Collection {
+	var diags diagnostic.Collection
 	dst.Tags = document.MergeTags(dst.Tags, add.Tags, module, origin)
 	if add.Components != nil {
 		if dst.Components == nil {
@@ -214,11 +203,12 @@ func mergeDoc(dst, add *oas3Doc, paths map[operationPath]map[string]*operation, 
 				paths[key] = map[string]*operation{}
 			}
 			if _, exists := paths[key][pair.method]; exists {
-				return fmt.Errorf("%s: duplicate %s %s with base path %q in %s", module, pair.method, path, key.basePath, origin)
+				diags.Add(pair.op.position, "duplicate %s %s with base path %q", pair.method, path, key.basePath)
+				continue
 			}
 			pair.op.pathParams = item.Parameters
 			paths[key][pair.method] = pair.op
 		}
 	}
-	return nil
+	return diags
 }
