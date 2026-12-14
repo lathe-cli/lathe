@@ -11,6 +11,7 @@ import (
 
 	"github.com/lathe-cli/lathe/internal/codegen/backends/document"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
+	"github.com/lathe-cli/lathe/internal/diagnostic"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 )
 
@@ -25,31 +26,43 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 			allowedOperationIDs[operationID] = true
 		}
 	}
-	for _, rel := range src.OpenAPI3.Files {
+	var diags, deferred diagnostic.Collection
+	for index, rel := range src.OpenAPI3.Files {
 		p := filepath.Join(syncDir, rel)
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", p, err)
 		}
-		var doc oas3Doc
-		if err := unmarshalAuto(p, data, &doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", p, err)
+		root, readDiags := document.Read(p, data)
+		diags = append(diags, readDiags...)
+		if len(readDiags) != 0 {
+			continue
 		}
-		applyServerBasePaths(&doc, src.Name, p, src.BasePath)
-		applyEffectiveSecurity(&doc)
-		selectExposedOperations(&doc, src.OpenAPI3.Expose, allowedOperationIDs, matchedOperationIDs, matchedTags)
-		if err := resolveDocumentParameters(&doc); err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", src.Name, p, err)
+		doc, parseDiags, skipped := parseDocument(root, src.OpenAPI3.Expose)
+		diags = append(diags, parseDiags...)
+		deferred = append(deferred, skipped...)
+		if len(parseDiags) != 0 {
+			continue
 		}
-		if err := mergeDoc(all, &doc, paths, src.Name, p); err != nil {
-			return nil, err
-		}
+		materializeParameterSchemas(doc)
+		isolateDocumentSchemas(doc, all, index)
+		applyServerBasePaths(doc, src.Name, p, src.BasePath)
+		applyEffectiveSecurity(doc)
+		selectExposedOperations(doc, src.OpenAPI3.Expose, allowedOperationIDs, matchedOperationIDs, matchedTags)
+		diags = append(diags, mergeDoc(all, doc, paths, src.Name, p)...)
+	}
+	if len(diags) != 0 {
+		return nil, diags
 	}
 	mod := toRawIR(src.Name, all, paths)
 	if src.OpenAPI3.Expose == nil {
 		return mod, nil
 	}
-	return filterExposedOperations(src.Name, mod, src.OpenAPI3.Expose, matchedOperationIDs, matchedTags)
+	filtered, err := filterExposedOperations(src.Name, mod, src.OpenAPI3.Expose, matchedOperationIDs, matchedTags)
+	if err != nil && len(deferred) != 0 {
+		return nil, fmt.Errorf("%w\n%v", err, deferred)
+	}
+	return filtered, err
 }
 
 func selectExposedOperations(doc *oas3Doc, expose *sourceconfig.OpenAPIExpose, allowed map[string]bool, matched map[string]int, matchedTags map[string]bool) {
@@ -104,9 +117,7 @@ func toRawIR(name string, doc *oas3Doc, paths map[operationPath]map[string]*oper
 		Name:    name,
 		Schemas: map[string]*rawir.RawSchema{},
 	}
-	var schemes map[string]document.SecurityScheme
 	if doc.Components != nil {
-		schemes = doc.Components.SecuritySchemes
 		for k, v := range doc.Components.Schemas {
 			mod.Schemas[k] = convertSchema(v)
 		}
@@ -124,7 +135,7 @@ func toRawIR(name string, doc *oas3Doc, paths map[operationPath]map[string]*oper
 			if op == nil || !op.exposed {
 				continue
 			}
-			mod.Operations = append(mod.Operations, convertOp(op, method, path.path, op.pathParams, doc.Security, schemes))
+			mod.Operations = append(mod.Operations, convertOp(op, method, path.path, op.pathParams, doc.Security, op.sourceSchemes))
 		}
 	}
 	return mod

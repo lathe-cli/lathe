@@ -675,17 +675,27 @@ These errors exit 1. Do not blindly retry the request.
 
 ### Parameter Serialization
 
-OpenAPI 3 path-level and operation-level parameters accept local
-`#/components/parameters/...` references. Referenced parameters use the same
-flags and serialization as inline parameters. An operation-level parameter
-overrides a path-level parameter with the same name and location.
+OpenAPI 3 operations accept local `#/components/parameters/...`,
+`#/components/requestBodies/...`, `#/components/responses/...`, and
+`#/components/pathItems/...` references. Referenced objects produce the same
+command metadata as inline objects. Inline Path Item fields replace the same
+fields from the referenced Path Item. Operation-level parameters override
+path-level parameters with the same name and location.
 Each input document resolves references against its own components before
 documents are merged. Reference chains and JSON Pointer escapes are supported.
 Missing targets, cycles, invalid targets, and external references fail generation
 for exposed operations. Unused components and excluded operations are not resolved.
 Reference resolution does not fetch remote documents or read other files.
+If a Path Item reference fails and none of its available operations match the
+selectors, generation omits that path. Failed selectors include the deferred
+reference errors.
 
-Regenerate and rebuild a CLI to include previously omitted referenced parameters.
+Structural and reference errors are reported together with source file, line,
+and column when source nodes are available. Syntax errors retain the parser's
+available location information. YAML tokens such as `NO`, `off`, `on`, `yes`,
+and `no` remain strings. Boolean fields accept YAML 1.2 Core boolean values.
+
+Regenerate and rebuild a CLI to include previously omitted referenced metadata.
 Required parameters then require values from the caller. A schema `const` does
 not supply a default flag value. For example, pass `--connect-protocol-version 1`
 when that header is required and has no declared default.

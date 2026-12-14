@@ -1,15 +1,13 @@
 package openapi3
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/backends/document"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
-	"gopkg.in/yaml.v3"
+	"github.com/lathe-cli/lathe/internal/diagnostic"
 )
 
 type schemaNode struct {
@@ -61,67 +59,19 @@ func (t *schemaType) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (t *schemaType) UnmarshalYAML(value *yaml.Node) error {
-	if value == nil || value.Tag == "!!null" {
-		*t = schemaType{}
-		return nil
-	}
-
-	var single string
-	if err := value.Decode(&single); err == nil {
-		t.Value = single
-		t.Nullable = false
-		return nil
-	}
-
-	var many []string
-	if err := value.Decode(&many); err != nil {
-		return fmt.Errorf("schema type must be string or string array: %w", err)
-	}
-	primary, err := primarySchemaType(many)
-	if err != nil {
-		return err
-	}
-	t.Value = primary
-	t.Nullable = primary != "null" && slices.Contains(many, "null")
-	return nil
-}
-
-func (p *schemaAdditionalProperties) UnmarshalJSON(data []byte) error {
-	data = bytes.TrimSpace(data)
-	if bytes.Equal(data, []byte("true")) || bytes.Equal(data, []byte("false")) {
-		p.Schema = nil
-		return json.Unmarshal(data, &p.Allowed)
-	}
-	if len(data) == 0 || data[0] != '{' {
-		return fmt.Errorf("additionalProperties must be a boolean or schema")
-	}
-	var schema schemaNode
-	if err := json.Unmarshal(data, &schema); err != nil {
-		return err
-	}
-	p.Allowed = false
-	p.Schema = &schema
-	return nil
-}
-
-func (p *schemaAdditionalProperties) UnmarshalYAML(value *yaml.Node) error {
-	if value == nil || value.Tag == "!!null" {
-		return fmt.Errorf("additionalProperties must be a boolean or schema")
-	}
-	var allowed bool
-	if err := value.Decode(&allowed); err == nil {
+func (p *schemaAdditionalProperties) UnmarshalDocument(value *document.Node) diagnostic.Collection {
+	if allowed, ok := value.Value.(bool); ok {
 		p.Allowed = allowed
 		p.Schema = nil
 		return nil
 	}
-	var schema schemaNode
-	if err := value.Decode(&schema); err != nil {
-		return fmt.Errorf("additionalProperties must be a boolean or schema: %w", err)
+	if value.Fields() == nil {
+		var diags diagnostic.Collection
+		diags.Add(value.Position, "additionalProperties must be a boolean or schema")
+		return diags
 	}
-	p.Allowed = false
-	p.Schema = &schema
-	return nil
+	p.Schema = &schemaNode{}
+	return document.Decode(value, p.Schema)
 }
 
 func primarySchemaType(types []string) (string, error) {
@@ -170,8 +120,8 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 		Enum:        document.Strings(s.Enum),
 	}
 	if s.Ref != "" {
-		if strings.HasPrefix(s.Ref, oas3RefPrefix) {
-			out.Ref = rawir.RefPrefix + s.Ref[len(oas3RefPrefix):]
+		if name, err := referenceName(s.Ref, "schemas"); err == nil {
+			out.Ref = rawir.RefPrefix + name
 		} else {
 			out.Ref = s.Ref
 		}
