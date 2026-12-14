@@ -858,6 +858,8 @@ The names below are defaults.
 Generated list commands with pagination metadata expose `--all` to collect
 pages and `--max-pages` to cap the number of requests.
 Read `output.pagination.strategy` to see how the command advances.
+If an API only accepts a page size, the command keeps the size flag
+and omits `--all` and `--max-pages`.
 
 With `page`, `--all` advances one page at a time. With `offset`, it advances
 by the number of items returned. Both strategies honor the starting value

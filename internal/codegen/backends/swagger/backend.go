@@ -90,6 +90,7 @@ type schemaNode struct {
 	Properties           map[string]*schemaNode      `json:"properties,omitempty"`
 	Required             []string                    `json:"required,omitempty"`
 	Items                *schemaNode                 `json:"items,omitempty"`
+	AllOf                []*schemaNode               `json:"allOf,omitempty"`
 	AdditionalProperties *schemaAdditionalProperties `json:"additionalProperties,omitempty"`
 }
 
@@ -350,6 +351,9 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 	}
 	if s.Items != nil {
 		out.Items = convertSchema(s.Items)
+	}
+	for _, child := range s.AllOf {
+		out.ResponseAllOf = append(out.ResponseAllOf, convertSchema(child))
 	}
 	if s.AdditionalProperties != nil {
 		out.AdditionalProperties = &rawir.RawAdditionalProperties{

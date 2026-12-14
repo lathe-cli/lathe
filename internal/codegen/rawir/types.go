@@ -97,6 +97,7 @@ type RawSchema struct {
 	AnyOf                []*RawSchema             `json:",omitempty"`
 	OneOf                []*RawSchema             `json:",omitempty"`
 	AllOf                []*RawSchema             `json:",omitempty"`
+	ResponseAllOf        []*RawSchema             `json:",omitempty"`
 	AdditionalProperties *RawAdditionalProperties `json:",omitempty"`
 }
 

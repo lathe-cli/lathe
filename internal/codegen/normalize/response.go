@@ -37,7 +37,7 @@ func applyRawOutputHints(spec *runtime.CommandSpec, hints *rawir.RawOutputHints)
 }
 
 func responseShape(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) *rawir.RawSchema {
-	if schema == nil || schema.Ref == "" && len(schema.AllOf) == 0 {
+	if schema == nil || schema.Ref == "" && len(schema.AllOf) == 0 && len(schema.ResponseAllOf) == 0 {
 		return schema
 	}
 	shape := &rawir.RawSchema{Properties: map[string]*rawir.RawSchema{}}
@@ -48,6 +48,7 @@ func responseShape(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) *r
 			return
 		}
 		seen[s] = true
+		s = responseComposition(s)
 		if shape.Type == "" {
 			shape.Type = s.Type
 		}
@@ -90,7 +91,7 @@ func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema) (string, s
 			return key, items.Ref
 		}
 	}
-	hasDiagnostics := s.Properties["result"] != nil || arrayItems("errors") != nil && arrayItems("messages") != nil
+	hasDiagnostics := arrayItems("errors") != nil && arrayItems("messages") != nil
 	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
 		if hasDiagnostics && (key == "errors" || key == "messages") {
 			continue
@@ -348,7 +349,7 @@ func derivePagination(op rawir.RawOperation, schema *rawir.RawSchema) *runtime.P
 			limitParam = p.Name
 		}
 	}
-	if tokenParam == "" && limitParam == "" {
+	if tokenParam == "" {
 		return nil
 	}
 

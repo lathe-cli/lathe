@@ -7,9 +7,21 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
+func responseComposition(s *rawir.RawSchema) *rawir.RawSchema {
+	if s == nil || len(s.ResponseAllOf) == 0 {
+		return s
+	}
+	response := *s
+	response.AllOf = s.ResponseAllOf
+	return &response
+}
+
 func runtimeSchema(s *rawir.RawSchema, defs map[string]*rawir.RawSchema, visited map[string]bool, request bool) *runtime.SchemaSpec {
 	if s == nil {
 		return nil
+	}
+	if !request {
+		s = responseComposition(s)
 	}
 	if s.Ref != "" && !visited[s.Ref] {
 		if resolved := rawir.Resolve(s, defs); resolved != nil {
