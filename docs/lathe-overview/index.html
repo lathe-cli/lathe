@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#154c79">
   <title>Lathe Overview</title>
   <meta name="description" content="Compile OpenAPI, Swagger, Protobuf, and curated GraphQL API specs into one inspectable CLI, machine catalog, and Agent Skill.">
-  <meta name="lathe-snapshot-commit" content="a07bbdbd9c64cde885b68364caf80d8dcd41f6b1">
+  <meta name="lathe-snapshot-commit" content="f42c1ba256dcd07dbdeddccd3902971f615a8f5b">
   <meta property="og:title" content="Lathe Overview">
   <meta property="og:description" content="Compile API specifications into one inspectable CLI for humans and AI agents.">
   <meta property="og:type" content="website">
@@ -290,6 +290,7 @@
           <pre class="gate-terminal" aria-label="Overlay and workflow declarative YAML example"><span class="term-dim"># overlays/console.yaml: compile-time command polish</span>
 <span class="term-accent">commands:</span>
   <span class="term-blue">list-resources:</span>
+    <span class="term-accent">group:</span> iam/roles
     <span class="term-accent">params:</span>
       organization_id: { context: organization }
     <span class="term-accent">output:</span>
@@ -319,8 +320,8 @@
           <div class="stack-notes">
             <article class="stack-note">
               <h3 data-copy="pol1Title">Codegen-Time Overlays</h3>
-              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="pol1C1">✓ Aliases &amp; Shortcuts</span><span class="ui-chip is-ok" data-copy="pol1C2">✓ Active Contexts</span><span class="ui-chip is-ok" data-copy="pol1C3">✓ Typed Body Flags</span></div>
-              <p data-copy="pol1Body">Add root shortcuts, search synonyms, and HTTP known_errors diagnostics, bind per-host contexts, format currency or count columns, and append platform guides via skill.include.</p>
+              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="pol1C1">✓ Nested Groups &amp; Presets</span><span class="ui-chip is-ok" data-copy="pol1C2">✓ Name-to-ID Lookup</span><span class="ui-chip is-ok" data-copy="pol1C3">✓ Contexts &amp; Formatters</span></div>
+              <p data-copy="pol1Body">Group nested resources, split endpoints into fixed-body shortcuts, resolve name: inputs via GET lookups, bind host contexts, and format currency or count columns.</p>
             </article>
             <article class="stack-note">
               <h3 data-copy="pol2Title">Linear API Workflows</h3>
@@ -330,7 +331,7 @@
             <article class="stack-note">
               <h3 data-copy="pol3Title">Deliberate Workflow Boundary</h3>
               <div class="ui-strip"><span class="ui-chip is-no" data-copy="pol3C1">✕ No Shell</span><span class="ui-chip is-no" data-copy="pol3C2">✕ No Loops</span><span class="ui-chip is-no" data-copy="pol3C3">✕ No Local IO</span></div>
-              <p data-copy="pol3Body">Workflows stay API-only and fail-fast without rollback. Imperative shell or interactive flows belong in ordinary Go code.</p>
+              <p data-copy="pol3Body">Workflows stay API-only and stop on the first error without rollback. Register custom Go commands with lathe.WithCommands so they stay in the catalog.</p>
             </article>
           </div>
         </div>
@@ -363,7 +364,7 @@
                 <h3 data-copy="lifeS3Title">03 · Mount Compiled Packages</h3>
                 <span class="lifecycle-path">cmd/&lt;cli&gt;/main.go</span>
               </div>
-              <p data-copy="lifeS3Body">Pass generated.Mount into lathe.Run. Keep internal/generated/ and skills/&lt;cli&gt;/ read-only outputs of the compiler.</p>
+              <p data-copy="lifeS3Body">Pass generated.Mount into lathe.Run, or wrap it with lathe.WithCommands for custom leaves. Keep internal/generated/ and skills/&lt;cli&gt;/ read-only.</p>
             </article>
             <article class="lifecycle-step">
               <div class="lifecycle-step-head">
@@ -436,7 +437,7 @@
           <article class="contract-card">
             <div class="contract-head">
               <h3 data-copy="con1Title">Compiler-Runtime Mount Check</h3>
-              <span class="contract-ver">SchemaVersion 25</span>
+              <span class="contract-ver">SchemaVersion 27</span>
             </div>
             <p data-copy="con1Body">runtime.AssertSchema requires exact equality when generated modules mount. Outdated modules fail closed with a lathe codegen instruction.</p>
           </article>
@@ -444,9 +445,9 @@
           <article class="contract-card">
             <div class="contract-head">
               <h3 data-copy="con2Title">Agent Capability Catalog</h3>
-              <span class="contract-ver">CatalogSchemaVersion 32</span>
+              <span class="contract-ver">CatalogSchemaVersion 34</span>
             </div>
-            <p data-copy="con2Body">commands, commands show, commands schema, and search expose &lt;in&gt;:&lt;name&gt; wire keys, resolved control flags, set_only_fields, and auth alternatives.</p>
+            <p data-copy="con2Body">commands, commands show, commands schema, and search expose &lt;in&gt;:&lt;name&gt; wire keys, shortcut body.preset fields, flags[].resolve lookups, and custom commands.</p>
           </article>
 
           <article class="contract-card">
@@ -516,7 +517,7 @@
         <div class="cap-matrix">
           <div class="cap-cell tone-blue">
             <div class="cap-head"><span class="cap-name" data-copy="cap01T">Intent Search</span></div>
-            <div class="cap-sub" data-copy="cap01S">English stems + CJK + synonyms</div>
+            <div class="cap-sub" data-copy="cap01S">Stems, typo tolerance, CJK &amp; synonyms</div>
           </div>
           <div class="cap-cell tone-blue">
             <div class="cap-head"><span class="cap-name" data-copy="cap02T">Command Detail</span></div>
