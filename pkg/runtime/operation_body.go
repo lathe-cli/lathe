@@ -46,12 +46,32 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 	if input.HasFile && (hasSets || len(flagFields) > 0) {
 		return nil, bodyUsageDetail("--%[1]s cannot be combined with --%[2]s, --%[3]s, or body flags")
 	}
-	if len(flagFields) > 0 || (hasJSONBodyFlags(s.Params) && hasSets) {
+	if len(s.RequestBody.Preset) > 0 || len(flagFields) > 0 || (hasJSONBodyFlags(s.Params) && hasSets) {
+		if input.HasFile {
+			value, err := decodeNumberPreserving(input.FileBody)
+			object, ok := value.(map[string]any)
+			if err != nil || !ok {
+				return nil, bodyUsageDetail("--%[1]s must contain a JSON object")
+			}
+			flagBody = object
+		}
 		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s; --%[2]s and --%[3]s only support JSON request bodies", s.RequestBody.MediaType)
 		}
 		if err := mergeJSONBodySets(flagBody, flagFields, input.BodySets, input.BodyStringSets, input.bodyValues...); err != nil {
 			return nil, err
+		}
+		if len(s.RequestBody.Preset) > 0 {
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(s.RequestBody.Preset, &fields); err != nil {
+				return nil, err
+			}
+			for key, value := range fields {
+				if _, exists := flagBody[key]; exists {
+					return nil, bodyUsageDetail("shortcut fixes body field %[4]q", key)
+				}
+				flagBody[key] = value
+			}
 		}
 		return json.Marshal(flagBody)
 	}

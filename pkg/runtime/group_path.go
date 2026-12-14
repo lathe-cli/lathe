@@ -49,7 +49,9 @@ func ValidateCommandGroups(specs []CommandSpec, reserved []string) error {
 	}
 	for _, spec := range specs {
 		for _, shortcut := range spec.Shortcuts {
-			blocked[strings.ToLower(shortcut.Use)] = true
+			if shortcut.Scope == "" {
+				blocked[strings.ToLower(shortcut.Use)] = true
+			}
 		}
 	}
 	for _, spec := range specs {
@@ -104,6 +106,19 @@ func ValidateCommandGroups(specs []CommandSpec, reserved []string) error {
 			}
 			if previous, ok := leaves[path]; ok && previous != i {
 				return fmt.Errorf("command path or alias %q conflicts between %q and %q", path, specs[previous].Use, spec.Use)
+			}
+			leaves[path] = i
+		}
+	}
+	for i, spec := range specs {
+		for _, sc := range spec.Shortcuts {
+			if sc.Scope != "group" {
+				continue
+			}
+			path := strings.Join(spec.GroupSegments(), " ") + " " + sc.Use
+			_, leaf := leaves[path]
+			if leaf || groups[path] != "" {
+				return fmt.Errorf("shortcut %q conflicts with another command", path)
 			}
 			leaves[path] = i
 		}

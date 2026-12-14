@@ -154,7 +154,9 @@ func buildGeneratedApp(cfg *sourceconfig.Config, overlays map[string]overlay.Mod
 		}
 		for _, spec := range specs {
 			for _, shortcut := range spec.Shortcuts {
-				shortcutRootNames = append(shortcutRootNames, shortcut.Use)
+				if shortcut.Scope == "" {
+					shortcutRootNames = append(shortcutRootNames, shortcut.Use)
+				}
 			}
 		}
 		specs = render.RewriteCommandExamples(manifest.CLI.Name, cliName, specs, flat)

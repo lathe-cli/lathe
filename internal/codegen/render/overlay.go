@@ -93,7 +93,23 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 			if err := validateArguments(merged[i], overrides[i].Params); err != nil {
 				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
 			}
-			applyCommandOverride(&merged[i], overrides[i])
+			if err := applyCommandOverride(&merged[i], overrides[i]); err != nil {
+				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
+			}
+		}
+	}
+	for _, spec := range merged {
+		for _, param := range spec.Params {
+			if r := param.Resolve; r != nil {
+				source, count := operationByID(merged, r.OperationID)
+				if count != 1 || r.OperationID == "" {
+					return nil, fmt.Errorf("resolve operation_id %q is missing or ambiguous", r.OperationID)
+				}
+				r.Operation = *source
+				if err := r.Validate(spec, param); err != nil {
+					return nil, fmt.Errorf("command %q param %q: %w", spec.Use, param.Name, err)
+				}
+			}
 		}
 	}
 	if err := validateOverlayCommandNames(merged); err != nil {
@@ -278,7 +294,7 @@ func setString(dst *string, value string) {
 	}
 }
 
-func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) {
+func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) error {
 	setString(&spec.Use, override.Use)
 	setString(&spec.Short, override.Short)
 	setString(&spec.Long, override.Long)
@@ -309,7 +325,11 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 		spec.Aliases = append(spec.Aliases, override.Aliases...)
 	}
 	for _, shortcut := range override.Shortcuts {
-		spec.Shortcuts = append(spec.Shortcuts, runtime.CommandShortcut{
+		raw, err := shortcutBody(shortcut.Body)
+		if err != nil {
+			return fmt.Errorf("shortcut %q: %w", shortcut.Use, err)
+		}
+		spec.Shortcuts = append(spec.Shortcuts, runtime.CommandShortcut{Scope: shortcut.Scope, Body: raw,
 			Use:    shortcut.Use,
 			Params: copyStringMap(shortcut.Params),
 		})
@@ -330,6 +350,10 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 		j, count := paramByNameOrFlag(params, key)
 		if count != 1 {
 			continue
+		}
+		if r := po.Resolve; r != nil {
+			spec.Params[j].Resolve = &runtime.ResolutionSpec{Lookup: runtime.Lookup(*r)}
+			spec.Params[j].Help += " Use name:<name> to look up an ID. Preview skips the lookup."
 		}
 		setString(&spec.Params[j].Flag, po.Flag)
 		setString(&spec.Params[j].Argument, po.Argument)
@@ -383,6 +407,7 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 		}
 		spec.Output.Streaming.Policy = policy
 	}
+	return nil
 }
 
 func runtimeCommandExample(example overlay.Example) runtime.CommandExample {

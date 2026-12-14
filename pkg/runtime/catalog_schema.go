@@ -1,6 +1,8 @@
 package runtime
 
-const CatalogSchemaVersion = 33
+import "encoding/json"
+
+const CatalogSchemaVersion = 34
 
 const DefaultSearchLimit = 20
 
@@ -57,6 +59,7 @@ type CatalogOutputFormats struct {
 }
 
 type CatalogCommand struct {
+	Shortcut         bool     `json:"shortcut,omitempty"`
 	Arguments        []string `json:"arguments,omitempty"`
 	GroupDescription string   `json:"group_description,omitempty"`
 
@@ -160,6 +163,7 @@ type CatalogBodyFlags struct {
 }
 
 type CatalogBody struct {
+	Preset            json.RawMessage       `json:"preset,omitempty"`
 	Flags             *CatalogBodyFlags     `json:"flags,omitempty"`
 	Required          bool                  `json:"required"`
 	MediaType         string                `json:"media_type,omitempty"`
@@ -180,6 +184,7 @@ type CatalogRuntimeSchema struct {
 }
 
 type CatalogFlag struct {
+	Resolve       *Lookup                `json:"resolve,omitempty"`
 	Key           string                 `json:"key"`
 	Hidden        bool                   `json:"hidden,omitempty"`
 	Name          string                 `json:"name"`

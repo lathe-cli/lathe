@@ -56,13 +56,20 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 				shortcutSection = true
 			}
 			for _, shortcut := range spec.Shortcuts {
-				fmt.Fprintf(&b, "### `%s %s`\n\n", referenceCode(cli), referenceCode(shortcut.Use))
+				fmt.Fprintf(&b, "### `%s %s`\n\n", referenceCode(cli), referenceCode(shortcutPath(moduleName(mod), spec, shortcut, flat)))
 				if spec.Short != "" {
 					fmt.Fprintf(&b, "- Summary: %s\n", referenceText(spec.Short))
 				}
 				fmt.Fprintf(&b, "- HTTP: `%s %s`\n", referenceCode(spec.Method), referenceCode(spec.PathTpl))
 				fmt.Fprintf(&b, "- Auth: %s\n", authSummary(spec.Security))
-				fmt.Fprintf(&b, "- Body: %s\n", bodySummary(spec.RequestBody))
+				if len(shortcut.Body) == 0 {
+					fmt.Fprintf(&b, "- Body: %s\n", bodySummary(spec.RequestBody))
+				}
+				for _, p := range spec.Params {
+					if p.Resolve != nil && !p.Hidden {
+						fmt.Fprintf(&b, "- Use `--%s name:<name>` to look up an ID. Preview skips the lookup.\n", referenceCode(p.Flag))
+					}
+				}
 				if preset := shortcutPreset(spec, shortcut); preset != "" {
 					fmt.Fprintf(&b, "- Preset: %s\n", preset)
 				}
@@ -103,7 +110,7 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 			fmt.Fprintf(&b, "- HTTP: `%s %s`\n", referenceCode(spec.Method), referenceCode(spec.PathTpl))
 			fmt.Fprintf(&b, "- Auth: %s\n", authSummary(spec.Security))
 			fmt.Fprintf(&b, "- Body: %s\n", bodySummary(spec.RequestBody))
-			writeShortcuts(&b, cli, spec)
+			writeShortcuts(&b, cli, mod, spec, flat)
 			if len(spec.Params) == 0 {
 				b.WriteString("- Flags: none\n")
 			} else {
@@ -175,7 +182,15 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
-func writeShortcuts(b *strings.Builder, cli string, spec runtime.CommandSpec) {
+func shortcutPath(module string, spec runtime.CommandSpec, shortcut runtime.CommandShortcut, flat bool) string {
+	if shortcut.Scope != "group" {
+		return shortcut.Use
+	}
+	spec.Use = shortcut.Use
+	return strings.Join(commandPath("", module, spec, flat)[1:], " ")
+}
+
+func writeShortcuts(b *strings.Builder, cli string, mod SkillModule, spec runtime.CommandSpec, flat bool) {
 	if len(spec.Shortcuts) == 0 {
 		return
 	}
@@ -183,17 +198,15 @@ func writeShortcuts(b *strings.Builder, cli string, spec runtime.CommandSpec) {
 	for _, shortcut := range spec.Shortcuts {
 		preset := shortcutPreset(spec, shortcut)
 		if preset == "" {
-			fmt.Fprintf(b, "  - `%s %s`\n", referenceCode(cli), referenceCode(shortcut.Use))
+			fmt.Fprintf(b, "  - `%s %s`\n", referenceCode(cli), referenceCode(shortcutPath(moduleName(mod), spec, shortcut, flat)))
 			continue
 		}
-		fmt.Fprintf(b, "  - `%s %s` preset %s\n", referenceCode(cli), referenceCode(shortcut.Use), preset)
+		fmt.Fprintf(b, "  - `%s %s` preset %s\n", referenceCode(cli), referenceCode(shortcutPath(moduleName(mod), spec, shortcut, flat)), preset)
 	}
 }
 
 func shortcutPreset(spec runtime.CommandSpec, shortcut runtime.CommandShortcut) string {
-	if len(shortcut.Params) == 0 {
-		return ""
-	}
+
 	keys := slices.Sorted(maps.Keys(shortcut.Params))
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
@@ -208,6 +221,9 @@ func shortcutPreset(spec runtime.CommandSpec, shortcut runtime.CommandShortcut) 
 			flag = key
 		}
 		parts = append(parts, fmt.Sprintf("`--%s=%s`", referenceCode(flag), referenceCode(shortcut.Params[key])))
+	}
+	if len(shortcut.Body) > 0 {
+		parts = append(parts, fmt.Sprintf("fixed body fields `%s`", referenceCode(string(shortcut.Body))))
 	}
 	return strings.Join(parts, ", ")
 }

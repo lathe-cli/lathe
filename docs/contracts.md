@@ -10,7 +10,7 @@ internals. The defining constants and structs in code remain authoritative.
 `runtime.CommandSpec` literals to the runtime that executes them.
 `runtime.AssertSchema` checks the version when generated modules mount and
 fails with a regeneration instruction on mismatch. The check requires exact equality,
-not a minimum version. The current generated schema is 26.
+not a minimum version. The current generated schema is 27.
 
 Across `v1.x`, `pkg/**` follows SemVer 2.0.0. Generated mount code is pinned
 to `runtime.SchemaVersion`. After a schema bump, run `lathe codegen` and rebuild
@@ -22,6 +22,29 @@ Bump it when a generated command or mount contract changes in a way that
 requires regeneration. Reserved parameter flag renames change flag values in
 existing fields. They do not change the generated code schema or the catalog
 schema. Regenerate and rebuild generated CLIs to use the new flag names.
+
+## Fixed shortcut fields and name lookup
+
+SchemaVersion 27 adds JSON body presets and compiled lookup operations.
+Regenerate all modules and workflows before you link this runtime.
+CatalogSchemaVersion 34 adds the following fields.
+
+- A shortcut with `scope: group` uses the parent path of its operation.
+  An omitted scope selects the root. Group shortcuts and shortcuts with
+  `body` have independent operation entries with `shortcut: true`.
+  Use the full path to distinguish commands that share an operation ID.
+- On the shortcut entry, `body.preset` contains the fixed JSON fields.
+  `body.required` reports whether the caller must supply more fields.
+  `body.schema` describes the complete request after the merge.
+  Fixed fields have no typed flags. Any overlap fails before the lookup.
+- `flags[].resolve` identifies a lookup by `operation_id` in the same module.
+  It includes `match_field`, `value_field`, and optional `query_param` and
+  `list_path`. Only the literal prefix `name:` requests a lookup.
+  An HTTP preview keeps the original value and includes the fixed fields.
+  It sends no requests and skips Access token acquisition.
+
+See [Shortcut bodies and name lookup](cli-usage.md#shortcut-bodies-and-name-lookup)
+for the overlay and matching rules.
 
 ## Parameter identity and body input
 
@@ -111,7 +134,7 @@ reference filenames or subdirectories.
 ## Capability contract
 
 The runtime catalog is the agent-facing capability contract. Its version is
-`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 33.
+`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 34.
 The `error` and `__lathe verify` JSON envelopes are versioned independently.
 They are not catalog surfaces, and a catalog version does not version them.
 Agents must read

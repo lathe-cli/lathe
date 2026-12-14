@@ -119,19 +119,30 @@ type ExampleOutputHints struct {
 }
 
 type Shortcut struct {
+	Scope  string            `yaml:"scope"`
+	Body   yaml.Node         `yaml:"body"`
 	Use    string            `yaml:"use"`
 	Params map[string]string `yaml:"params"`
 }
 
+type Resolve struct {
+	OperationID string `yaml:"operation_id"`
+	QueryParam  string `yaml:"query_param"`
+	ListPath    string `yaml:"list_path"`
+	MatchField  string `yaml:"match_field"`
+	ValueField  string `yaml:"value_field"`
+}
+
 type ParamOverride struct {
-	Flag       string `yaml:"flag"`
-	Argument   string `yaml:"argument"`
-	Help       string `yaml:"help"`
-	Required   bool   `yaml:"required"`
-	Default    string `yaml:"default"`
-	Hidden     bool   `yaml:"hidden"`
-	Deprecated bool   `yaml:"deprecated"`
-	Context    string `yaml:"context"`
+	Resolve    *Resolve `yaml:"resolve"`
+	Flag       string   `yaml:"flag"`
+	Argument   string   `yaml:"argument"`
+	Help       string   `yaml:"help"`
+	Required   bool     `yaml:"required"`
+	Default    string   `yaml:"default"`
+	Hidden     bool     `yaml:"hidden"`
+	Deprecated bool     `yaml:"deprecated"`
+	Context    string   `yaml:"context"`
 }
 
 type KnownError struct {
