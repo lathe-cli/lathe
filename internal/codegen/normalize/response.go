@@ -36,35 +36,68 @@ func applyRawOutputHints(spec *runtime.CommandSpec, hints *rawir.RawOutputHints)
 	}
 }
 
-func deriveList(op rawir.RawOperation, defs map[string]*rawir.RawSchema) (string, string) {
-	schema := compatibleResponseSchema(op, defs)
-	if schema == nil {
-		return "", ""
+func responseShape(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) *rawir.RawSchema {
+	if schema == nil || schema.Ref == "" && len(schema.AllOf) == 0 && len(schema.ResponseAllOf) == 0 {
+		return schema
 	}
-	s := rawir.Resolve(schema, defs)
+	shape := &rawir.RawSchema{Properties: map[string]*rawir.RawSchema{}}
+	seen := map[*rawir.RawSchema]bool{}
+	var collect func(*rawir.RawSchema)
+	collect = func(s *rawir.RawSchema) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		s = responseComposition(s)
+		if shape.Type == "" {
+			shape.Type = s.Type
+		}
+		if shape.Items == nil {
+			shape.Items = s.Items
+		}
+		for key, property := range s.Properties {
+			if existing := shape.Properties[key]; existing != nil && existing != property {
+				property = &rawir.RawSchema{AllOf: []*rawir.RawSchema{existing, property}}
+			}
+			shape.Properties[key] = property
+		}
+		if s.Ref != "" {
+			collect(rawir.Resolve(s, defs))
+		}
+		for _, child := range s.AllOf {
+			collect(child)
+		}
+	}
+	collect(schema)
+	return shape
+}
+
+func deriveList(s *rawir.RawSchema, defs map[string]*rawir.RawSchema) (string, string) {
 	if s == nil {
 		return "", ""
 	}
 	if s.Type == "array" && s.Items != nil {
 		return "", s.Items.Ref
 	}
-	for _, key := range []string{"items", "data", "list"} {
-		if v, ok := s.Properties[key]; ok && v != nil {
-			vv := rawir.Resolve(v, defs)
-			if vv != nil && vv.Type == "array" && vv.Items != nil {
-				return key, vv.Items.Ref
-			}
+	arrayItems := func(key string) *rawir.RawSchema {
+		field := responseShape(s.Properties[key], defs)
+		if field != nil && field.Type == "array" {
+			return field.Items
+		}
+		return nil
+	}
+	for _, key := range []string{"items", "data", "list", "result"} {
+		if items := arrayItems(key); items != nil {
+			return key, items.Ref
 		}
 	}
-	keys := slices.Sorted(maps.Keys(s.Properties))
-	for _, k := range keys {
-		v := s.Properties[k]
-		if v == nil {
+	hasDiagnostics := arrayItems("errors") != nil && arrayItems("messages") != nil
+	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
+		if hasDiagnostics && (key == "errors" || key == "messages") {
 			continue
 		}
-		vv := rawir.Resolve(v, defs)
-		if vv != nil && vv.Type == "array" && vv.Items != nil {
-			return k, vv.Items.Ref
+		if items := arrayItems(key); items != nil {
+			return key, items.Ref
 		}
 	}
 	return "", ""
@@ -300,12 +333,8 @@ var paginationTokenFields = map[string]bool{
 	"cursor": true,
 }
 
-func derivePagination(op rawir.RawOperation, defs map[string]*rawir.RawSchema) *runtime.PaginationHint {
-	if op.Method != "GET" {
-		return nil
-	}
-	schema := compatibleResponseSchema(op, defs)
-	if schema == nil {
+func derivePagination(op rawir.RawOperation, schema *rawir.RawSchema) *runtime.PaginationHint {
+	if op.Method != "GET" || schema == nil {
 		return nil
 	}
 	var tokenParam, limitParam string
@@ -320,32 +349,26 @@ func derivePagination(op rawir.RawOperation, defs map[string]*rawir.RawSchema) *
 			limitParam = p.Name
 		}
 	}
-	if tokenParam == "" && limitParam == "" {
+	if tokenParam == "" {
 		return nil
 	}
 
-	strategy := "cursor"
-	if tokenParam == "offset" || tokenParam == "page" {
-		strategy = "offset"
+	hint := &runtime.PaginationHint{Strategy: "cursor", TokenParam: tokenParam, LimitParam: limitParam}
+	switch tokenParam {
+	case "page":
+		hint.Strategy = runtime.PaginationStrategyPage
+		return hint
+	case "offset":
+		hint.Strategy = "offset"
+		return hint
 	}
-
-	var tokenField string
-	if schema = rawir.Resolve(schema, defs); schema != nil {
-		keys := slices.Sorted(maps.Keys(schema.Properties))
-		for _, k := range keys {
-			if paginationTokenFields[k] {
-				tokenField = k
-				break
-			}
+	for _, k := range slices.Sorted(maps.Keys(schema.Properties)) {
+		if paginationTokenFields[k] {
+			hint.TokenField = k
+			break
 		}
 	}
-
-	return &runtime.PaginationHint{
-		Strategy:   strategy,
-		TokenParam: tokenParam,
-		TokenField: tokenField,
-		LimitParam: limitParam,
-	}
+	return hint
 }
 
 var streamingMediaTypes = map[string]string{
@@ -445,7 +468,7 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 			return nil
 		}
 	}
-	return schema
+	return responseShape(schema, defs)
 }
 
 func isJSONMediaType(mediaType string) bool {

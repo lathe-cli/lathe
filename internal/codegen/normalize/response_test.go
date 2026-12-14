@@ -1,7 +1,11 @@
 package normalize
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
@@ -83,6 +87,47 @@ func TestNormalize_BinaryResponses(t *testing.T) {
 			testutil.Require(t, len(got) == 1, "specs = %d", len(got))
 			testutil.Require(t, got[0].Output.Binary == tc.want, "Binary = %v, want %v", got[0].Output.Binary, tc.want)
 		})
+	}
+}
+
+func TestPaginateComposedResponse(t *testing.T) {
+	messages := &rawir.RawSchema{Type: "array", Items: &rawir.RawSchema{Type: "string"}}
+	result := &rawir.RawSchema{Type: "array", Items: &rawir.RawSchema{Type: "integer"}}
+	mod := &rawir.RawModule{
+		Name: "demo",
+		Schemas: map[string]*rawir.RawSchema{
+			"Envelope": {Properties: map[string]*rawir.RawSchema{"errors": messages, "messages": messages}},
+		},
+		Operations: []rawir.RawOperation{{
+			OperationID: "Items_List", Method: "GET", Path: "/items", Security: []rawir.RawSecurityReq{},
+			Parameters: []rawir.RawParameter{{Name: "page", In: "query", Type: "integer"}},
+			Responses: map[string]*rawir.RawResponse{
+				"200": {Schema: &rawir.RawSchema{AllOf: []*rawir.RawSchema{
+					{Ref: rawir.RefPrefix + "Envelope"},
+					{Properties: map[string]*rawir.RawSchema{"result": result}},
+				}}},
+			},
+		}},
+	}
+	spec := Normalize(mod)[0]
+	pages := map[string][]int{"": {1, 2}, "1": {1, 2}, "2": {3, 4}, "3": {5}, "4": {}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": pages[r.URL.Query().Get("page")], "errors": []string{}, "messages": []string{}})
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		input runtime.OperationInput
+		want  []int
+	}{
+		{runtime.OperationInput{}, []int{1, 2, 3, 4, 5}},
+		{runtime.OperationInput{Values: map[string]any{"page": 2}}, []int{3, 4, 5}},
+	} {
+		out, err := runtime.InvokeOperation(t.Context(), spec, tc.input, runtime.OperationOptions{Hostname: srv.URL, PaginateAll: true, MaxPages: 5})
+		testutil.NoError(t, err)
+		var got map[string][]int
+		testutil.NoError(t, json.Unmarshal(out.Data, &got))
+		testutil.Check(t, slices.Equal(got["result"], tc.want), "items = %v, want %v", got, tc.want)
 	}
 }
 

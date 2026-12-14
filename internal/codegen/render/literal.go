@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
 func goLiteral(value any) (string, error) {
@@ -33,7 +35,12 @@ func writeLiteral(b *strings.Builder, value reflect.Value) error {
 			if field.IsZero() || (field.Kind() == reflect.Slice || field.Kind() == reflect.Map) && field.Len() == 0 {
 				continue
 			}
-			fmt.Fprintf(b, "%s: ", value.Type().Field(i).Name)
+			name := value.Type().Field(i).Name
+			fmt.Fprintf(b, "%s: ", name)
+			if name == "Strategy" && value.Type() == reflect.TypeFor[runtime.PaginationHint]() && field.String() == runtime.PaginationStrategyPage {
+				b.WriteString("runtime.PaginationStrategyPage,\n")
+				continue
+			}
 			if err := writeLiteral(b, field); err != nil {
 				return err
 			}

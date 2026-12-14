@@ -913,12 +913,25 @@ indexes, and joins are not supported.
 Read the actual pagination control names from `output.pagination.all_flag` and `output.pagination.max_pages_flag`.
 The names below are defaults.
 Generated list commands with pagination metadata expose `--all` to collect
-pages and `--max-pages` to cap the number of requests. With offset pagination,
-`--all` starts at the offset sent in the first request, including an explicit
-flag or a declared default. Each subsequent offset advances by the number of
-items returned, and an empty page ends collection.
+pages and `--max-pages` to cap the number of requests.
+Read `output.pagination.strategy` to see how the command advances.
+If an API only accepts a page size, the command keeps the size flag
+and omits `--all` and `--max-pages`.
+
+With `page`, `--all` advances one page at a time. With `offset`, it advances
+by the number of items returned. Both strategies honor the starting value
+from a flag or a declared default and stop on an empty page.
+If the first request omits the page number, Lathe assumes page 1.
+For example, after 10 items on page 1, Lathe requests page 2.
+After 10 items at offset 0, Lathe requests offset 10.
 Cursor pagination follows continuation metadata even when a page contains no
 items.
+
+Older generators marked `page` as `offset` and could miss the list path in
+an `allOf` response. Update the Lathe generator and the runtime dependency
+together. Regenerate and rebuild the CLI. For a response with a `result`
+array, use `commands show <path...> --json` to confirm that `output.list_path`
+matches `result`.
 
 ### Long-Running Operations
 
