@@ -10,6 +10,7 @@ import (
 )
 
 const DefaultMaxPages = 100
+const PaginationStrategyPage = "page"
 
 func PaginateAll(ctx context.Context, hostname, method, basePath string, body any, opts ClientOptions, hint PaginationHint, listPath string, maxPages int) ([]byte, error) {
 	if maxPages <= 0 {
@@ -19,11 +20,14 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 	var allItems []json.RawMessage
 	currentPath := basePath
 	var previousToken string
-	var offset int
-	if hint.Strategy == "offset" {
+	var position int
+	if hint.Strategy == "offset" || hint.Strategy == PaginationStrategyPage {
 		_, query, _ := strings.Cut(basePath, "?")
 		values, _ := url.ParseQuery(query)
-		offset, _ = strconv.Atoi(values.Get(hint.TokenParam))
+		position, _ = strconv.Atoi(values.Get(hint.TokenParam))
+		if hint.Strategy == PaginationStrategyPage && !values.Has(hint.TokenParam) {
+			position = 1
+		}
 	}
 
 	for page := 0; page < maxPages; page++ {
@@ -64,12 +68,16 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 				return nil, berr
 			}
 			body = nextBody
-		case "offset":
+		case "offset", PaginationStrategyPage:
 			if len(items) == 0 {
 				goto done
 			}
-			offset += len(items)
-			currentPath = setQueryParam(basePath, hint.TokenParam, strconv.Itoa(offset))
+			if hint.Strategy == PaginationStrategyPage {
+				position++
+			} else {
+				position += len(items)
+			}
+			currentPath = setQueryParam(basePath, hint.TokenParam, strconv.Itoa(position))
 		default:
 			goto done
 		}

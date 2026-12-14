@@ -63,14 +63,15 @@ func NormalizeWithWarnings(mod *rawir.RawModule) ([]runtime.CommandSpec, []FlagR
 			}
 		}
 		normalizeParamFlags(spec.Params)
-		lp, itemRef := deriveList(op, mod.Schemas)
+		response := compatibleResponseSchema(op, mod.Schemas)
+		lp, itemRef := deriveList(response, mod.Schemas)
 		spec.Output.ListPath = lp
 		if itemRef != "" {
 			spec.Output.DefaultColumns = defaultColumns(itemRef, mod.Schemas)
 		}
 		spec.Output.ResponseMediaType = deriveResponseMediaType(op)
 		spec.Output.Binary = binaryResponse(op, spec.Output.ResponseMediaType, mod.Schemas)
-		spec.Output.Pagination = derivePagination(op, mod.Schemas)
+		spec.Output.Pagination = derivePagination(op, response)
 		spec.Output.Streaming = deriveStreaming(op)
 		applyRawOutputHints(&spec, op.Output)
 		spec.Security = deriveSecurity(op)
