@@ -100,7 +100,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			current, _ := hosts.Get(hostname)
+			current, _ := hosts.Metadata(hostname)
 			chosenAccess := current.CloudflareAccess
 			if cmd.Flags().Changed("cloudflare-access") {
 				chosenAccess = cloudflareAccess
@@ -214,7 +214,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 
 			elected := false
 			if err := config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {
-				current, _ := hosts.Get(hostname)
+				current, _ := hosts.Metadata(hostname)
 				contexts := maps.Clone(current.Contexts)
 				if contexts == nil {
 					contexts = map[string]string{}
@@ -224,7 +224,7 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				}
 				entry.Contexts = contexts
 				entry.Selected = current.Selected
-				hosts.Set(hostname, entry)
+				hosts.SetCredentials(hostname, entry)
 				if hosts.Selected() == "" {
 					hosts.Select(hostname)
 					elected = true
@@ -232,6 +232,15 @@ func newLogin(m *config.Manifest) *cobra.Command {
 				return nil
 			}); err != nil {
 				return err
+			}
+			saved, err := config.LoadHosts()
+			if err != nil {
+				return err
+			}
+			if saved.CredentialStorage(hostname) == "keyring" {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Credential storage: OS keyring")
+			} else {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Credential storage: file (0600 hosts.yml)")
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "✓ Logged in to %s\n", hostname)
 			if elected {

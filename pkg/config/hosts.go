@@ -220,6 +220,9 @@ type Hosts struct {
 	lockHeld   *atomic.Bool
 	snapshot   fileSnapshot
 	invalidSet bool
+	stored     map[string]storedHost
+	changed    map[string]bool
+	logins     map[string]bool
 }
 
 func configDir() (string, error) {
@@ -267,7 +270,7 @@ func loadHostsPath(p string) (*Hosts, error) {
 		return nil, err
 	}
 	h.snapshot = snapshot
-	raw := map[string]HostEntry{}
+	raw := map[string]storedHost{}
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", p, err)
 	}
@@ -279,7 +282,14 @@ func loadHostsPath(p string) (*Hosts, error) {
 		if _, exists := h.entries[norm]; exists {
 			return nil, fmt.Errorf("multiple host entries normalize to %q; remove duplicate entries from hosts.yml", norm)
 		}
-		h.entries[norm] = v
+		if err := v.validate(); err != nil {
+			return nil, err
+		}
+		h.entries[norm] = v.HostEntry
+		if h.stored == nil {
+			h.stored = map[string]storedHost{}
+		}
+		h.stored[norm] = v
 	}
 	return h, nil
 }
@@ -294,11 +304,47 @@ func (h *Hosts) Set(hostname string, e HostEntry) {
 		h.entries = map[string]HostEntry{}
 	}
 	h.entries[key] = e
+	if h.changed == nil {
+		h.changed = map[string]bool{}
+	}
+	h.changed[key] = true
 }
 
 func (h *Hosts) Get(hostname string) (HostEntry, bool) {
-	e, ok := h.entries[NormalizeHostname(hostname)]
-	return e, ok
+	key := NormalizeHostname(hostname)
+	e, ok := h.entries[key]
+	if !ok || h.changed[key] || h.stored[key].CredentialStorage != "keyring" {
+		return e, ok
+	}
+	var loaded HostEntry
+	read := func() error {
+		current := h
+		if h.lockHeld == nil || !h.lockHeld.Load() {
+			var err error
+			current, err = loadHostsPath(h.path)
+			if err != nil {
+				return err
+			}
+		}
+		entry, exists := current.entries[key]
+		if !exists {
+			return errors.New("host credentials were removed")
+		}
+		if current.stored[key].CredentialStorage != "keyring" {
+			loaded = entry
+			return nil
+		}
+		var err error
+		loaded, err = current.readCredential(key, entry)
+		return err
+	}
+	var err error
+	if h.lockHeld != nil && h.lockHeld.Load() {
+		err = read()
+	} else {
+		err = withFileLock(context.Background(), h.path, read)
+	}
+	return loaded, err == nil
 }
 
 func (h *Hosts) Delete(hostname string) bool {
@@ -395,11 +441,7 @@ func (h *Hosts) saveAtomic() error {
 	if _, exists := h.entries[""]; exists || h.invalidSet {
 		return fmt.Errorf("invalid hostname: cannot save an empty host key")
 	}
-	data, err := yaml.Marshal(h.entries)
-	if err != nil {
-		return err
-	}
-	return saveSnapshot(h.path, data, &h.snapshot)
+	return h.saveCredentials()
 }
 
 func writeFileAtomic(path string, data []byte) error {

@@ -24,7 +24,7 @@ func newUse() *cobra.Command {
 				return runtime.InvalidHostname(cmd)
 			}
 			if err := config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {
-				if _, ok := hosts.Get(hostname); !ok {
+				if _, ok := hosts.Metadata(hostname); !ok {
 					names := hosts.Names()
 					if len(names) == 0 {
 						return runtime.NewNotAuthenticatedError()
