@@ -320,8 +320,8 @@
           <div class="stack-notes">
             <article class="stack-note">
               <h3 data-copy="pol1Title">Codegen-Time Overlays</h3>
-              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="pol1C1">✓ Nested Groups &amp; Presets</span><span class="ui-chip is-ok" data-copy="pol1C2">✓ Name-to-ID Lookup</span><span class="ui-chip is-ok" data-copy="pol1C3">✓ Contexts &amp; Formatters</span></div>
-              <p data-copy="pol1Body">Group nested resources, split endpoints into fixed-body shortcuts, resolve name: inputs via GET lookups, bind host contexts, and format currency or count columns.</p>
+              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="pol1C1">✓ Aliases &amp; Shortcuts</span><span class="ui-chip is-ok" data-copy="pol1C2">✓ Active Contexts</span><span class="ui-chip is-ok" data-copy="pol1C3">✓ Typed Body Flags</span></div>
+              <p data-copy="pol1Body">Organize nested subcommands, resolve resource names to IDs, and add shortcuts, search synonyms, and HTTP known_errors diagnostics. Bind per-host contexts, format currency or count columns, and append platform guides via skill.include.</p>
             </article>
             <article class="stack-note">
               <h3 data-copy="pol2Title">Linear API Workflows</h3>
@@ -331,7 +331,7 @@
             <article class="stack-note">
               <h3 data-copy="pol3Title">Deliberate Workflow Boundary</h3>
               <div class="ui-strip"><span class="ui-chip is-no" data-copy="pol3C1">✕ No Shell</span><span class="ui-chip is-no" data-copy="pol3C2">✕ No Loops</span><span class="ui-chip is-no" data-copy="pol3C3">✕ No Local IO</span></div>
-              <p data-copy="pol3Body">Workflows stay API-only and stop on the first error without rollback. Register custom Go commands with lathe.WithCommands so they stay in the catalog.</p>
+              <p data-copy="pol3Body">Workflows stay API-only and fail-fast without rollback. Imperative shell or interactive flows belong in ordinary Go code and still register into the same command catalog.</p>
             </article>
           </div>
         </div>
@@ -364,7 +364,7 @@
                 <h3 data-copy="lifeS3Title">03 · Mount Compiled Packages</h3>
                 <span class="lifecycle-path">cmd/&lt;cli&gt;/main.go</span>
               </div>
-              <p data-copy="lifeS3Body">Pass generated.Mount into lathe.Run, or wrap it with lathe.WithCommands for custom leaves. Keep internal/generated/ and skills/&lt;cli&gt;/ read-only.</p>
+              <p data-copy="lifeS3Body">Pass generated.Mount into lathe.Run. Keep internal/generated/ and skills/&lt;cli&gt;/ read-only outputs of the compiler.</p>
             </article>
             <article class="lifecycle-step">
               <div class="lifecycle-step-head">
@@ -447,7 +447,7 @@
               <h3 data-copy="con2Title">Agent Capability Catalog</h3>
               <span class="contract-ver">CatalogSchemaVersion 34</span>
             </div>
-            <p data-copy="con2Body">commands, commands show, commands schema, and search expose &lt;in&gt;:&lt;name&gt; wire keys, shortcut body.preset fields, flags[].resolve lookups, and custom commands.</p>
+            <p data-copy="con2Body">commands, commands show, commands schema, and search expose &lt;in&gt;:&lt;name&gt; wire keys, resolved control flags, set_only_fields, and auth alternatives.</p>
           </article>
 
           <article class="contract-card">
@@ -517,7 +517,7 @@
         <div class="cap-matrix">
           <div class="cap-cell tone-blue">
             <div class="cap-head"><span class="cap-name" data-copy="cap01T">Intent Search</span></div>
-            <div class="cap-sub" data-copy="cap01S">Stems, typo tolerance, CJK &amp; synonyms</div>
+            <div class="cap-sub" data-copy="cap01S">English stems + CJK + synonyms</div>
           </div>
           <div class="cap-cell tone-blue">
             <div class="cap-head"><span class="cap-name" data-copy="cap02T">Command Detail</span></div>
