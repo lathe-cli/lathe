@@ -55,6 +55,7 @@ or build the current checkout with `make build`.
 
 ## Documentation
 
+- [Product and architecture overview](docs/lathe-overview/llms.txt) ([interactive briefing](https://lathe-overview.samzong.workers.dev)) — bilingual overview of compiler boundaries, agent safety contracts, and ecosystem repositories.
 - [Architecture](docs/architecture.md) — generation/runtime boundaries, package ownership, and invariants.
 - [CLI usage](docs/cli-usage.md) — installation, configuration, generation, build, and operation.
 - [Machine contracts](docs/contracts.md) — versioned generated-code, catalog, verify, and error contracts.

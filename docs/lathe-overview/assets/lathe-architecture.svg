@@ -47,7 +47,7 @@
       <text x="76" y="200" class="box-h" fill="#0b2e4e">Durable Inputs</text>
       <line x1="76" y1="212" x2="330" y2="212" stroke="#dbe3ee" stroke-width="1"/>
       <text x="76" y="236" class="mono" fill="#154c79">specs/sources.yaml</text>
-      <text x="76" y="254" class="body">Pinned Git tag or explicit local_path</text>
+      <text x="76" y="254" class="body">Pinned tag, 40-char SHA, or local_path</text>
       <text x="76" y="280" class="mono" fill="#154c79">cli.yaml + overlays/</text>
       <text x="76" y="298" class="body">Auth, contexts, workflows, CLI polish</text>
       <text x="76" y="324" class="mono" fill="#154c79">skill.include (optional)</text>
@@ -69,7 +69,7 @@
       <text x="744" y="200" class="box-h" fill="#065f3d">Normalize &amp; Curate</text>
       <line x1="744" y1="212" x2="984" y2="212" stroke="#86c9a9" stroke-width="1"/>
       <text x="744" y="238" class="body">Converge 4 formats into one model</text>
-      <text x="744" y="262" class="body">Resolve refs, tag groups, base_path</text>
+      <text x="744" y="262" class="body">Resolve local $ref chains &amp; base_path</text>
       <text x="744" y="286" class="body">Merge overlays &amp; reserved flag guards</text>
       <text x="744" y="310" class="body">Validate workflow steps &amp; references</text>
       <text x="744" y="332" class="mono" fill="#065f3d">Deterministic Go + Skill render</text>
@@ -130,7 +130,7 @@
       <text x="814" y="564" class="box-h" fill="#0b2e4e">Execution &amp; Guardrails</text>
       <line x1="814" y1="576" x2="1064" y2="576" stroke="#b5d2ec" stroke-width="1"/>
       <text x="814" y="600" class="body">· Static &amp; fetched JSON body validation</text>
-      <text x="814" y="624" class="body">· OAuth PKCE / Device + Cloudflare Access</text>
+      <text x="814" y="624" class="body">· OS keyring, OAuth PKCE/Device, Access</text>
       <text x="814" y="648" class="body">· Pagination, 202 polling, SSE, 0600 files</text>
       <text x="814" y="672" class="body">· Cross-origin header strip &amp; typed exits</text>
       <text x="814" y="694" class="mono" fill="#0b2e4e">Zero external runtime dependencies</text>

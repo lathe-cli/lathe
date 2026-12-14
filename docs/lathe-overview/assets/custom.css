@@ -66,10 +66,6 @@
   color: #cbd5e1;
 }
 
-.chapter.spotlight .diagram-caption a {
-  color: #34d399;
-}
-
 .chapter:not(.spotlight):not(.cover) .ui-chip.is-ok {
   background: var(--accent-tint);
   border-color: var(--accent-tint-border);
@@ -87,8 +83,9 @@
 
 .chapter.cover .cover-meta {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: space-between;
+  gap: 20px 24px;
 }
 
 .chapter.tinted :is(
@@ -598,21 +595,21 @@
 
 table.ownership-matrix.stack-compare thead th {
   text-align: left;
-  padding: 12px 16px;
+  padding: 12px 14px;
 }
 
 table.ownership-matrix.stack-compare thead th:first-child {
-  width: 210px;
+  width: 152px;
 }
 
 table.ownership-matrix.stack-compare tbody th {
-  padding: 11px 16px;
+  padding: 11px 14px;
   font-size: 13.5px;
   vertical-align: top;
 }
 
 table.ownership-matrix.stack-compare tbody td {
-  padding: 11px 16px;
+  padding: 11px 14px;
   text-align: left;
   vertical-align: top;
 }
@@ -628,7 +625,51 @@ table.ownership-matrix.stack-compare tbody td {
   color: var(--muted);
 }
 
+table.ownership-matrix.stack-compare thead th.is-lathe-col {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col {
+  background: #f3f8fd;
+  border-left: 1.5px solid var(--accent-tint-border);
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col .stack-cell-desc {
+  color: var(--fg);
+}
+
+table.ownership-matrix.stack-compare tbody td.is-lathe-col .ui-chip.is-ok {
+  background: var(--role-a-soft);
+  border-color: #9ad7bc;
+  color: #065f3d;
+}
+
+a.oss-qr-sub {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctrl-min-h, 30px);
+  text-decoration: none;
+}
+
+a.oss-qr-sub:hover,
+a.oss-qr-sub:focus-visible {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+@media (min-width: 861px) {
+  .diagram-caption:not(:has(> :not(.mobile-only-hint))) {
+    display: none;
+  }
+}
+
 @media (max-width: 1080px) {
+  .chapter.cover .cover-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
   .recipe-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -700,6 +741,10 @@ table.ownership-matrix.stack-compare tbody td {
   .diagram-scroll img,
   .diagram-scroll svg {
     max-height: 355px;
+  }
+
+  .diagram-caption:not(:has(> :not(.mobile-only-hint))) {
+    display: none;
   }
 
   #why-cli .stage-grid {
@@ -777,50 +822,50 @@ table.ownership-matrix.stack-compare tbody td {
   }
 
   #sdk-generators .lede {
-    margin-top: 8px;
-    font-size: 15px;
-    line-height: 1.45;
+    margin-top: 10px;
+    font-size: 15.5px;
+    line-height: 1.5;
   }
 
   #sdk-generators .matrix-wrap {
-    margin-top: 10px;
+    margin-top: 14px;
   }
 
   #sdk-generators table.ownership-matrix.stack-compare thead th {
-    padding: 7px 10px;
+    padding: 9px 12px;
   }
 
   #sdk-generators table.ownership-matrix.stack-compare tbody th,
   #sdk-generators table.ownership-matrix.stack-compare tbody td {
-    padding: 6px 10px;
-  }
-
-  #sdk-generators .stack-compare .ui-strip {
-    margin: 0 0 3px;
-  }
-
-  #sdk-generators .stack-cell-desc {
-    font-size: 12px;
-    line-height: 1.38;
-  }
-
-  #sdk-generators .invariant-strip {
-    margin-top: 10px;
-    gap: 10px;
-  }
-
-  #sdk-generators .invariant-card {
     padding: 9px 12px;
   }
 
-  #sdk-generators .invariant-card h3 {
-    font-size: 14px;
-    margin-bottom: 4px;
+  #sdk-generators .stack-compare .ui-strip {
+    margin: 0 0 4px;
   }
 
-  #sdk-generators .invariant-card p {
-    font-size: 12.2px;
-    line-height: 1.4;
+  #sdk-generators .stack-cell-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  #sdk-generators table.ownership-matrix.stack-compare thead th.is-lathe-col {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  #sdk-generators table.ownership-matrix.stack-compare tbody td.is-lathe-col {
+    background: #f3f8fd;
+    border-left: 1.5px solid var(--accent-tint-border);
+  }
+
+  #tool-fit .pillar-grid {
+    margin-top: 18px;
+    gap: 14px;
+  }
+
+  #tool-fit .callout-box {
+    margin-top: 18px;
   }
 
   #boundary .matrix-wrap {

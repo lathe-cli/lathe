@@ -22,18 +22,17 @@
 
   const descMeta = document.querySelector('meta[name="description"]');
   const diagramPairs = [
-    { key: "arch", img: document.getElementById("arch-diagram-img"), link: document.getElementById("arch-diagram-link") },
-    { key: "loop", img: document.getElementById("loop-diagram-img"), link: document.getElementById("loop-diagram-link") },
-    { key: "guard", img: document.getElementById("guard-diagram-img"), link: document.getElementById("guard-diagram-link") },
-    { key: "eco", img: document.getElementById("eco-diagram-img"), link: document.getElementById("eco-diagram-link") }
+    { key: "arch", img: document.getElementById("arch-diagram-img") },
+    { key: "loop", img: document.getElementById("loop-diagram-img") },
+    { key: "guard", img: document.getElementById("guard-diagram-img") },
+    { key: "eco", img: document.getElementById("eco-diagram-img") }
   ];
 
   const enDiagrams = {};
   for (const pair of diagramPairs) {
     enDiagrams[pair.key] = {
       src: pair.img ? pair.img.getAttribute("src") || "" : "",
-      alt: pair.img ? pair.img.getAttribute("alt") || "" : "",
-      href: pair.link ? pair.link.getAttribute("href") || "" : ""
+      alt: pair.img ? pair.img.getAttribute("alt") || "" : ""
     };
   }
 
@@ -108,9 +107,6 @@
       if (pair.img && target) {
         pair.img.setAttribute("src", target.src);
         pair.img.setAttribute("alt", target.alt);
-      }
-      if (pair.link && target) {
-        pair.link.setAttribute("href", target.href);
       }
     }
 

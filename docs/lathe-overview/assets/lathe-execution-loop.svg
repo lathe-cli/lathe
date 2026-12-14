@@ -99,12 +99,12 @@
     <rect x="1131" y="192" width="193" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
     <text x="1147" y="218" class="step-n">06 · EXECUTE</text>
     <text x="1147" y="242" class="step-h">Structured run</text>
-    <text x="1147" y="268" class="step-b">Clean JSON on stdout;</text>
+    <text x="1147" y="268" class="step-b">Auto-JSON in agents;</text>
     <text x="1147" y="286" class="step-b">typed error codes on</text>
     <text x="1147" y="304" class="step-b">stderr for branching.</text>
     <rect x="1143" y="334" width="169" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
     <text x="1153" y="353" class="cmd">&lt;cmd&gt; -o json</text>
-    <text x="1153" y="369" class="cmd">exit 0 / 1 / 2 / 3 / 4</text>
+    <text x="1153" y="369" class="cmd">auto-JSON · exit 0–4</text>
   </g>
 
   <path d="M230 292H250" class="conn" stroke="#34d399" marker-end="url(#lt-lp-en-arr)"/>

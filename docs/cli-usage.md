@@ -36,11 +36,21 @@ make build
 
 A generated CLI repository owns:
 
-- `go.mod`: downstream module path used by generated imports.
+- `go.mod`: downstream module path used by generated imports. Pin the generator
+  with `tool github.com/lathe-cli/lathe/cmd/lathe` so local builds and CI run
+  `go tool lathe` at the same version as the linked runtime.
 - `cli.yaml`: CLI identity and runtime capability configuration.
 - `specs/sources.yaml`: declared Git or local API sources.
 - Optional overlay files.
+- `doc.go`: optional root package file that embeds `cli.yaml` once for
+  `cmd/<cli-name>/main.go`.
 - `cmd/<cli-name>/main.go`: thin runtime entrypoint.
+
+Standalone CLI repositories commit `internal/generated/` and `skills/<cli-name>/`
+and run `lathe bootstrap` plus `git diff --exit-code` in CI. Committing generated
+outputs lets `go install`, pull-request command diff review, and repository Skill
+installers work without regenerating specs first. Lathe's own repository and
+`lathe-registry` recipes do not commit generated Go packages.
 
 The normal build path is:
 
@@ -412,6 +422,27 @@ dependencies resolve to the versions required by the Lathe runtime in
 Inside a Go workspace (`go env GOWORK` is set), codegen skips `go mod tidy`;
 run it yourself before building with `GOWORK=off`.
 
+`lathe codegen` writes a complete Skill directory under `<skill.root>/<cli-name>/`:
+
+- `SKILL.md`: workflow rules, auth guidance, and module index links.
+- `.lathe-skill`: ownership marker that protects non-Lathe directories from deletion.
+- `references/catalog.md`: command discovery and catalog field protocol.
+- `references/modules/<display_name>.md`: per-module command references.
+- `agents/openai.yaml`: display metadata for agent clients.
+
+Multi-module CLIs separate agent guidance across three layers:
+
+1. Put per-command `examples`, `notes`, `prerequisites`, and `known_errors` in
+   `overlays/<source>.yaml`.
+2. Put cross-module or per-module operational rules in `skill.include`
+   (`SKILL.md` or `references/modules/<display_name>.md`). Add a Go test that
+   calls `runtime.FindCatalogCommand` on every command path cited in those prose
+   files so includes never drift from the compiled catalog.
+3. Put standalone domain workflows or diagnosis playbooks in sibling directories
+   such as `skills/<domain-playbook>/SKILL.md` without `.lathe-skill`.
+   `lathe codegen` leaves sibling directories untouched, so domain Skills
+   trigger by intent and invoke the generated CLI as their execution layer.
+
 ### Version and Update
 
 Generated CLIs expose `--version` and `-v`. Supply `Version`, `Commit`, and
@@ -480,8 +511,10 @@ sources:
 
 | Field | Contract |
 |---|---|
-| `repo_url` + `pinned_tag` | Immutable Git input. Floating branches are rejected. |
+| `repo_url` + `pinned_tag` | Immutable Git input. Accepts immutable Git tags or 40-character hexadecimal commit SHAs. Floating branch refs are rejected. |
 | `local_path` | Explicit working-tree input. Relative paths resolve from `sources.yaml`; it cannot be mixed with Git fields. |
+| `display_name` | Optional CLI module name and Skill reference filename (`references/modules/<display_name>.md`) replacing an internal source key (for example mapping `kpanda` to `container-management`). |
+| `default_hostname` | Optional per-source default server hostname or HTTP(S) origin used after `--hostname`, `$<CLI>_HOST`, and `auth use`, and before the single-host fallback in `hosts.yml`. |
 | `backend` | `swagger`, `openapi3`, `proto`, or `graphql`. |
 | `base_path` | Optional source-level path override for `swagger` and `openapi3`. |
 | `swagger.files` | Swagger 2.0 JSON files. |
@@ -721,6 +754,24 @@ shortcuts remain visible and executable even when their canonical command is
 hidden. Those shortcuts have their own catalog entries and appear in generated
 Skill guidance. Fully hidden groups and modules stay executable but are omitted
 from help; a group with any visible command remains visible.
+
+#### Overlay Field Reference
+
+| Field | Scope | Purpose |
+| --- | --- | --- |
+| `defaults.pagination` | module | Apply shared pagination parameter defaults (`match_commands`, `params`) across list commands without repeating entries per command. |
+| `groups.<name>.short` | module | Override the group summary in CLI help, catalog `group_description`, and generated Skill headings. |
+| `use`, `match`, `group` | command | Rename a command, match by `method` and full `path`, or move the command to another group. |
+| `short`, `long`, `aliases` | command | Override command descriptions and add subcommand aliases. |
+| `shortcuts` | command | Add root-level shortcut commands (`use`) with preset `params` values. |
+| `hidden`, `ignore`, `mutation` | command | Hide or remove a command, or set explicit `mutation: read\|write`. |
+| `search_terms` | command | Add curated discovery synonyms indexed by `search`. |
+| `notes`, `prerequisites`, `known_errors` | command | Add operational notes and HTTP status-to-cause mappings (`status`, `cause`). Runtime `api_error` uses `known_errors[].cause` as `error.detail` when the server returns no JSON message. |
+| `example`, `examples` | command | Add runnable examples with optional `summary`, `body_shape`, `output_hints` (`id_path`, `list_path`), and `follow_up_commands`. |
+| `params.<key>` | command | Customize `flag`, positional `argument`, `help`, `required`, `default`, `hidden`, `deprecated`, or active `context` binding. |
+| `body` | command | Enable flat typed `flags: true` or bind a `runtime_schema` GET preflight operation. |
+| `output` | command | Configure `default_columns`, `column_labels`, `column_formats` (`currency`, `count`), `column_alignments`, and `streaming` collection. |
+| `context.set_on_success` | command | Persist a parameter value (`from_param`) as an active host context (`name`) after the command succeeds. |
 
 ### Multipart Input
 
@@ -1054,6 +1105,28 @@ response's `Location` until polling returns another successful status. Polling
 has a five-minute total timeout, including HTTP requests and backoff waits.
 Canceling the command also cancels an in-flight polling request.
 
+### Timeouts, Retries, and Debug Output
+
+Non-streaming HTTP requests use a default 30-second client timeout. Active
+streams do not apply that client timeout.
+
+For safe HTTP methods (`GET`, `HEAD`, and `OPTIONS`), the runtime retries `HTTP
+429`, `500`, `502`, `503`, and `504` responses up to three times. If the server
+sends an integer `Retry-After` header up to 300 seconds, the runtime waits that
+duration. Otherwise it uses exponential backoff (`1s`, `2s`, `4s`). Write methods
+such as `POST`, `PUT`, `PATCH`, and `DELETE` are never retried automatically.
+
+When a request receives `HTTP 401` and the host uses refreshable OAuth
+credentials, the runtime acquires the host refresh lock, refreshes the token
+once, and replays the request with the new credential.
+
+Generated CLIs also provide two hidden persistent flags:
+
+- `--debug`: prints request method, target host, HTTP status, and elapsed time
+  to stderr, redacting credentials across URLs, headers, cookies, and JSON bodies.
+- `--insecure`: skips TLS certificate verification for one invocation. Hosts
+  with Cloudflare Access enabled reject `--insecure`.
+
 ### Stream Collection
 
 ```yaml
@@ -1112,31 +1185,40 @@ lathe codegen -skill-include internal/skill-include
 
 Prefer `cli.yaml` over one-off Skill flags when generation must be reproducible.
 
-Wire the generated package:
+Wire the generated package. Embed the single root `cli.yaml` from a root
+`doc.go` file so `cmd/<cli-name>/main.go` does not maintain a duplicate copy:
 
 ```go
+// doc.go
+package acme
+
+import _ "embed"
+
+//go:embed cli.yaml
+var CLIConfig []byte
+```
+
+```go
+// cmd/acmectl/main.go
 package main
 
 import (
-	_ "embed"
 	"os"
 
-	"github.com/lathe-cli/lathe/pkg/lathe"
+	acme "example.com/acme"
 	"example.com/acme/internal/generated"
+	"github.com/lathe-cli/lathe/pkg/lathe"
 )
-
-//go:embed cli.yaml
-var manifestBytes []byte
 
 func main() {
 	os.Exit(lathe.Run(lathe.RunOptions{
-		Manifest: manifestBytes,
+		Manifest: acme.CLIConfig,
 		Mount:    generated.Mount,
 	}))
 }
 ```
 
-Copy `cli.yaml` beside `main.go`, then:
+Then tidy, build, and verify:
 
 ```sh
 go mod tidy

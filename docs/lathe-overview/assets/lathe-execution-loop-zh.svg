@@ -96,12 +96,12 @@
     <rect x="1131" y="192" width="193" height="200" rx="12" fill="#181c28" stroke="#64748b" stroke-width="1.4"/>
     <text x="1147" y="218" class="step-n">06 · 执行</text>
     <text x="1147" y="242" class="step-h">结构化返回</text>
-    <text x="1147" y="268" class="step-b">标准输出只吐纯 JSON，</text>
+    <text x="1147" y="268" class="step-b">Agent 环境自动 JSON，</text>
     <text x="1147" y="286" class="step-b">错误与退出码落 stderr，</text>
     <text x="1147" y="304" class="step-b">按错误码决定重试。</text>
     <rect x="1143" y="334" width="169" height="44" rx="8" fill="#0b0e14" stroke="#64748b"/>
     <text x="1153" y="353" class="cmd">&lt;cmd&gt; -o json</text>
-    <text x="1153" y="369" class="cmd">退出码 0/1/2/3/4</text>
+    <text x="1153" y="369" class="cmd">自动 JSON · 码 0–4</text>
   </g>
 
   <path d="M230 292H250" class="conn" stroke="#34d399" marker-end="url(#lt-lp-zh-arr)"/>

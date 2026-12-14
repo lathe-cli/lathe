@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#154c79">
   <title>Lathe Overview</title>
   <meta name="description" content="Compile OpenAPI, Swagger, Protobuf, and curated GraphQL API specs into one inspectable CLI, machine catalog, and Agent Skill.">
-  <meta name="lathe-snapshot-commit" content="03ae5d06f7e9062de1a55ad87fb012985b30af05">
+  <meta name="lathe-snapshot-commit" content="a07bbdbd9c64cde885b68364caf80d8dcd41f6b1">
   <meta property="og:title" content="Lathe Overview">
   <meta property="og:description" content="Compile API specifications into one inspectable CLI for humans and AI agents.">
   <meta property="og:type" content="website">
@@ -52,7 +52,7 @@
         <div class="cover-meta">
           <div>
             <span data-copy="metaLicLabel">LICENSE</span>
-            <span data-copy="metaLicVal">Apache 2.0 · Generated-output exception</span>
+            <span data-copy="metaLicVal">Apache 2.0</span>
           </div>
           <div>
             <span data-copy="metaInLabel">INPUTS</span>
@@ -64,7 +64,7 @@
           </div>
           <div>
             <span data-copy="metaRunLabel">RUNTIME</span>
-            <span data-copy="metaRunVal">Static binary · Zero live spec parsing</span>
+            <span data-copy="metaRunVal">Static binary · Zero spec parsing</span>
           </div>
         </div>
 
@@ -213,15 +213,14 @@
           </div>
           <figcaption class="diagram-caption">
             <span class="mobile-only-hint" data-copy="mobileScrollHint">Scroll sideways to view the full diagram.</span>
-            <a id="arch-diagram-link" href="./assets/lathe-architecture.svg" target="_blank" rel="noopener noreferrer" data-copy="openSvg">Open SVG ↗</a>
           </figcaption>
         </figure>
 
         <div class="invariant-strip">
           <article class="invariant-card">
             <h3 data-copy="inv1Title">Reproducible Inputs</h3>
-            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="inv1Chip">✓ Pinned Git Tag</span><span class="ui-chip" data-copy="inv1Chip2">local_path</span></div>
-            <p data-copy="inv1Body">Git sources lock to immutable tags. Local working-tree sources record their resolved path explicitly.</p>
+            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="inv1Chip">✓ Pinned Tag or SHA</span><span class="ui-chip" data-copy="inv1Chip2">local_path</span></div>
+            <p data-copy="inv1Body">Git sources lock to immutable tags or 40-character commit SHAs. Local working-tree sources record their resolved path explicitly.</p>
           </article>
           <article class="invariant-card">
             <h3 data-copy="inv2Title">Zero Runtime Spec Coupling</h3>
@@ -240,7 +239,7 @@
     <section id="backends" class="chapter tinted" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="4 Spec Backends" data-rail-key="railBackends">
       <div class="chapter-inner">
         <h2 data-copy="backTitle">Four API specification formats, one consistent command surface</h2>
-        <p class="lede"><span data-copy="backLede">Protocol quirks resolve during parsing so operators and agents see uniform flags, auth rules, and structured output.</span></p>
+        <p class="lede"><span data-copy="backLede">Mount dozens of microservices and mixed protocols into one CLI. Parsing resolves protocol quirks at build time, while display_name maps internal service codenames to product modules.</span></p>
 
         <div class="matrix-wrap" tabindex="0" role="region" aria-label="Supported API specification backends matrix" data-label="backRegionLabel">
           <table class="ownership-matrix">
@@ -262,7 +261,7 @@
               <tr>
                 <td><strong>OpenAPI 3.x</strong></td>
                 <td data-copy="backOasIn">YAML/JSON + expose tags, operation IDs &amp; tag_groups</td>
-                <td data-copy="backOasFeat">Local parameter $ref resolution, multipart part media types, parameter style/explode, base_path override</td>
+                <td data-copy="backOasFeat">Local component $ref chains (parameters, bodies, responses, pathItems) with line/column diagnostics, multipart media types, parameter style/explode, base_path override</td>
                 <td><span class="badge-own role-a" data-copy="backOasLim">All or Allowlisted</span></td>
               </tr>
               <tr>
@@ -321,7 +320,7 @@
             <article class="stack-note">
               <h3 data-copy="pol1Title">Codegen-Time Overlays</h3>
               <div class="ui-strip"><span class="ui-chip is-ok" data-copy="pol1C1">✓ Aliases &amp; Shortcuts</span><span class="ui-chip is-ok" data-copy="pol1C2">✓ Active Contexts</span><span class="ui-chip is-ok" data-copy="pol1C3">✓ Typed Body Flags</span></div>
-              <p data-copy="pol1Body">Add search synonyms, hide internal operations, bind per-host contexts, and format currency or array-count table columns while rejecting unknown overlay keys.</p>
+              <p data-copy="pol1Body">Add root shortcuts, search synonyms, and HTTP known_errors diagnostics, bind per-host contexts, format currency or count columns, and append platform guides via skill.include.</p>
             </article>
             <article class="stack-note">
               <h3 data-copy="pol2Title">Linear API Workflows</h3>
@@ -341,7 +340,7 @@
     <section id="repo-lifecycle" class="chapter tinted" data-act="II" data-act-num="2" data-act-title="Compiler &amp; Specs" data-act-title-zh="编译架构与规格" data-rail-title="Repo &amp; Day-2 Sync" data-rail-key="railLifecycle">
       <div class="chapter-inner">
         <h2 data-copy="lifeTitle">Four durable inputs own the CLI. Day-2 API updates stay one command.</h2>
-        <p class="lede"><span data-copy="lifeLede">Commit only declared specs, policies, and a thin main package. Regenerate code and Agent Skills whenever upstream contracts change.</span></p>
+        <p class="lede"><span data-copy="lifeLede">Edit only declared specs, policies, and a thin main package. Standalone CLI repos commit generated Go and Skill files under a CI drift check. Registry recipes commit pinned inputs only.</span></p>
 
         <div class="lifecycle-grid">
           <div class="lifecycle-steps">
@@ -350,7 +349,7 @@
                 <h3 data-copy="lifeS1Title">01 · Pin Spec Sources</h3>
                 <span class="lifecycle-path">specs/sources.yaml</span>
               </div>
-              <p data-copy="lifeS1Body">Pin immutable Git tags for reproducible builds, or point local_path at a working tree validated by sync-state.yaml.</p>
+              <p data-copy="lifeS1Body">Pin immutable Git tags or 40-character commit SHAs, map internal IDs via display_name, or point local_path at a working tree.</p>
             </article>
             <article class="lifecycle-step">
               <div class="lifecycle-step-head">
@@ -371,13 +370,13 @@
                 <h3 data-copy="lifeS4Title">04 · Upgrade &amp; Detect Drift</h3>
                 <span class="lifecycle-path">lathe bootstrap</span>
               </div>
-              <p data-copy="lifeS4Body">Bump pinned_tag, rerun bootstrap, confirm provenance with __lathe verify --json, and refresh stale Skills via skill status.</p>
+              <p data-copy="lifeS4Body">Bump pinned_tag, rerun bootstrap, confirm provenance with __lathe verify --json, guard intent rankings with lathe verify search, and refresh stale Skills via skill status.</p>
             </article>
           </div>
 
           <div class="lifecycle-terminals">
             <pre class="gate-terminal" aria-label="Target Lathe CLI repository layout"><span class="term-dim"># Durable inputs (hand-maintained)</span>
-<span class="term-accent">specs/sources.yaml</span>       <span class="term-dim"># pinned_tag or local_path</span>
+<span class="term-accent">specs/sources.yaml</span>       <span class="term-dim"># pinned_tag (tag/SHA) or local_path</span>
 <span class="term-accent">cli.yaml</span>                 <span class="term-dim"># auth, workflows, skill.bundle</span>
 <span class="term-accent">overlays/console.yaml</span>    <span class="term-dim"># aliases, contexts, formatters</span>
 <span class="term-accent">cmd/acmectl/main.go</span>      <span class="term-dim"># calls lathe.Run + generated.Mount</span>
@@ -390,7 +389,8 @@
 <span class="term-accent">$</span> lathe bootstrap -overlay overlays
 <span class="term-accent">$</span> go build -o bin/acmectl ./cmd/acmectl
 <span class="term-accent">$</span> ./bin/acmectl __lathe verify --json
-<span class="term-dim"># {"version":2,"ok":true,"provenance":{"sources":[{"reproducible":true}]}}</span>
+<span class="term-accent">$</span> lathe verify search --cli ./bin/acmectl \
+    --cases tests/search.yaml --baseline ./bin/acmectl-prev
 <span class="term-accent">$</span> ./bin/acmectl skill status
 <span class="term-dim"># detects stale local Agent Skill -&gt; run: acmectl skill install</span></pre>
           </div>
@@ -401,7 +401,7 @@
     <section id="agent-loop" class="chapter spotlight" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Agent Loop" data-rail-key="railLoop">
       <div class="chapter-inner">
         <h2 data-copy="loopTitle">Inspect before execution: blind write calls stop before the network</h2>
-        <p class="lede"><strong class="lede-focus" data-copy="loopLede1">The running CLI catalog is execution authority.</strong><span data-copy="loopLede2"> Search finds candidates. Commands show and --dry-run verify every write.</span></p>
+        <p class="lede"><strong class="lede-focus" data-copy="loopLede1">The running CLI catalog is execution authority.</strong><span data-copy="loopLede2"> Root --help teaches the catalog protocol even without a Skill installed. Search finds candidates, commands show and --dry-run guard writes, and coding agents default to JSON output.</span></p>
 
         <figure class="diagram-shell is-dark-frame">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Lathe six-step inspect-before-execute loop diagram" data-label="loopRegionLabel">
@@ -409,7 +409,6 @@
           </div>
           <figcaption class="diagram-caption">
             <span class="mobile-only-hint" data-copy="mobileScrollHint">Scroll sideways to view the full diagram.</span>
-            <a id="loop-diagram-link" href="./assets/lathe-execution-loop.svg" target="_blank" rel="noopener noreferrer" data-copy="openSvg">Open SVG ↗</a>
           </figcaption>
         </figure>
 
@@ -480,7 +479,7 @@
 
     <section id="security" class="chapter tinted" data-act="III" data-act-num="3" data-act-title="Agent Safety &amp; Runtime" data-act-title-zh="安全闭环与运行时" data-rail-title="Security &amp; Auth" data-rail-key="railSecurity">
       <div class="chapter-inner">
-        <h2 data-copy="secTitle">Zero-trust authentication and transport guardrails baked into every binary</h2>
+        <h2 data-copy="secTitle">OS keyring isolation, zero-trust auth, and transport guardrails baked into every binary</h2>
 
         <figure class="diagram-shell">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Lathe enterprise authentication and transport guardrails diagram" data-label="guardRegionLabel">
@@ -488,7 +487,6 @@
           </div>
           <figcaption class="diagram-caption">
             <span class="mobile-only-hint" data-copy="mobileScrollHint">Scroll sideways to view the full diagram.</span>
-            <a id="guard-diagram-link" href="./assets/lathe-enterprise-guardrails.svg" target="_blank" rel="noopener noreferrer" data-copy="openSvg">Open SVG ↗</a>
           </figcaption>
         </figure>
 
@@ -535,15 +533,15 @@
 
           <div class="cap-cell tone-purple">
             <div class="cap-head"><span class="cap-name" data-copy="cap05T">OAuth PKCE &amp; Device</span></div>
-            <div class="cap-sub" data-copy="cap05S">OIDC S256 loopback + locked refresh</div>
+            <div class="cap-sub" data-copy="cap05S">OIDC S256 + 401 auto-refresh</div>
           </div>
           <div class="cap-cell tone-purple">
             <div class="cap-head"><span class="cap-name" data-copy="cap06T">Cloudflare Access</span></div>
             <div class="cap-sub" data-copy="cap06S">Origin-pinned cloudflared tokens</div>
           </div>
           <div class="cap-cell tone-purple">
-            <div class="cap-head"><span class="cap-name" data-copy="cap07T">Multi-Host Routing</span></div>
-            <div class="cap-sub" data-copy="cap07S">--hostname, env, or selected host</div>
+            <div class="cap-head"><span class="cap-name" data-copy="cap07T">Keyring &amp; Multi-Host</span></div>
+            <div class="cap-sub" data-copy="cap07S">OS keyring + host routing</div>
           </div>
           <div class="cap-cell tone-purple">
             <div class="cap-head"><span class="cap-name" data-copy="cap08T">Active Contexts</span></div>
@@ -572,8 +570,8 @@
             <div class="cap-sub" data-copy="cap13S">Cursor &amp; offset --all + --max-pages</div>
           </div>
           <div class="cap-cell tone-green">
-            <div class="cap-head"><span class="cap-name" data-copy="cap14T">202 Polling</span></div>
-            <div class="cap-sub" data-copy="cap14S">--wait follows Location with timeout</div>
+            <div class="cap-head"><span class="cap-name" data-copy="cap14T">202 Wait &amp; Safe Retry</span></div>
+            <div class="cap-sub" data-copy="cap14S">--wait + Retry-After GETs</div>
           </div>
           <div class="cap-cell tone-green">
             <div class="cap-head"><span class="cap-name" data-copy="cap15T">SSE Collection</span></div>
@@ -585,8 +583,8 @@
           </div>
 
           <div class="cap-cell tone-amber">
-            <div class="cap-head"><span class="cap-name" data-copy="cap17T">Clean Formats</span></div>
-            <div class="cap-sub" data-copy="cap17S">table, json, yaml, raw + ANSI scrub</div>
+            <div class="cap-head"><span class="cap-name" data-copy="cap17T">Agent-Aware Output</span></div>
+            <div class="cap-sub" data-copy="cap17S">Auto-JSON + scrubbed tables + 204</div>
           </div>
           <div class="cap-cell tone-amber">
             <div class="cap-head"><span class="cap-name" data-copy="cap18T">Table Formatters</span></div>
@@ -648,13 +646,12 @@ go test ./...</code>
         <h2 data-copy="ecoTitle">Ten focused repositories form one lifecycle from discovery to independent evaluation</h2>
         <p class="lede"><span data-copy="ecoLede">Lathe core stays a lean spec compiler while sibling repos handle legacy scanning, skill installation, community recipe builds, and open CLI evaluation.</span></p>
 
-        <figure class="diagram-figure">
+        <figure class="diagram-shell">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Lathe-CLI ten-repository ecosystem topology" data-label="ecoRegionLabel">
             <img id="eco-diagram-img" class="arch-svg" src="./assets/lathe-ecosystem.svg" alt="Lathe ecosystem diagram showing four decoupled stages across ten repositories: Entry (lathe-scan and four starters), Core Compiler (lathe), Distribution (kitup, lathe-registry, homebrew-lathe), and Evaluation (experimental v0 cli-rubric)" width="1360" height="640">
           </div>
           <figcaption class="diagram-caption">
             <span data-copy="ecoFigCap">Four decoupled stages connected by explicit file contracts (sources.yaml, SKILL.md, .kitup.json, pinned recipes, public task packs).</span>
-            <a id="eco-diagram-link" href="./assets/lathe-ecosystem.svg" target="_blank" rel="noopener noreferrer" data-copy="openSvg">Open SVG ↗</a>
           </figcaption>
         </figure>
       </div>
@@ -738,7 +735,7 @@ go test ./...</code>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/signoz" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ signoz</span></div><span class="recipe-title">SigNoz</span><span class="recipe-cat" data-copy="rcObs">Observability</span></a>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/superset" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ superset</span></div><span class="recipe-title">Apache Superset</span><span class="recipe-cat" data-copy="rcAna">Analytics &amp; BI</span></a>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/coolify" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ coolify</span></div><span class="recipe-title">Coolify</span><span class="recipe-cat" data-copy="rcCloud">Cloud Platform</span></a>
-            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/daocloud-dce" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ dc</span></div><span class="recipe-title">DaoCloud DCE</span><span class="recipe-cat" data-copy="rcCloud">Cloud Platform</span></a>
+            <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/daocloud-dce" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ dc</span></div><span class="recipe-title">DaoCloud DCE (3-Mod)</span><span class="recipe-cat" data-copy="rcCloud">Cloud Platform</span></a>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/gitea" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ gitea</span></div><span class="recipe-title">Gitea</span><span class="recipe-cat" data-copy="rcScm">Source Control</span></a>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/tyk" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ tyk</span></div><span class="recipe-title">Tyk Gateway</span><span class="recipe-cat" data-copy="rcGw">API Gateway</span></a>
             <a class="recipe-item" href="https://github.com/lathe-cli/lathe-registry/tree/main/recipes/docuseal" target="_blank" rel="noopener noreferrer"><div class="recipe-top"><span class="recipe-cli">$ docuseal</span></div><span class="recipe-title">DocuSeal</span><span class="recipe-cat" data-copy="rcDoc">Document Signing</span></a>
@@ -754,101 +751,157 @@ go test ./...</code>
       </div>
     </section>
 
-    <section id="sdk-generators" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="SDK Generators vs. Lathe" data-rail-key="railCodegen">
+    <section id="sdk-generators" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Stack Comparison" data-rail-key="railCodegen">
       <div class="chapter-inner">
-        <h2 data-copy="cgTitle">SDK generators output code libraries. Lathe delivers a ready-to-run CLI.</h2>
-        <p class="lede"><span data-copy="cgLede1">Tools such as Cloudflare Forge, Fern, and Stainless turn OpenAPI files into client packages or raw MCP tool lists. </span><strong class="lede-focus" data-copy="cgLede2">Shipping an enterprise CLI from generated code still leaves the entire terminal runtime for your team to build.</strong></p>
+        <h2 data-copy="cgTitle">Three API-to-CLI architectures across the runtime stack</h2>
+        <p class="lede"><span data-copy="cgLede1">Dynamic tools interpret live specs, and commercial suites target single-API products. </span><strong class="lede-focus" data-copy="cgLede2">Lathe compiles multi-service specs locally into one governed binary.</strong></p>
 
-        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of SDK code generators and Lathe across five stack layers" data-label="cgRegionLabel">
+        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Comparison of three API-to-CLI architectures across five stack layers" data-label="cgRegionLabel">
           <table class="ownership-matrix stack-compare">
             <thead>
               <tr>
                 <th data-copy="cgCol1">Stack Layer</th>
-                <th data-copy="cgCol2">SDK Generators (Cloudflare Forge · Fern · Stainless)</th>
-                <th data-copy="cgCol3">Lathe (Spec Compiler + Built-In Go Runtime)</th>
+                <th data-copy="cgCol2">Dynamic CLI &amp; Raw MCP (Restish · OpenAPI-MCP)</th>
+                <th data-copy="cgCol3">Commercial &amp; Split Suites (Stainless · Fern · Speakeasy · Forge+cf)</th>
+                <th class="is-lathe-col" data-copy="cgCol4">Lathe (Apache 2.0 Compiler + Go Runtime)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row" data-copy="cgR1Layer">API Specs &amp; Traceability</th>
+                <th scope="row" data-copy="cgR1Layer">Spec &amp; Build</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1B1">OpenAPI 3.x Input</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR1Sdk">Reads OpenAPI files without locking upstream Git tags or recording spec commits.</p>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR1DChip">Live Spec Fetch</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Dyn">Zero build step. Parses live OpenAPI URLs at runtime.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1B2">✓ 4 Specs + Embedded SHA</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR1Lathe">Compiles Swagger 2, OpenAPI 3, Protobuf, and allowlisted GraphQL with embedded Git provenance.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR1CChip">OpenAPI 3 Pipeline</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Com">Hosted or repo pipeline scoped to one public OpenAPI 3 product.</p>
                 </td>
-              </tr>
-              <tr>
-                <th scope="row" data-copy="cgR2Layer">Delivered Artifact</th>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2B1">Source Code Packages</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR2Sdk">Emits language libraries, RPC bindings, or static MCP tools loaded all at once.</p>
-                </td>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2B2">✓ Static Binary + Skill</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR2Lathe">Outputs one dependency-free Go binary with terminal commands, a JSON catalog, and an Agent Skill.</p>
+                <td class="is-lathe-col">
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR1LChip">✓ 4 Specs + Git SHA</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR1Lathe">Local reproducible build across Swagger 2, OpenAPI 3, Proto, and GraphQL.</p>
                 </td>
               </tr>
               <tr>
-                <th scope="row" data-copy="cgR3Layer">Command Search &amp; Write Preview</th>
+                <th scope="row" data-copy="cgR2Layer">Runtime Artifact</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR3B1">✕ Handwritten by Team</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR3Sdk">No CLI framework. Teams build intent search, schema lookup, and dry-run flags themselves.</p>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR2DChip">Shared Interpreter</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Dyn">Runs inside generic restish or a separate MCP server process.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3B2">✓ Built Into Binary</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR3Lathe">Agents search by intent, inspect one command schema on demand, and preview HTTP writes offline.</p>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR2CChip">Vendor CLI or Split Node</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Com">Vendor-generated CLI, or Forge paired with Node.js cloudflare/cf.</p>
                 </td>
-              </tr>
-              <tr>
-                <th scope="row" data-copy="cgR4Layer">Login &amp; Credential Protection</th>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR4B1">✕ Handwritten by Team</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR4Sdk">Thin HTTP hooks only. Browser login, token refresh, and redirect stripping require custom code.</p>
-                </td>
-                <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4B2">✓ Built Into Binary</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR4Lathe">Handles OAuth login, Cloudflare Access tokens, redirect header stripping, and blocks plain-text secret flags.</p>
+                <td class="is-lathe-col">
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR2LChip">✓ Static Binary + Skill</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR2Lathe">One dependency-free Go binary with catalog, Skill installer, and self-test.</p>
                 </td>
               </tr>
               <tr>
-                <th scope="row" data-copy="cgR5Layer">Pagination, Async Jobs &amp; Streams</th>
+                <th scope="row" data-copy="cgR3Layer">2,000+ Op Scale</th>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR5B1">✕ Handwritten by Team</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR5Sdk">Teams wire CLI pagination flags, background job waiting, live stream collection, and multi-call commands.</p>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR3DChip">✕ Raw MCP Context Bloat</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Dyn">Exposing hundreds of raw MCP schemas floods agent context.</p>
                 </td>
                 <td>
-                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5B2">✓ Built Into Binary</span></div>
-                  <p class="stack-cell-desc" data-copy="cgR5Lathe">Includes automatic page fetching, async job polling, SSE stream reduction, safe downloads, and API workflows.</p>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR3CChip">1 API → 1 Product CLI</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Com">Designed per product rather than federating 20+ internal modules.</p>
+                </td>
+                <td class="is-lathe-col">
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR3LChip">✓ Multi-Module + Search Gate</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR3Lathe">Federates 2,500+ ops with intent search and lathe verify search gates.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR4Layer">Write Safety</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR4DChip">Direct Live Requests</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Dyn">Commands hit live endpoints without catalog mutation authority.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip" data-copy="cgR4CChip">Flags &amp; Auto-Paging</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Com">Strong terminal UX and paging, without offline --dry-run contracts.</p>
+                </td>
+                <td class="is-lathe-col">
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR4LChip">✓ Catalog + Offline Preview</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR4Lathe">Enforces mutation rules, offline --dry-run, value-free exit 2, and auto-JSON.</p>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" data-copy="cgR5Layer">Zero-Trust Auth</th>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-warn" data-copy="cgR5DChip">Local Profile Files</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Dyn">Stores profile tokens locally without zero-trust gateway hooks.</p>
+                </td>
+                <td>
+                  <div class="ui-strip"><span class="ui-chip is-no" data-copy="cgR5CChip">Custom Enterprise Glue</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Com">Teams wire Cloudflare Access and secret-flag guards themselves.</p>
+                </td>
+                <td class="is-lathe-col">
+                  <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgR5LChip">✓ OS Keyring + CF Access</span></div>
+                  <p class="stack-cell-desc" data-copy="cgR5Lathe">Native OS keyring, 401 OAuth refresh, Access tokens, and --set secret block.</p>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
 
-        <div class="invariant-strip">
-          <article class="invariant-card">
-            <h3 data-copy="cgC1Title">Real-World Split: Cloudflare Forge + cf</h3>
-            <div class="ui-strip"><span class="ui-chip" data-copy="cgC1Chip1">Forge = Code Generator</span><span class="ui-chip" data-copy="cgC1Chip2">cf = Separate Node.js CLI</span></div>
-            <p data-copy="cgC1Body">Cloudflare maintains a separate Node.js runtime in cloudflare/cf on top of Forge. Lathe packages both layers into one step for any API.</p>
+    <section id="tool-fit" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="When to Choose Which" data-rail-key="railToolFit">
+      <div class="chapter-inner">
+        <h2 data-copy="tfTitle">Choose by job, or pair SDKs and Lathe on one spec</h2>
+        <p class="lede"><span data-copy="tfLede1">Exploration, client libraries, and governed operations are distinct jobs. </span><strong class="lede-focus" data-copy="tfLede2">Use the tool built for each layer.</strong></p>
+
+        <div class="pillar-grid">
+          <article class="brief-card">
+            <span class="role-tag role-accent" data-copy="tf1Tag">AD-HOC DEBUGGING</span>
+            <h3 data-copy="tf1Title">Dynamic CLI · Restish</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf1A">Live OpenAPI URL</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf1B">Instant Request</span>
+            </div>
+            <p data-copy="tf1Body">Best when one developer wants a zero-build curl upgrade against a live endpoint without publishing a binary.</p>
           </article>
-          <article class="invariant-card">
-            <h3 data-copy="cgC2Title">Use SDK Generators for Code Imports</h3>
-            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC2Chip1">✓ Language Libraries</span><span class="ui-chip is-ok" data-copy="cgC2Chip2">✓ Custom Code Plugins</span></div>
-            <p data-copy="cgC2Body">Pick Forge, Fern, or Stainless when application developers import your API inside TypeScript, Python, or Go code.</p>
+
+          <article class="brief-card">
+            <span class="role-tag role-a" data-copy="tf2Tag">CODE IMPORTS</span>
+            <h3 data-copy="tf2Title">SDK Suites · Stainless / Fern / Speakeasy / Forge</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf2A">OpenAPI 3</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf2B">TS · Python · Go SDKs</span>
+            </div>
+            <p data-copy="tf2Body">Best when external or app developers import idiomatic client libraries inside TypeScript, Python, or Go code.</p>
           </article>
-          <article class="invariant-card">
-            <h3 data-copy="cgC3Title">Use or Pair Lathe for Terminal &amp; Agents</h3>
-            <div class="ui-strip"><span class="ui-chip is-ok" data-copy="cgC3Chip1">✓ Zero Runtime Code</span><span class="ui-chip is-ok" data-copy="cgC3Chip2">✓ Runs Beside SDKs</span></div>
-            <p data-copy="cgC3Body">Pick Lathe for terminal operators and AI agents. Teams can generate SDKs with Forge and the CLI with Lathe from one OpenAPI file.</p>
+
+          <article class="brief-card">
+            <span class="role-tag role-a" data-copy="tf3Tag">TERMINAL &amp; AI AGENTS</span>
+            <h3 data-copy="tf3Title">Lathe · Local Compiler + Go Runtime</h3>
+            <div class="ui-strip">
+              <span class="ui-chip" data-copy="tf3A">4 Spec Types</span>
+              <span class="ui-arrow" aria-hidden="true">→</span>
+              <span class="ui-chip is-ok" data-copy="tf3B">✓ Binary + Catalog + Skill</span>
+            </div>
+            <p data-copy="tf3Body">Best when operators and AI agents share one auditable, zero-trust binary across internal or multi-service APIs.</p>
           </article>
+        </div>
+
+        <div class="callout-box">
+          <div class="callout-label" data-copy="tfPairLabel">PARALLEL PAIRING · ONE OPENAPI SOURCE OF TRUTH</div>
+          <div class="ui-strip">
+            <span class="ui-chip" data-copy="tfPairC1">openapi.yaml</span>
+            <span class="ui-arrow" aria-hidden="true">→</span>
+            <span class="ui-chip is-ok" data-copy="tfPairC2">✓ SDK Suite → Language Packages</span>
+            <span class="ui-chip is-ok" data-copy="tfPairC3">✓ Lathe → Static CLI + Agent Skill</span>
+          </div>
+          <p data-copy="tfPairBody">Generate client libraries with Forge, Stainless, Fern, or Speakeasy while Lathe compiles the CLI and Agent Skill from the same file, without maintaining a separate runtime like cloudflare/cf.</p>
         </div>
       </div>
     </section>
 
-    <section id="boundary" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Boundaries &amp; Adopters" data-rail-key="railBoundary">
+    <section id="boundary" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Boundaries &amp; Adopters" data-rail-key="railBoundary">
       <div class="chapter-inner">
         <h2 data-copy="bndTitle">Explicit product boundaries and verified public adopters</h2>
         <p class="lede"><span data-copy="bndLede">Keeping discovery, skill installation, recipe distribution, and evaluation in sibling repos keeps Lathe core small and auditable.</span></p>
@@ -890,24 +943,24 @@ go test ./...</code>
         <div class="adopter-grid">
           <a class="adopter-card" href="https://github.com/DaoCloud/daocloud-skills" target="_blank" rel="noopener noreferrer">
             <div class="adopter-head"><span class="adopter-name">DaoCloud/daocloud-skills</span><span class="adopter-cli">$ dce</span></div>
-            <div class="ui-strip"><span class="ui-chip">Swagger 2.0</span><span class="ui-chip is-ok">Agent Skill</span></div>
-            <p data-copy="adp1Body">Wraps DaoCloud Enterprise REST APIs across product modules into one CLI and Skill.</p>
+            <div class="ui-strip"><span class="ui-chip">21 Swagger Modules</span><span class="ui-chip">2,549 Ops</span><span class="ui-chip is-ok">Layered Skills</span></div>
+            <p data-copy="adp1Body">Compiles 20 Git-SHA Swagger specs and 1 local spec (2,549 operations) into one CLI, pairing generated module indexes with domain diagnosis Skills and cross-OS agent benchmarks.</p>
           </a>
           <a class="adopter-card" href="https://github.com/langgenius/mosoo-connector" target="_blank" rel="noopener noreferrer">
             <div class="adopter-head"><span class="adopter-name">langgenius/mosoo-connector</span><span class="adopter-cli">$ mosoo</span></div>
-            <div class="ui-strip"><span class="ui-chip">OpenAPI 3</span><span class="ui-chip">GraphQL</span></div>
-            <p data-copy="adp2Body">Generates the mosoo Agent API CLI and Skill across cloud, local, and self-hosted targets.</p>
+            <div class="ui-strip"><span class="ui-chip">3 OpenAPI 3</span><span class="ui-chip">62-Op GraphQL</span></div>
+            <p data-copy="adp2Body">Federates three OpenAPI 3 surfaces and a 12-group GraphQL schema into one CLI across cloud, local, and self-hosted targets.</p>
           </a>
           <a class="adopter-card" href="https://github.com/samzong/awire" target="_blank" rel="noopener noreferrer">
             <div class="adopter-head"><span class="adopter-name">samzong/awire</span><span class="adopter-cli">$ awirectl</span></div>
-            <div class="ui-strip"><span class="ui-chip">OpenAPI 3</span><span class="ui-chip is-ok">Bundled Skill</span></div>
-            <p data-copy="adp3Body">Manages GitHub event routing to Feishu, Slack, and Telegram through a compiled CLI.</p>
+            <div class="ui-strip"><span class="ui-chip">OpenAPI 3</span><span class="ui-chip is-ok">Embedded Skill</span></div>
+            <p data-copy="adp3Body">Manages GitHub event routing to Feishu, Slack, and Telegram with CI codegen drift checks and SHA-256 self-updates.</p>
           </a>
         </div>
       </div>
     </section>
 
-    <section id="opensource" class="chapter tinted" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Open Source" data-rail-key="railOss">
+    <section id="opensource" class="chapter" data-act="V" data-act-num="5" data-act-title="Positioning &amp; Open Source" data-act-title-zh="竞品边界与开源" data-rail-title="Open Source" data-rail-key="railOss">
       <div class="chapter-inner">
         <h2 data-copy="ossTitle">Apache 2.0 open source, with a generated-output exception for downstream teams</h2>
         <p class="lede"><span data-copy="ossLede">Code generated into your repository is excluded from the license obligations of Lathe under LICENSE.</span></p>
@@ -952,13 +1005,7 @@ go test ./...</code>
                 <span aria-hidden="true">·</span>
                 <a href="https://github.com/lathe-cli/lathe/blob/main/docs/contracts.md" target="_blank" rel="noopener noreferrer" data-copy="ossLinkContracts">Machine Contracts</a>
                 <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/lathe-scan" target="_blank" rel="noopener noreferrer">lathe-scan</a>
-                <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/kitup" target="_blank" rel="noopener noreferrer">kitup</a>
-                <span aria-hidden="true">·</span>
                 <a href="https://lathe-cli.github.io/lathe-registry/" target="_blank" rel="noopener noreferrer" data-copy="ossLinkReg">Lathe Registry</a>
-                <span aria-hidden="true">·</span>
-                <a href="https://github.com/lathe-cli/cli-rubric" target="_blank" rel="noopener noreferrer">cli-rubric</a>
               </div>
             </div>
 
@@ -973,7 +1020,7 @@ go test ./...</code>
               <img src="./assets/lathe-github-qr.svg" width="140" height="140" alt="QR code linking to https://github.com/lathe-cli/lathe">
             </a>
             <span class="oss-qr-label" data-copy="ossQrLabel">SCAN FOR GITHUB</span>
-            <span class="oss-qr-sub">github.com/lathe-cli/lathe</span>
+            <a class="oss-qr-sub" href="https://github.com/lathe-cli/lathe" target="_blank" rel="noopener noreferrer">github.com/lathe-cli/lathe</a>
           </div>
         </div>
       </div>
