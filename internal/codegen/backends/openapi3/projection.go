@@ -47,7 +47,7 @@ func parseDocument(root *document.Node, expose *sourceconfig.OpenAPIExpose) (*oa
 			continue
 		}
 		r.diags = append(r.diags, pathDiags...)
-		if resolved.Fields() == nil {
+		if resolved.Fields() == nil || len(selected) == 0 {
 			continue
 		}
 		itemFields := maps.Clone(resolved.Fields())

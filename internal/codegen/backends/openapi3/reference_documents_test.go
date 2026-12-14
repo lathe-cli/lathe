@@ -105,3 +105,20 @@ func TestYAMLNumericDefaultsKeepTheirNativeFormatting(t *testing.T) {
 		t.Fatalf("YAML numeric defaults changed: %+v", param)
 	}
 }
+
+func TestPathsWithoutOperationsSkipParameterReferences(t *testing.T) {
+	for _, item := range []string{
+		`{"parameters":[{"$ref":"#/components/parameters/Missing"}]}`,
+		`{"$ref":"#/components/pathItems/Empty"}`,
+	} {
+		input := `{"paths":{"/ok":{"get":{"operationId":"OK","responses":{}}},"/empty":` + item + `},"components":{"pathItems":{"Empty":{"parameters":[{"$ref":"#/components/parameters/Missing"}]}}}}`
+		mod, err := parseInput(t, input, ".json", nil)
+		if err != nil || len(mod.Operations) != 1 {
+			t.Fatalf("empty Path Item resolved unused parameters: %+v, %v", mod, err)
+		}
+		input = strings.Replace(input, `"parameters":`, `"get":{"operationId":"Broken","responses":{}},"parameters":`, 1)
+		if _, err := parseInput(t, input, ".json", nil); err == nil {
+			t.Fatal("exposed operation accepted an invalid path parameter reference")
+		}
+	}
+}
