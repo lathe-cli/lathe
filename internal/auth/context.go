@@ -149,7 +149,7 @@ func selectedHostEntry(cmd *cobra.Command, requireStored bool) (string, config.H
 	if err != nil {
 		return "", config.HostEntry{}, err
 	}
-	entry, ok := hosts.Get(hostname)
+	entry, ok := hosts.Metadata(hostname)
 	if !ok && requireStored {
 		return "", config.HostEntry{}, runtime.NewNotAuthenticatedError()
 	}
@@ -158,7 +158,7 @@ func selectedHostEntry(cmd *cobra.Command, requireStored bool) (string, config.H
 
 func mutateHostContext(cmd *cobra.Command, hostname string, mutate func(map[string]string)) error {
 	return config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {
-		entry, ok := hosts.Get(hostname)
+		entry, ok := hosts.Metadata(hostname)
 		if !ok {
 			return runtime.NewNotAuthenticatedError()
 		}
@@ -166,7 +166,7 @@ func mutateHostContext(cmd *cobra.Command, hostname string, mutate func(map[stri
 			entry.Contexts = map[string]string{}
 		}
 		mutate(entry.Contexts)
-		hosts.Set(hostname, entry)
+		hosts.SetMetadata(hostname, entry)
 		return nil
 	})
 }

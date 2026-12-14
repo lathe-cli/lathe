@@ -165,9 +165,9 @@ hash when present. Without `openid`, the flow obtains API credentials without
 an identity assertion. Both modes require OIDC discovery. The ID token is not
 used as the API bearer token and is not stored.
 
-PKCE login stores the access token, optional refresh token, expiry, resolved
-issuer, and client ID in `hosts.yml`. OIDC logins also store the subject and
-nonce to validate identity claims returned during refresh. A later process
+PKCE login stores the expiry, resolved issuer, client ID, and OIDC subject in
+`hosts.yml`. The credential store holds the access token, optional refresh
+token, and OIDC nonce to validate identity claims returned during refresh. A later process
 refreshes against the saved issuer and client ID, even if manifest defaults
 change. Refresh uses the standard token endpoint and preserves token rotation
 under the existing host lock. Failed login or refresh does not replace saved
@@ -175,6 +175,36 @@ credentials. Expired or revoked refresh credentials require another login.
 OAuth requests require TLS verification, except for HTTP loopback development
 issuers. They refuse redirects and never carry API or Cloudflare Access credentials.
 An issuer behind an access proxy requires its own supported public endpoint.
+
+Desktop logins use the OS keyring when it is available. The keyring stores
+bearer tokens, API keys, basic passwords, OAuth refresh tokens, and OIDC nonces.
+`hosts.yml` retains host metadata and a credential pointer with file mode `0600`.
+`auth status -o json` adds `hosts[].credential_storage` as `keyring` or `file`.
+The top-level `source` still identifies how the CLI selected the host.
+Status queries do not read or unlock the keyring.
+
+Set `LATHE_CREDENTIAL_STORAGE=file` to store new login credentials in `hosts.yml`.
+The default `auto` mode also uses the file for SSH, CI, custom CLI configuration
+directories, and Linux sessions without a desktop or session bus. In SSH, CI,
+and headless Linux sessions, `auto` also skips reads from existing keyring entries.
+Logout of these entries requires `LATHE_CREDENTIAL_STORAGE=keyring` or a desktop session.
+A new login falls back to the file when keyring storage fails or its payload exceeds 2560 bytes.
+Login reports the selected storage on stderr. Set `LATHE_CREDENTIAL_STORAGE=keyring`
+to require keyring storage, including with a custom configuration directory.
+This mode reports storage failures instead of falling back.
+
+Existing plaintext credentials remain readable. Run `auth login` to move them
+to the keyring. Token refresh and metadata updates retain the current store.
+If an existing keyring credential becomes unavailable, unlock the keyring or
+run `auth login` again. To replace it with file storage, set
+`LATHE_CREDENTIAL_STORAGE=file` and run `auth login`. The CLI must remove the old
+keyring credentials before it completes that change. `auth logout` removes both
+keyring slots and the host entry. If deletion fails, logout reports the failure
+and retains the pointer so that you can unlock the keyring and retry.
+
+Keyring identifiers depend on the configuration file path and host. Moving the
+configuration directory to another path or machine requires another login.
+Older CLI binaries cannot read keyring credentials and require another login.
 
 Run `go test ./pkg/lathe -run TestOAuthPKCE -count=1` from this repository to
 exercise login and refresh against an isolated signed OIDC fixture. The checks

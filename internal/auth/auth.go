@@ -49,11 +49,12 @@ type authStatus struct {
 }
 
 type authStatusHost struct {
-	Insecure         bool   `json:"insecure,omitempty" yaml:"insecure,omitempty"`
-	Hostname         string `json:"hostname"`
-	CloudflareAccess bool   `json:"cloudflare_access,omitempty"`
-	User             string `json:"user,omitempty"`
-	Auth             string `json:"auth"`
+	Insecure          bool   `json:"insecure,omitempty" yaml:"insecure,omitempty"`
+	Hostname          string `json:"hostname"`
+	CloudflareAccess  bool   `json:"cloudflare_access,omitempty"`
+	User              string `json:"user,omitempty"`
+	Auth              string `json:"auth"`
+	CredentialStorage string `json:"credential_storage"`
 }
 
 func newStatus() *cobra.Command {
@@ -75,7 +76,7 @@ func newStatus() *cobra.Command {
 				return runtime.NewNotAuthenticatedError()
 			}
 			if hostname != "" {
-				if _, ok := hosts.Get(hostname); !ok {
+				if _, ok := hosts.Metadata(hostname); !ok {
 					return runtime.NewNotAuthenticatedError()
 				}
 				names = []string{config.NormalizeHostname(hostname)}
@@ -90,8 +91,8 @@ func newStatus() *cobra.Command {
 				Hosts:    make([]authStatusHost, 0, len(names)),
 			}
 			for _, n := range names {
-				e, _ := hosts.Get(n)
-				out.Hosts = append(out.Hosts, authStatusHost{Hostname: n, User: e.User, Auth: authTypeLabel(e), CloudflareAccess: e.CloudflareAccess, Insecure: e.Insecure})
+				e, _ := hosts.Metadata(n)
+				out.Hosts = append(out.Hosts, authStatusHost{Hostname: n, User: e.User, Auth: authTypeLabel(e), CloudflareAccess: e.CloudflareAccess, Insecure: e.Insecure, CredentialStorage: hosts.CredentialStorage(n)})
 			}
 
 			if format, _ := runtime.OutputMode(cmd, true); format != "table" {
@@ -102,8 +103,8 @@ func newStatus() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			for _, n := range names {
-				e, _ := hosts.Get(n)
-				printStatus(w, n, e, n == selected)
+				e, _ := hosts.Metadata(n)
+				printStatus(w, n, e, n == selected, hosts.CredentialStorage(n))
 			}
 			return nil
 		},
@@ -136,7 +137,7 @@ func newLogout() *cobra.Command {
 					return runtime.NewUsageFault(cmd, "multiple hosts are configured and no host is selected", "select a host with `auth use <host>` or pass --hostname")
 				}
 			}
-			if _, ok := hosts.Get(hostname); !ok {
+			if _, ok := hosts.Metadata(hostname); !ok {
 				return runtime.NewNotAuthenticatedError()
 			}
 			if err := config.MutateHosts(cmd.Context(), func(hosts *config.Hosts) error {
@@ -160,7 +161,7 @@ func authTypeLabel(e config.HostEntry) string {
 	return e.AuthType
 }
 
-func printStatus(w io.Writer, hostname string, e config.HostEntry, selected bool) {
+func printStatus(w io.Writer, hostname string, e config.HostEntry, selected bool, storage string) {
 	user := e.User
 	if user == "" {
 		user = fmt.Sprintf("(unknown — run `%s auth login` to validate)", config.Active().CLI.Name)
@@ -170,6 +171,9 @@ func printStatus(w io.Writer, hostname string, e config.HostEntry, selected bool
 		marker = " (selected)"
 	}
 	credential := maskedCredential(e)
+	if storage == "keyring" {
+		credential = "**** (OS keyring)"
+	}
 	fmt.Fprintf(w, "%s%s\n  ✓ Logged in as %s\n  ✓ Auth: %s\n  ✓ Credential: %s\n", hostname, marker, user, authTypeLabel(e), credential)
 	if e.Insecure {
 		fmt.Fprintln(w, "  Warning: TLS certificate verification is disabled for this host.")
