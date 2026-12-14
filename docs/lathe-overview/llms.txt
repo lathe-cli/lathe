@@ -7,7 +7,7 @@ Turn Swagger, OpenAPI, Protobuf, and curated GraphQL contracts into a single Go 
 - **License**: Apache 2.0 with generated-output exception
 - **Inputs**: Swagger 2 · OpenAPI 3 · Protobuf (`google.api.http`) · Policy-curated GraphQL
 - **Outputs**: Cobra CLI · Machine Command Catalog · Agent Skill
-- **Runtime**: Static Go binary with zero live spec parsing
+- **Runtime**: Static Go binary with zero spec parsing
 - **Repository**: [github.com/lathe-cli/lathe](https://github.com/lathe-cli/lathe)
 
 ## 02. Enterprise systems have APIs. Letting agents guess them causes incidents.

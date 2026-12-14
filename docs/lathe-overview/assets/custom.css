@@ -87,8 +87,9 @@
 
 .chapter.cover .cover-meta {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: space-between;
+  gap: 20px 24px;
 }
 
 .chapter.tinted :is(
@@ -629,6 +630,11 @@ table.ownership-matrix.stack-compare tbody td {
 }
 
 @media (max-width: 1080px) {
+  .chapter.cover .cover-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
   .recipe-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
