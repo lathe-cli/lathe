@@ -205,9 +205,11 @@ Search favors matches that cover more of the command name. An exact alias
 or shortcut also gets a bonus. At equal scores, read operations come first.
 
 Search can match a word in a command name or path after one insertion,
-deletion, substitution, or adjacent letter swap. Only ASCII letters qualify.
-A one-word query needs at least five letters. In longer queries, both
-words in a comparison need at least three letters, and one needs at least four.
+deletion, substitution, or adjacent letter swap. A swap can also match
+across a regular plural ending in `s`. Only ASCII letters qualify.
+Typo matching needs at least five letters in a one-word query.
+In longer queries, both words in a comparison need at least three letters,
+and one needs at least four. A typo alone cannot match a multiword query.
 For example, `search "lsit invocies"` can find `list-invoices`.
 Exact words, prefixes, and English stems carry more weight than typos in the same field.
 

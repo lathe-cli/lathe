@@ -110,7 +110,7 @@ func TestSearchCatalog_QualifiedActionAndResource(t *testing.T) {
 	}
 }
 
-var relevanceNoMatch = []string{"doesnotexist", "zzzz", "quantum", "lost"}
+var relevanceNoMatch = []string{"doesnotexist", "zzzz", "quantum", "lost", "pets owner"}
 
 func searchPaths(root *cobra.Command, query string) []string {
 	results := SearchCatalog(root, query, SearchOptions{Limit: 10})

@@ -146,10 +146,18 @@ func scoreCatalogCommand(view searchView, tokens []string, stems []string, fullQ
 	identity := false
 	uncasedMatch := false
 	for i, token := range tokens {
-		name := scoreCommandWords(view.name, token, stems[i], len(tokens) > 1)
+		name := scoreField(view.name, token, stems[i])
+		path := scoreField(view.path, token, stems[i])
+		identity = identity || name > 0 || path > 0
+		if name == 0 && (len(tokens) > 1 || len(token) >= 5) {
+			name = scoreTypo(view.name, token)
+			if name == 0 && path == 0 {
+				path = scoreTypo(view.path, token)
+			}
+			identity = identity || len(tokens) == 1 && (name > 0 || path > 0)
+		}
 		nameScore += name
-		best := max(name, scoreCommandWords(view.path, token, stems[i], len(tokens) > 1))
-		identity = identity || best > 0
+		best := max(name, path)
 		for _, field := range view.identity {
 			if value := scoreField(field, token, stems[i]); value > 0 {
 				identity = true
@@ -198,28 +206,20 @@ func scoreField(field searchField, token string, stem string) int {
 	return scaleWeight(field.weight, best)
 }
 
-func scoreCommandWords(field searchField, token, stem string, multi bool) int {
-	score := scoreField(field, token, stem)
-	if score > 0 || len(token) < 3 || !multi && len(token) < 5 || !asciiWord(token) {
-		return score
-	}
-	tryStem := multi && len(stem) >= 3 && stem != token
+func scoreTypo(field searchField, token string) int {
 	for _, word := range field.tokens {
-		if len(word) < 3 || max(len(word), len(token)) < 4 || !asciiWord(word) {
-			continue
-		}
-		if oneEditApart(word, token) || tryStem && oneEditApart(word, stem) {
+		if matchesTypo(word, token) {
 			return scaleWeight(field.weight, matchTypo)
 		}
 	}
 	return 0
 }
 
-func oneEditApart(a, b string) bool {
+func matchesTypo(a, b string) bool {
 	if len(a) < len(b) {
 		a, b = b, a
 	}
-	if len(a)-len(b) > 1 {
+	if len(a) < 4 || len(b) < 3 || len(a)-len(b) > 1 || !asciiWord(a) || !asciiWord(b) {
 		return false
 	}
 	for i := range len(b) {
@@ -227,10 +227,17 @@ func oneEditApart(a, b string) bool {
 			continue
 		}
 		if len(a) != len(b) {
-			return a[i+1:] == b[i:]
+			if a[i+1:] == b[i:] {
+				return true
+			}
+			if a[len(b)] != 's' {
+				return false
+			}
+			a = a[:len(b)]
+		} else if a[i+1:] == b[i+1:] {
+			return true
 		}
-		return a[i+1:] == b[i+1:] ||
-			i+1 < len(b) && a[i] == b[i+1] && a[i+1] == b[i] && a[i+2:] == b[i+2:]
+		return i+1 < len(b) && a[i] == b[i+1] && a[i+1] == b[i] && a[i+2:] == b[i+2:]
 	}
 	return len(a) != len(b)
 }
