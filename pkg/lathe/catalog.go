@@ -113,6 +113,9 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 			fmt.Fprintf(w, "  %s\n", s.Use)
 		}
 	}
+	if entry.Kind == "custom" {
+		fmt.Fprintf(w, "\nUsage: %s\nOutput formats: %s\n", strings.TrimSpace(strings.Join(entry.Path[:len(entry.Path)-1], " ")+" "+entry.Use), strings.Join(entry.Output.Formats, ", "))
+	}
 	if entry.HTTP.Method != "" {
 		fmt.Fprintf(w, "\nHTTP: %s %s\n", entry.HTTP.Method, entry.HTTP.PathTemplate)
 		if entry.HTTP.DefaultHostname != "" {

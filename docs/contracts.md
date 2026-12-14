@@ -94,8 +94,8 @@ visible if any descendant operation is visible. A fully hidden subtree remains
 executable. Persistent root flags apply at every depth.
 
 SchemaVersion 26 requires regeneration because the compiled mount contract
-includes group paths and ancestor descriptions. CatalogSchemaVersion remains
-32: `group` remains the logical group string, and `path` remains the complete
+includes group paths and ancestor descriptions. Catalog schema 33 retains
+the executable paths from schema 32. The `group` field remains the logical group string, and `path` remains the complete
 array of executable command tokens. For `iam/roles`, the path contains separate
 `iam` and `roles` tokens. Consumers must use `path` for execution.
 
@@ -111,7 +111,7 @@ reference filenames or subdirectories.
 ## Capability contract
 
 The runtime catalog is the agent-facing capability contract. Its version is
-`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 32.
+`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 33.
 The `error` and `__lathe verify` JSON envelopes are versioned independently.
 They are not catalog surfaces, and a catalog version does not version them.
 Agents must read
@@ -134,7 +134,8 @@ If a path follows `schema`, the error hint points to `commands show`.
 preview prints the resolved HTTP request JSON (`method`, `url`, `hostname`,
 `host_source`, `headers`, `body`, `auth`, `output`).
 
-Catalog entries have two kinds:
+The `kinds` and `dry_run.modes` arrays list the supported values.
+Catalog entries have three kinds:
 
 - `operation`: one generated API operation, including HTTP, auth, `mutation`,
   `dry_run`, parameter, body, output, pagination, stream, and runtime-schema
@@ -144,8 +145,17 @@ Catalog entries have two kinds:
   steps, conditions, and referenced operation metadata. Workflow `mutation`
   is the heaviest step classification. Workflow `dry_run.mode` is
   `unsupported`.
+- `custom`: a registered Cobra leaf. An override keeps the generated path,
+  aliases, service and `operation_id`. The handler owns authentication and
+  output. The empty HTTP fields describe no request. The `arguments` array
+  lists required positional names in order. Local flags use `location=local`,
+  the pflag type and the shorthand in `aliases`. The `output.formats` array
+  lists accepted formats. A local `--dry-run` flag carries no HTTP preview
+  guarantee. The mode stays `unsupported`. Obtain explicit confirmation
+  before any non-read custom command.
 
-`mutation` is `read`, `write`, or `unknown`. An explicit overlay
+`mutation` is `read`, `write`, or `unknown`. Custom commands declare it explicitly.
+For generated commands, an explicit overlay
 `mutation: read|write` override wins over every inference. Otherwise GraphQL
 operations are classified from the request template (`query` / `mutation`),
 not from HTTP POST. Otherwise RFC 9110 safe methods (GET, HEAD, OPTIONS,

@@ -1266,6 +1266,64 @@ go build -o bin/acmectl ./cmd/acmectl
 bin/acmectl __lathe verify --json
 ```
 
+## Register a hand-written command
+
+In the Go entrypoint above, import `github.com/spf13/cobra` and
+`github.com/lathe-cli/lathe/pkg/runtime`. Replace the body of `main` with this
+example. It adds `tools inspect NAME` and uses the selected output format.
+
+```go
+inspect := &cobra.Command{
+    Use:   "inspect",
+    Short: "Show a local name",
+    RunE: func(cmd *cobra.Command, args []string) error {
+        format, err := runtime.OutputMode(cmd, true)
+        if err != nil {
+            return err
+        }
+        return runtime.WriteStructuredOutput(cmd, map[string]string{"name": args[0]}, format)
+    },
+}
+os.Exit(lathe.Run(lathe.RunOptions{
+    Manifest: acme.CLIConfig,
+    Mount: lathe.WithCommands(generated.Mount, runtime.CustomCommand{
+        Parent:    []string{"tools"},
+        Command:   inspect,
+        Arguments: []string{"name"},
+        Mutation:  runtime.MutationRead,
+    }),
+}))
+```
+
+Build again and run `bin/acmectl commands show tools inspect --json`,
+`bin/acmectl tools inspect sample -o json` and `bin/acmectl __lathe verify --json`.
+For a root command, omit `Parent`. For a nested group, use one token per
+level, including the module name if present. Registration creates missing
+groups. If you use `lathe.NewApp`, call `runtime.RegisterCustom(root, spec)`
+after the generated mount and stop on any error.
+
+Supply a fresh leaf per mount. Set `Use` to the name alone and provide
+`Short` and a `Run` or `RunE` handler. Register local flags before the mount.
+Leave `Args`, hooks, flag parsing and persistent flags to Lathe.
+Use public defaults only. The catalog exposes flag defaults.
+Set `Mutation` to `runtime.MutationRead`, `runtime.MutationWrite` or
+`runtime.MutationUnknown`. Set `AuthRequired` if the handler requires login.
+The handler must enforce that requirement. Set `SearchTerms` for synonyms.
+If you omit `Formats`, the handler must support all registered formats.
+A restricted list must include `json`. Registration stores `yml` as `yaml`
+and rejects duplicate or empty names. To show a safe error message and
+a recovery step, return `runtime.NewError(code, exit, message, hint, cause)`.
+An ordinary Go error displays `command failed` without its original text.
+
+To replace an operation, omit `Parent` and set
+`Override: &runtime.OperationRef{OperationID: "listItems", Service: "inventory"}`.
+Use the leaf name from `commands show`. Omit `Service` only for a unique ID.
+Missing and ambiguous targets fail at startup. If the operation has shortcuts,
+registration fails unless you set `DropShortcuts: true`. That removes those
+root commands. Update saved snips that use them. Workflows still run the
+compiled operation. Inspect the running catalog after each override because
+generated Skill examples can still describe the original leaf.
+
 ## Binary Responses
 
 A generated operation is binary when its success response is not JSON and not a

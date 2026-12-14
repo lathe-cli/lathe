@@ -99,6 +99,16 @@ CLIs and is therefore a compatibility-sensitive surface.
 
 ## Runtime Request Path
 
+Downstream applications can wrap the generated mount with `lathe.WithCommands`.
+The wrapper calls `runtime.RegisterCustom` after the generated modules load.
+A bare Cobra `AddCommand` supplies no catalog metadata. Registration binds the
+leaf and its catalog entry together so discovery and execution use the same tree.
+Catalog schema 33 adds custom leaves. Generated schema 26 stays compatible.
+
+An operation override replaces only the Cobra leaf. Workflow steps and runtime
+schema requests keep their compiled operations. They cannot call a downstream
+Cobra handler through an operation ID.
+
 Generated API commands and workflow steps share `runtime.InvokeOperation`.
 
 ```mermaid

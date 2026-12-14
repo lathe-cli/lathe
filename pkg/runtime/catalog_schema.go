@@ -1,6 +1,6 @@
 package runtime
 
-const CatalogSchemaVersion = 32
+const CatalogSchemaVersion = 33
 
 const DefaultSearchLimit = 20
 
@@ -57,7 +57,8 @@ type CatalogOutputFormats struct {
 }
 
 type CatalogCommand struct {
-	GroupDescription string `json:"group_description,omitempty"`
+	Arguments        []string `json:"arguments,omitempty"`
+	GroupDescription string   `json:"group_description,omitempty"`
 
 	Kind          string             `json:"kind"`
 	Path          []string           `json:"path"`
@@ -127,17 +128,20 @@ type CatalogDryRun struct {
 }
 
 type CatalogSchema struct {
+	Kinds                []string            `json:"kinds"`
 	CatalogSchemaVersion int                 `json:"catalog_schema_version"`
 	Surfaces             []string            `json:"surfaces"`
 	DryRun               CatalogSchemaDryRun `json:"dry_run"`
 }
 
 type CatalogSchemaDryRun struct {
-	Result string `json:"result"`
+	Modes  []string `json:"modes"`
+	Result string   `json:"result"`
 }
 
 func CatalogSchemaDocument() CatalogSchema {
 	return CatalogSchema{
+		Kinds:                []string{"operation", "workflow", "custom"},
 		CatalogSchemaVersion: CatalogSchemaVersion,
 		Surfaces: []string{
 			CatalogSurfaceCommands,
@@ -145,7 +149,7 @@ func CatalogSchemaDocument() CatalogSchema {
 			CatalogSurfaceCommandsSchema,
 			CatalogSurfaceSearch,
 		},
-		DryRun: CatalogSchemaDryRun{Result: DryRunHTTPPreview},
+		DryRun: CatalogSchemaDryRun{Result: DryRunHTTPPreview, Modes: []string{DryRunHTTPPreview, DryRunUnsupported}},
 	}
 }
 
@@ -213,6 +217,7 @@ type CatalogContextSet struct {
 }
 
 type CatalogOutput struct {
+	Formats           []string                `json:"formats,omitempty"`
 	ListPath          string                  `json:"list_path,omitempty"`
 	DefaultColumns    []string                `json:"default_columns,omitempty"`
 	ColumnLabels      map[string]string       `json:"column_labels,omitempty"`
