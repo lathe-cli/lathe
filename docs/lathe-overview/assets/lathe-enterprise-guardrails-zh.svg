@@ -4,7 +4,7 @@
   <desc id="lt-sec-zh-desc">按主机隔离凭据存储，支持 Bearer、API Key、Basic、OAuth 设备流、OAuth PKCE 环回登录以及按主机开启的 Cloudflare Access；运行时内置四道防线拦截明文密码、跨源泄密、HTML 登录页伪装与不安全重试。</desc>
   <defs>
     <pattern id="lt-sec-zh-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-sec-zh-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>

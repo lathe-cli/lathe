@@ -4,7 +4,7 @@
   <desc id="lt-sec-en-desc">Per-host credential isolation supporting Bearer, API key, Basic, OAuth Device, OAuth PKCE loopback, and optional per-host Cloudflare Access, enforced by four runtime shields: local body and secret preflight, cross-origin redirect header stripping, HTML login-page trap rejection, and atomic 0600 binary downloads.</desc>
   <defs>
     <pattern id="lt-sec-en-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.10"/>
     </pattern>
     <marker id="lt-sec-en-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#154c79"/>
