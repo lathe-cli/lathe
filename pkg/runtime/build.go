@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -24,15 +23,16 @@ func AssertSchema(generated int) error {
 const completionRootName = "completion"
 
 func Build(root *cobra.Command, service string, specs []CommandSpec) error {
-	if findChildCommand(root, service) != nil || slices.ContainsFunc(groupCollisionNames(root), func(name string) bool { return strings.EqualFold(name, service) }) || service == completionRootName {
+	svc := helpCommand(service, service+" API")
+	if findChildCommand(root, svc.Name()) != nil || svc.Name() == completionRootName {
 		return fmt.Errorf("module command %q conflicts with an existing root command", service)
 	}
 	groups, err := buildGroups(root, service, specs)
 	if err != nil {
 		return err
 	}
-	svc := helpCommand(service, service+" API")
 	svc.GroupID = ModuleGroupID
+	svc.Annotations = map[string]string{resourceNamespaceAnnotation: "true"}
 	svc.Hidden = len(groups) > 0
 	for _, group := range groups {
 		svc.Hidden = svc.Hidden && group.Hidden
@@ -70,7 +70,7 @@ func BuildFlat(root *cobra.Command, service string, specs []CommandSpec) error {
 }
 
 func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*cobra.Command, error) {
-	if err := ValidateCommandGroups(specs, directRootCommandNames(root)); err != nil {
+	if err := ValidateCommandGroups(specs, rootControlNames(root)); err != nil {
 		return nil, err
 	}
 	groups := map[string]*cobra.Command{}
@@ -96,6 +96,7 @@ func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*c
 				}
 				g = helpCommand(segment, short)
 				g.Hidden = true
+				g.Annotations = map[string]string{resourceNamespaceAnnotation: "true"}
 				groups[path] = g
 				if parent == nil {
 					ordered = append(ordered, g)
@@ -104,7 +105,7 @@ func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*c
 				}
 			}
 			if len(segments) > 1 {
-				g.Annotations = map[string]string{commandGroupAnnotation: path}
+				g.Annotations[commandGroupAnnotation] = path
 			}
 			parent = g
 			ancestors = append(ancestors, g)

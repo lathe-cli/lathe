@@ -48,7 +48,11 @@ func (a *App) Validate() error {
 	if err := render.ValidateModuleNames(names); err != nil {
 		return err
 	}
-	groupReserved := append([]string(nil), names...)
+	var groupReserved []string
+	for _, workflow := range a.Workflows {
+		groupReserved = append(groupReserved, workflow.Use)
+		groupReserved = append(groupReserved, workflow.Aliases...)
+	}
 	for _, module := range a.Modules {
 		for _, spec := range module.Specs {
 			for _, shortcut := range spec.Shortcuts {

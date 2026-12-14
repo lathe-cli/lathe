@@ -148,3 +148,16 @@ func TestLegacyOverlayGroupNames(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedGroupModuleNamespace(t *testing.T) {
+	specs := []runtime.CommandSpec{{Group: "iam/roles", Use: "list"}}
+	for _, policy := range []string{"auto", "flat", "namespaced"} {
+		flat, err := ResolveFlatCommandPath(policy, 1, specs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateShortcuts([]string{"iam", "roles"}, specs, flat); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

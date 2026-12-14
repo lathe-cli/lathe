@@ -189,9 +189,6 @@ func ValidateModuleNames(names []string) error {
 }
 
 func ValidateShortcuts(moduleNames []string, specs []runtime.CommandSpec, flat bool) error {
-	if err := runtime.ValidateCommandGroups(specs, moduleNames); err != nil {
-		return err
-	}
 	rootNames := make([]string, 0, len(reservedRootCommands)+len(moduleNames)+len(specs))
 	for name := range reservedRootCommands {
 		rootNames = append(rootNames, name)

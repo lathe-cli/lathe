@@ -9,6 +9,7 @@ import (
 )
 
 const commandGroupAnnotation = "lathe.group.path"
+const resourceNamespaceAnnotation = "lathe.resource.namespace"
 
 func ValidateGroupPath(group string) error {
 	for _, segment := range strings.Split(group, "/") {
@@ -119,9 +120,12 @@ func reservedGroupCommand(name string) bool {
 	return false
 }
 
-func directRootCommandNames(root *cobra.Command) []string {
+func rootControlNames(root *cobra.Command) []string {
 	var names []string
 	for _, child := range root.Commands() {
+		if child.Annotations[resourceNamespaceAnnotation] != "" {
+			continue
+		}
 		names = append(names, child.Name())
 		names = append(names, child.Aliases...)
 	}

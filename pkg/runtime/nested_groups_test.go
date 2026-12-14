@@ -146,15 +146,15 @@ func TestNestedGroupsAcrossModules(t *testing.T) {
 			if err := Build(root, "roles", nil); err != nil {
 				t.Fatal(err)
 			}
-			if err := Build(root, "core", nested); err == nil {
-				t.Fatal("group shadows module root")
+			if err := Build(root, "core", nested); err != nil {
+				t.Fatal(err)
 			}
 		} else {
 			if err := Build(root, "core", nested); err != nil {
 				t.Fatal(err)
 			}
-			if err := Build(root, "roles", nil); err == nil {
-				t.Fatal("module root shadows nested group")
+			if err := Build(root, "roles", nil); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}
@@ -168,6 +168,61 @@ func TestLegacySingleGroupNames(t *testing.T) {
 		}
 		if _, ok := FindCatalogCommand(root, []string{strings.Fields(strings.ToLower(group))[0], "list"}, CatalogOptions{}); !ok {
 			t.Fatalf("legacy path missing: %s", group)
+		}
+	}
+}
+
+func TestNestedGroupModuleNamespace(t *testing.T) {
+	for _, flat := range []bool{false, true} {
+		root := newRootWithModuleGroup()
+		mount := Build
+		path := []string{"iam", "iam", "roles", "list"}
+		if flat {
+			mount = BuildFlat
+			path = path[1:]
+		}
+		if err := mount(root, "iam", []CommandSpec{{Group: "iam/roles", Use: "list", Method: "GET", PathTpl: "/roles"}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := FindCatalogCommand(root, path, CatalogOptions{}); !ok {
+			t.Fatalf("missing leaf: %v", path)
+		}
+	}
+	for _, reverse := range []bool{false, true} {
+		root := newRootWithModuleGroup()
+		modules := []string{"Roles API", "core"}
+		if reverse {
+			modules[0], modules[1] = modules[1], modules[0]
+		}
+		for _, module := range modules {
+			if err := Build(root, module, []CommandSpec{{Group: "iam/roles", Use: "list"}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := FindCatalogCommand(root, []string{strings.Fields(module)[0], "iam", "roles", "list"}, CatalogOptions{}); !ok {
+				t.Fatal("module namespace lost")
+			}
+		}
+	}
+}
+
+func TestNestedGroupRootSiblingCollision(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		root := newRootWithModuleGroup()
+		specs := []CommandSpec{{Group: "iam/roles", Use: "list"}}
+		if reverse {
+			if err := Build(root, "iam API", nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := BuildFlat(root, "core", specs); err == nil {
+				t.Fatal("flat group shadows module root")
+			}
+		} else {
+			if err := BuildFlat(root, "core", specs); err != nil {
+				t.Fatal(err)
+			}
+			if err := Build(root, "iam API", nil); err == nil {
+				t.Fatal("module root shadows flat group")
+			}
 		}
 	}
 }
