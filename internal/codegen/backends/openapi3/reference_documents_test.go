@@ -93,3 +93,15 @@ func TestSchemaAliasesRejectInvalidTargetsAndPreserveParameters(t *testing.T) {
 		t.Fatalf("parameter schema alias lost metadata: %+v", param)
 	}
 }
+
+func TestYAMLNumericDefaultsKeepTheirNativeFormatting(t *testing.T) {
+	input := "paths:\n  /items:\n    get:\n      operationId: List\n      parameters:\n        - name: count\n          in: query\n          schema:\n            type: integer\n            default: 1000000\n            enum: [1000000, 9007199254740993]\n      responses: {}\n"
+	mod, err := parseInput(t, input, ".yaml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	param := mod.Operations[0].Parameters[0]
+	if param.Default != "1000000" || len(param.Enum) != 2 || param.Enum[0] != "1000000" || param.Enum[1] != "9007199254740993" {
+		t.Fatalf("YAML numeric defaults changed: %+v", param)
+	}
+}

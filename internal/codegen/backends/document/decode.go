@@ -36,6 +36,20 @@ func decodeValue(n *Node, dst reflect.Value) diagnostic.Collection {
 	}
 	var diags diagnostic.Collection
 	switch dst.Kind() {
+	case reflect.Interface:
+		if n.Fields() != nil {
+			var value map[string]any
+			diags = Decode(n, &value)
+			dst.Set(reflect.ValueOf(value))
+		} else if n.Items() != nil {
+			var value []any
+			diags = Decode(n, &value)
+			dst.Set(reflect.ValueOf(value))
+		} else if _, ok := n.Value.(json.Number); ok {
+			return decodeScalar(n, dst)
+		} else {
+			dst.Set(reflect.ValueOf(n.Value))
+		}
 	case reflect.Struct:
 		if n.Fields() == nil {
 			diags.Add(n.Position, "expected an object")
