@@ -70,11 +70,18 @@ Each new path segment accepts ASCII letters, digits, dots, underscores, and
 hyphens. Empty segments, `.` and `..`, leading hyphens, and other characters
 fail generation. Leading, trailing, and repeated slashes also fail.
 
+Legacy single-segment GraphQL and overlay names keep their token characters,
+including Unicode and colons. Their first whitespace-separated word remains the
+command token. Empty names, `.` and `..`, and names that start with `-` fail
+validation. OpenAPI 3 `tag_groups` targets retain their existing ASCII rules.
+
 Nested group segments cannot use framework command names or collide with root
 shortcuts or workflows. A sibling group cannot share a leaf command name or
 alias. Generation and runtime mounting reject these collisions before mounting
 the affected module. These checks apply to `auto`, `flat`, and `namespaced`.
 Existing single-segment groups retain the root-conflict policy of each mode.
+Different namespaced modules can reuse resource group names. Each module prefix
+keeps its resource paths separate.
 
 `CommandSpec.GroupDescriptions` carries declared ancestor summaries. A group
 without an explicit summary uses `<segment> operations`. An ancestor remains

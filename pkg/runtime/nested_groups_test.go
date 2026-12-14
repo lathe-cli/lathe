@@ -66,7 +66,7 @@ func TestNestedGroupRejectsCollisions(t *testing.T) {
 }
 
 func TestNestedGroupRejectsUnsafePaths(t *testing.T) {
-	for _, group := range []string{".", "..", "-users", "users?", "/users", "users/", "users//roles", "users/.", "users/..", "users/-roles", "users/a b", "users/💥", "users/roles?"} {
+	for _, group := range []string{".", "..", "-users", "/users", "users/", "users//roles", "users/.", "users/..", "users/-roles", "users/a b", "users/💥", "users/roles?"} {
 		root := newRootWithModuleGroup()
 		if err := BuildFlat(root, "demo", []CommandSpec{{Group: group, Use: "list"}}); err == nil {
 			t.Errorf("accepted %q", group)
@@ -121,5 +121,53 @@ func TestNestedGroupDescriptionOrder(t *testing.T) {
 	specs[0].GroupShort = "Conflict"
 	if err := BuildFlat(newRootWithModuleGroup(), "core", specs); err == nil {
 		t.Fatal("conflicting explicit descriptions accepted")
+	}
+}
+
+func TestNestedGroupsAcrossModules(t *testing.T) {
+	for _, group := range []string{"iam/roles", "compute/roles"} {
+		root := newRootWithModuleGroup()
+		if err := Build(root, "core", []CommandSpec{{Group: "iam/roles", Use: "list", Method: "GET", PathTpl: "/roles"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := Build(root, "ext", []CommandSpec{{Group: group, Use: "list", Method: "GET", PathTpl: "/other-roles"}}); err != nil {
+			t.Fatal(err)
+		}
+		path := append([]string{"ext"}, CommandSpec{Group: group}.GroupSegments()...)
+		path = append(path, "list")
+		if _, ok := FindCatalogCommand(root, path, CatalogOptions{}); !ok {
+			t.Fatalf("missing independent module path: %v", path)
+		}
+	}
+	for _, moduleFirst := range []bool{false, true} {
+		root := newRootWithModuleGroup()
+		nested := []CommandSpec{{Group: "iam/roles", Use: "list"}}
+		if moduleFirst {
+			if err := Build(root, "roles", nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := Build(root, "core", nested); err == nil {
+				t.Fatal("group shadows module root")
+			}
+		} else {
+			if err := Build(root, "core", nested); err != nil {
+				t.Fatal(err)
+			}
+			if err := Build(root, "roles", nil); err == nil {
+				t.Fatal("module root shadows nested group")
+			}
+		}
+	}
+}
+
+func TestLegacySingleGroupNames(t *testing.T) {
+	for _, group := range []string{"Café", "v1:users", "用户", "compute disks"} {
+		root := newRootWithModuleGroup()
+		if err := BuildFlat(root, "core", []CommandSpec{{Group: group, Use: "list", Method: "GET", PathTpl: "/users"}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := FindCatalogCommand(root, []string{strings.Fields(strings.ToLower(group))[0], "list"}, CatalogOptions{}); !ok {
+			t.Fatalf("legacy path missing: %s", group)
+		}
 	}
 }

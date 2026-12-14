@@ -624,6 +624,12 @@ these paths with spaces or dots, for example `core iam roles list-roles` or
 `core.iam.roles.list-roles`. Generated Skill files keep group sections inside
 module references, so `iam/roles` and `iam-roles` do not create filename collisions.
 
+Legacy single-segment GraphQL and overlay names keep their token characters,
+including Unicode and colons. Their first whitespace-separated word remains the
+command token. Use `/` to create multiple resource levels. Empty names, `.` and
+`..`, and names that start with `-` fail validation. Different namespaced modules
+can reuse resource group names.
+
 Supported uses include command/group summaries, aliases, examples, shortcuts,
 visibility, parameter help/defaults/required tightening/deprecation, positional
 alternatives, active contexts, runtime schema preflights, JSON body flags, and

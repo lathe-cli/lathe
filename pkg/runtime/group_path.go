@@ -64,10 +64,8 @@ func ValidateCommandGroups(specs []CommandSpec, reserved []string) error {
 		if len(segments) == 0 {
 			return fmt.Errorf("command %q has empty generated path", spec.Use)
 		}
-		if len(spec.GroupPath) == 0 && !strings.Contains(spec.Group, "/") {
-			if err := ValidateGroupPath(segments[0]); err != nil {
-				return err
-			}
+		if len(spec.GroupPath) == 0 && !strings.Contains(spec.Group, "/") && (segments[0] == "." || segments[0] == ".." || strings.HasPrefix(segments[0], "-")) {
+			return ValidateGroupPath(segments[0])
 		}
 		if len(spec.GroupPath) == 1 {
 			fields := strings.Fields(strings.ToLower(spec.Group))
@@ -119,6 +117,15 @@ func reservedGroupCommand(name string) bool {
 		return true
 	}
 	return false
+}
+
+func directRootCommandNames(root *cobra.Command) []string {
+	var names []string
+	for _, child := range root.Commands() {
+		names = append(names, child.Name())
+		names = append(names, child.Aliases...)
+	}
+	return names
 }
 
 func groupCollisionNames(root *cobra.Command) []string {

@@ -42,7 +42,7 @@ func TestNestedGroupMappingAndOverlay(t *testing.T) {
 	if err != nil || moved[0].Group != "compute/instances/disks" {
 		t.Fatalf("moved=%v err=%v", moved, err)
 	}
-	for _, group := range []string{"iam/..", "iam//roles", "iam/-roles"} {
+	for _, group := range []string{"iam/..", "iam//roles", "iam/-roles", ".. foo", "-evil foo"} {
 		if _, err := MergeOverlayModule(specs, overlay.Module{Commands: map[string]overlay.Override{"list": {Group: group}}}); err == nil {
 			t.Errorf("overlay accepted %q", group)
 		}
@@ -133,6 +133,18 @@ func TestNestedGroupsShareFlatPrefix(t *testing.T) {
 		flat, err := ResolveFlatCommandPath(policy, 1, specs)
 		if err != nil || !flat {
 			t.Fatalf("%s: flat=%v err=%v", policy, flat, err)
+		}
+	}
+}
+
+func TestLegacyOverlayGroupNames(t *testing.T) {
+	for _, group := range []string{"Café", "v1:users", "用户", "compute disks"} {
+		merged, err := MergeOverlayModule([]runtime.CommandSpec{{Group: "Users", Use: "list"}}, overlay.Module{Commands: map[string]overlay.Override{"list": {Group: group}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(merged[0].GroupSegments(), " "); got != strings.Fields(strings.ToLower(group))[0] {
+			t.Fatalf("legacy group path=%s", got)
 		}
 	}
 }

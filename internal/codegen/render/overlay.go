@@ -57,9 +57,12 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 		if override.Group != "" && strings.TrimSpace(override.Group) == "" {
 			return nil, fmt.Errorf("command group must not be blank")
 		}
-		if override.Group != "" && (strings.Contains(override.Group, "/") || len(strings.Fields(override.Group)) == 1) {
-			if err := runtime.ValidateGroupPath(override.Group); err != nil {
-				return nil, err
+		if override.Group != "" {
+			first := strings.Fields(override.Group)[0]
+			if strings.Contains(override.Group, "/") || first == "." || first == ".." || strings.HasPrefix(first, "-") {
+				if err := runtime.ValidateGroupPath(override.Group); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if count == 0 {

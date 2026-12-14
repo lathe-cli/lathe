@@ -43,7 +43,8 @@ func validateGraphQLPolicy(g *GraphQLConfig) error {
 		return err
 	}
 	for i, rule := range g.Groups {
-		if strings.TrimSpace(rule.Group) == "" || (strings.Contains(rule.Group, "/") || len(strings.Fields(rule.Group)) == 1) && !validOpenAPIGroup(rule.Group) {
+		fields := strings.Fields(rule.Group)
+		if len(fields) == 0 || (strings.Contains(rule.Group, "/") || fields[0] == "." || fields[0] == ".." || strings.HasPrefix(fields[0], "-")) && !validOpenAPIGroup(rule.Group) {
 			return fmt.Errorf("graphql.groups[%d] requires group with valid slash-separated command names", i)
 		}
 		if len(rule.Match) == 0 {

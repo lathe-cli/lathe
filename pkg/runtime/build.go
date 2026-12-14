@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,7 @@ func AssertSchema(generated int) error {
 const completionRootName = "completion"
 
 func Build(root *cobra.Command, service string, specs []CommandSpec) error {
-	if findChildCommand(root, service) != nil || service == completionRootName {
+	if findChildCommand(root, service) != nil || slices.ContainsFunc(groupCollisionNames(root), func(name string) bool { return strings.EqualFold(name, service) }) || service == completionRootName {
 		return fmt.Errorf("module command %q conflicts with an existing root command", service)
 	}
 	groups, err := buildGroups(root, service, specs)
@@ -69,7 +70,7 @@ func BuildFlat(root *cobra.Command, service string, specs []CommandSpec) error {
 }
 
 func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*cobra.Command, error) {
-	if err := ValidateCommandGroups(specs, groupCollisionNames(root)); err != nil {
+	if err := ValidateCommandGroups(specs, directRootCommandNames(root)); err != nil {
 		return nil, err
 	}
 	groups := map[string]*cobra.Command{}
