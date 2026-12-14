@@ -38,9 +38,8 @@ Use this section in a Lathe checkout. Derive the baseline from the latest releas
 
 ```bash
 set -euo pipefail
-SEMVER_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
-if ! printf '%s\n' "${VERSION:-}" | grep -Eq "$SEMVER_RE"; then
-  echo "VERSION must be a semantic version such as v0.6.0" >&2
+if [[ ! "${VERSION:-}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]]; then
+  echo "Use vMAJOR.MINOR.PATCH with an optional -alpha.N, -beta.N or -rc.N suffix. N starts at 1." >&2
   exit 2
 fi
 git status --short --branch
@@ -160,7 +159,14 @@ cd "$REPO" || exit 1
 
 If a JSON assertion fails, inspect the actual `commands show --json` output before calling it a product regression. Catalog shape can legitimately evolve with a schema bump.
 
-Lathe does not currently have a tracked proto example app. Keep `go test ./internal/codegen/backends/proto -count=1` green and report product-level proto E2E as skipped, not passed.
+Install `protoc` before this step. Use a checkout with the history for `v0.9.0-rc.2` (commit `65de146`).
+The script compares the project Skill with its bundled source after a dry run at user scope.
+It builds Petstore with schema 25 and confirms that the candidate runtime rejects it.
+It then regenerates Petstore, verifies recovery and builds a protobuf CLI from a local fixture.
+
+```bash
+bash .github/tests/generated.sh "$ROOT/bin/lathe" "$ROOT"
+```
 
 ### Application Initialization E2E
 
@@ -186,18 +192,6 @@ done
 (cd "$ROOT/init-go" && make check)
 (cd "$ROOT/init-python" && make check)
 (cd "$ROOT/init-rust" && make check)
-```
-
-### Bundled Skill Install Smoke
-
-Dry-run the default user destination without writing it, then install at project scope inside the unique scratch directory. This covers destination resolution and the actual bundled write without touching real user configuration.
-
-```bash
-"$ROOT/bin/lathe" skill install --scope user --agent codex --yes --force --dry-run | grep -F -- "lathe" >/dev/null
-SKILL_PROJECT="$ROOT/skill-project"
-mkdir -p "$SKILL_PROJECT"
-(cd "$SKILL_PROJECT" && "$ROOT/bin/lathe" skill install --scope project --agent codex --yes)
-test -f "$SKILL_PROJECT/.agents/skills/lathe/SKILL.md"
 ```
 
 ### Skill Include Smoke

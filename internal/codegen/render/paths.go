@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -41,23 +42,61 @@ func RewriteCommandExamples(cli, module string, specs []runtime.CommandSpec, fla
 	if cli == "" {
 		return specs
 	}
+	paths := map[string]string{}
+	for _, spec := range specs {
+		for _, name := range append([]string{spec.Use}, spec.Aliases...) {
+			spec.Use = commandUseName(name)
+			target := strings.Join(commandPath(cli, module, spec, flat), " ")
+			for _, mode := range []bool{false, true} {
+				for _, path := range [][]string{commandPath(cli, module, spec, mode), legacyCommandPath(cli, module, spec, mode)} {
+					key := strings.Join(path, " ")
+					if previous, ok := paths[key]; ok && previous != target {
+						paths[key] = key
+					} else {
+						paths[key] = target
+					}
+				}
+			}
+		}
+	}
 	rewritten := make([]runtime.CommandSpec, 0, len(specs))
 	for _, spec := range specs {
 		next := cloneCommandSpec(spec)
-		if next.Example != "" {
-			next.Example = commandExample(next.Example, cli, module, next, flat)
-		}
+		next.Example = rewriteExample(next.Example, cli, paths)
 		for i := range next.Examples {
-			if next.Examples[i].Command != "" {
-				next.Examples[i].Command = commandExample(next.Examples[i].Command, cli, module, next, flat)
-			}
-			for j := range next.Examples[i].FollowUpCommands {
-				next.Examples[i].FollowUpCommands[j] = commandExample(next.Examples[i].FollowUpCommands[j], cli, module, next, flat)
+			example := &next.Examples[i]
+			example.Command = rewriteExample(example.Command, cli, paths)
+			for j, followUp := range example.FollowUpCommands {
+				example.FollowUpCommands[j] = rewriteExample(followUp, cli, paths)
 			}
 		}
 		rewritten = append(rewritten, next)
 	}
 	return rewritten
+}
+
+func rewriteExample(example, cli string, paths map[string]string) string {
+	for start := 0; start < len(example); {
+		line, _, _ := strings.Cut(example[start:], "\n")
+		command := strings.TrimLeft(line, " \t")
+		if strings.HasPrefix(command, cli+" ") {
+			offset := start + len(line) - len(command)
+			for end := len(cli); end <= len(command); end++ {
+				if end < len(command) && command[end] != ' ' && command[end] != '\t' && command[end] != '\r' {
+					continue
+				}
+				if target, ok := paths[command[:end]]; ok {
+					return example[:offset] + target + example[offset+end:]
+				}
+			}
+			break
+		}
+		if strings.ContainsAny(line, "'\"\\`<") {
+			break
+		}
+		start += len(line) + 1
+	}
+	return example
 }
 
 func flatPathConflict(specs []runtime.CommandSpec) (string, bool) {
@@ -66,7 +105,7 @@ func flatPathConflict(specs []runtime.CommandSpec) (string, bool) {
 		if name == "" {
 			continue
 		}
-		if reservedRootCommands[name] {
+		if commandname.Reserved(name) {
 			return name, true
 		}
 	}
@@ -157,19 +196,6 @@ func rootCommandName(use string) string {
 	return fields[0]
 }
 
-var reservedRootCommands = map[string]bool{
-	"__lathe":    true,
-	"auth":       true,
-	"commands":   true,
-	"completion": true,
-	"help":       true,
-	"login":      true,
-	"search":     true,
-	"skill":      true,
-	"snip":       true,
-	"update":     true,
-}
-
 func ValidateModuleNames(names []string) error {
 	seen := map[string]bool{}
 	for _, raw := range names {
@@ -177,7 +203,7 @@ func ValidateModuleNames(names []string) error {
 		if name == "" {
 			return fmt.Errorf("module name %q has empty generated root command", raw)
 		}
-		if reservedRootCommands[name] {
+		if commandname.Reserved(name) {
 			return fmt.Errorf("module name %q conflicts with a reserved root command", raw)
 		}
 		if seen[name] {
@@ -189,10 +215,7 @@ func ValidateModuleNames(names []string) error {
 }
 
 func ValidateShortcuts(moduleNames []string, specs []runtime.CommandSpec, flat bool) error {
-	rootNames := make([]string, 0, len(reservedRootCommands)+len(moduleNames)+len(specs))
-	for name := range reservedRootCommands {
-		rootNames = append(rootNames, name)
-	}
+	rootNames := commandname.ReservedRoots()
 	if flat {
 		seen := map[string]bool{}
 		for _, spec := range specs {

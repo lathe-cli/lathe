@@ -121,7 +121,8 @@ func TestRenderSkillDirectory_GeneratesSkillStructure(t *testing.T) {
 	testutil.NoError(t, RenderSkillDirectory(filepath.Join(dir, "skills", "acmectl"), manifest, []SkillModule{{
 		Source: source,
 		State:  &specsync.State{Source: "users", Backend: "openapi3", SyncedFrom: "v1.0.0", RepoURL: "https://example.com/acme.git", ResolvedSHA: "abc123"},
-		Specs:  merged,
+		Flat:   true,
+		Specs:  RewriteCommandExamples("acmectl", "users", merged, true),
 	}}))
 
 	skill := readFile(t, dir, "skills/acmectl/SKILL.md")
@@ -340,7 +341,9 @@ func TestRenderModuleReference_FormatsExamples(t *testing.T) {
 		testutil.Require(t, strings.Contains(got, want), "module reference missing %q\nfull output:\n%s", want, got)
 	}
 
-	flat := renderModuleReference(manifest, module, true)
+	flatModule := module
+	flatModule.Specs = RewriteCommandExamples(manifest.CLI.Name, moduleName(module), module.Specs, true)
+	flat := renderModuleReference(manifest, flatModule, true)
 	for _, want := range []string{
 		"- Example: `acmectl users get-user --id 123`",
 		"acmectl users query-logs \\\n  --start $START --end $END -o json",
@@ -364,11 +367,15 @@ func TestRenderModuleReference_NormalizesMultiWordGroupPaths(t *testing.T) {
 		}},
 	}
 
-	namespaced := renderModuleReference(manifest, module, false)
+	namespacedModule := module
+	namespacedModule.Specs = RewriteCommandExamples(manifest.CLI.Name, moduleName(module), module.Specs, false)
+	namespaced := renderModuleReference(manifest, namespacedModule, false)
 	testutil.Require(t, strings.Contains(namespaced, "### `acmectl billing payment list-payments`"), "namespaced module reference should use Cobra command name:\n%s", namespaced)
 	testutil.Require(t, !strings.Contains(namespaced, "payment api list-payments"), "namespaced module reference kept unnormalized group path:\n%s", namespaced)
 
-	flat := renderModuleReference(manifest, module, true)
+	flatModule := module
+	flatModule.Specs = RewriteCommandExamples(manifest.CLI.Name, moduleName(module), module.Specs, true)
+	flat := renderModuleReference(manifest, flatModule, true)
 	for _, want := range []string{
 		"### `acmectl payment list-payments`",
 		"- Example: `acmectl payment list-payments -o json`",

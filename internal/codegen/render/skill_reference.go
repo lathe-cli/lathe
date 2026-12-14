@@ -168,7 +168,7 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 				fmt.Fprintf(&b, "- Output: %s\n", out)
 			}
 			writeOperationContext(&b, spec)
-			writeExamples(&b, cli, module, spec, flat)
+			writeExamples(&b, spec)
 			b.WriteString("\n")
 		}
 	}
@@ -210,25 +210,6 @@ func shortcutPreset(spec runtime.CommandSpec, shortcut runtime.CommandShortcut) 
 		parts = append(parts, fmt.Sprintf("`--%s=%s`", referenceCode(flag), referenceCode(shortcut.Params[key])))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func commandExample(example, cli, module string, spec runtime.CommandSpec, flat bool) string {
-	newPath := strings.Join(commandPath(cli, module, spec, true), " ")
-	oldPaths := []string{strings.Join(legacyCommandPath(cli, module, spec, flat), " ")}
-	if !flat {
-		newPath = strings.Join(commandPath(cli, module, spec, false), " ")
-	} else {
-		oldPaths = append([]string{
-			strings.Join(commandPath(cli, module, spec, false), " "),
-			strings.Join(legacyCommandPath(cli, module, spec, false), " "),
-		}, oldPaths...)
-	}
-	for _, oldPath := range oldPaths {
-		if oldPath != newPath {
-			example = strings.ReplaceAll(example, oldPath, newPath)
-		}
-	}
-	return example
 }
 
 func writeOperationContext(b *strings.Builder, spec runtime.CommandSpec) {
@@ -286,7 +267,7 @@ func writeExample(b *strings.Builder, example string) {
 	fmt.Fprintf(b, "- Example: `%s`\n", referenceCode(text))
 }
 
-func writeExamples(b *strings.Builder, cli, module string, spec runtime.CommandSpec, flat bool) {
+func writeExamples(b *strings.Builder, spec runtime.CommandSpec) {
 	examples := spec.Examples
 	if len(examples) == 0 && spec.Example != "" {
 		examples = []runtime.CommandExample{{Command: spec.Example}}
@@ -297,7 +278,7 @@ func writeExamples(b *strings.Builder, cli, module string, spec runtime.CommandS
 	if len(examples) == 1 {
 		example := examples[0]
 		if example.Summary == "" && example.Command != "" && len(example.BodyShape) == 0 && example.OutputHints == nil && len(example.FollowUpCommands) == 0 {
-			writeExample(b, commandExample(example.Command, cli, module, spec, flat))
+			writeExample(b, example.Command)
 			return
 		}
 	}
@@ -309,7 +290,7 @@ func writeExamples(b *strings.Builder, cli, module string, spec runtime.CommandS
 		}
 		fmt.Fprintf(b, "  - %s\n", summary)
 		if example.Command != "" {
-			fmt.Fprintf(b, "    Command: `%s`\n", referenceCode(commandExample(example.Command, cli, module, spec, flat)))
+			fmt.Fprintf(b, "    Command: `%s`\n", referenceCode(example.Command))
 		}
 		if len(example.BodyShape) > 0 {
 			fmt.Fprintf(b, "    Body shape: `%s`\n", referenceCode(string(example.BodyShape)))
@@ -325,7 +306,7 @@ func writeExamples(b *strings.Builder, cli, module string, spec runtime.CommandS
 		if len(example.FollowUpCommands) > 0 {
 			b.WriteString("    Follow-up commands:\n")
 			for _, command := range example.FollowUpCommands {
-				fmt.Fprintf(b, "      - `%s`\n", referenceCode(commandExample(command, cli, module, spec, flat)))
+				fmt.Fprintf(b, "      - `%s`\n", referenceCode(command))
 			}
 		}
 	}

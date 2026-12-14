@@ -231,8 +231,10 @@ accepted, including non-JSON.
 ### Host Selection
 
 Host resolution order is `--hostname`, `$ACMECTL_HOST`, the selected host,
-`http.default_hostname`, then the single logged-in host. With several hosts and
-none of the above, the command fails and lists them.
+the source default, then the single logged-in host. Set `default_hostname` under
+`sources.<name>` in `specs/sources.yaml`. If several hosts remain, the command lists them.
+For public operations and previews without a configured host, pass `--hostname <host>`.
+These requests do not require login to select a host.
 
 Explicit `--hostname`, `$ACMECTL_HOST`, and `auth login --hostname` inputs accept a server hostname or an HTTP(S) origin.
 Credentials, deployment paths, queries, and fragments are rejected. An optional port is accepted.
@@ -729,6 +731,10 @@ commands:
     hidden: true
 ```
 
+In examples and follow-up commands, start each command with the CLI name.
+Lathe updates the command prefix for the selected path mode and preserves argument values.
+Use the final path in shell expressions and quoted scripts.
+
 For nested resources, declare summaries for any existing prefix:
 
 ```yaml
@@ -957,7 +963,7 @@ Query arrays follow the declared style: repeated keys when the style is exploded
 
 These shapes fail codegen: object parameters, a style the location does not support, `spaceDelimited` or `pipeDelimited` on a non-array, array cookies, and Swagger `collectionFormat: tsv`. The check runs after overlays. `ignore: true` on that command, or an OpenAPI `expose` list that leaves the operation out, removes the failure. Swagger array query parameters with no `collectionFormat` send one comma-separated value, which is the `csv` default.
 
-Regenerate modules for SchemaVersion 25 and CatalogSchemaVersion 32 before upgrading the runtime. Catalog flags include `style`, `explode`, and `allow_reserved` only when they differ from the location default.
+Catalog flags include `style`, `explode`, and `allow_reserved` only when they differ from the location default.
 
 Protobuf `google.api.http` templates preserve explicit variable patterns in catalog `flags[].path_pattern`.
 For `/v1/{name=projects/*/locations/*}`, pass `--name projects/my-proj/locations/us-west1`.
@@ -972,7 +978,6 @@ Add `--` to each name. Business parameters can rename the controls to names such
 The examples below use the default names. `body.flags` is absent for multipart and form-data commands.
 The catalog and `__lathe verify` use the same bindings as the executor.
 Read `dry_run.flag` and other output control fields from the same command detail.
-SchemaVersion 25 and CatalogSchemaVersion 32 require regeneration and rebuilt CLIs.
 
 Opt in per command to turn a flat JSON object body into typed flags. Default
 codegen is unchanged.
@@ -1131,6 +1136,11 @@ After 10 items at offset 0, Lathe requests offset 10.
 Cursor pagination follows continuation metadata even when a page contains no
 items.
 
+Tables use a top-level array or a collection under `items`, `data`, `list` or `result`.
+For other array names, Lathe looks for one collection in a paginated response.
+Without pagination, only recognized metadata such as a count can accompany that collection.
+An object with its own fields, such as an issue with an ID and assignees, stays a single row.
+
 Older generators marked `page` as `offset` and could miss the list path in
 an `allOf` response. Update the Lathe generator and the runtime dependency
 together. Regenerate and rebuild the CLI. For a response with a `result`
@@ -1201,6 +1211,11 @@ a blank line. An incomplete final event is discarded at EOF; CRLF, CR, and LF
 line endings are supported.
 
 ## Generate and Build
+
+Update the generator and runtime together. Regenerate the CLI and rebuild it before use.
+Old generated code can compile but fail at startup if the [schema versions](contracts.md#generated-code-schema) differ.
+After you edit a local spec, run `lathe bootstrap` to refresh the cache and generate code.
+The `lathe codegen` command reads the cached copy. A successful `__lathe verify` does not compare it with local files.
 
 ```sh
 lathe bootstrap
@@ -1307,9 +1322,6 @@ written. `-o` changes only error rendering. Binary commands do not register
 ```sh
 bin/acmectl reports download --report-id r1 --output-file report.pdf
 ```
-
-Regenerate modules for `SchemaVersion` 20 and refresh catalog consumers for
-`CatalogSchemaVersion` 27.
 
 ## Agent Operation Loop
 

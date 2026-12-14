@@ -58,10 +58,11 @@ Gate contract. Green on the checks below is the claim that a PR is safe to merge
 | Generated Skill Markdown ends with one newline and has no trailing whitespace | `go test ./internal/codegen/render` | `ci.yml`: `go test -race ./...` |
 | Example CLIs regenerate, build, pass `__lathe verify`, and inherit root flags | scratch `codegen -cache fixtures` + `<cli> __lathe verify --json` | `ci.yml`: `generated-clis` |
 | Petstore search meets the ranks in `tests/search.yaml` | From the rebuilt Petstore example, run `lathe verify search --cli ./bin/petstore --cases tests/search.yaml` | `ci.yml`: `generated-clis` |
+| Protobuf generation, bundled Skill content and schema 25 rejection and recovery | With `protoc`, `jq` and full Git history, run `make build` then `bash .github/tests/generated.sh "$PWD/bin/lathe" "$(mktemp -d)"` | `ci.yml`: `generated-clis` |
 | Static security analysis | none | `codeql.yml` on pull requests |
 | Release build and race tests on tags | none | `release.yml` only, on `v*` tags |
 
-Not covered by any automated gate: `proto` example CLI generation, Skill install smoke, compatibility of previously generated CLIs with a new runtime (`runtime.SchemaVersion`, `runtime.CatalogSchemaVersion`), and documentation claims against live behavior.
+Human review covers other generator and runtime combinations, catalog compatibility and documentation claims against live behavior.
 
 Human review owns: product scope, agent inspectability of command shape and catalog changes, the architecture boundaries above, and downstream compatibility decisions for `pkg/**`.
 
