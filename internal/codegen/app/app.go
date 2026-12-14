@@ -48,7 +48,28 @@ func (a *App) Validate() error {
 	if err := render.ValidateModuleNames(names); err != nil {
 		return err
 	}
+	var groupReserved []string
+	for _, workflow := range a.Workflows {
+		groupReserved = append(groupReserved, workflow.Use)
+		groupReserved = append(groupReserved, workflow.Aliases...)
+	}
 	for _, module := range a.Modules {
+		for _, spec := range module.Specs {
+			for _, shortcut := range spec.Shortcuts {
+				groupReserved = append(groupReserved, shortcut.Use)
+			}
+		}
+	}
+	for _, module := range a.Modules {
+		nested := false
+		for _, spec := range module.Specs {
+			nested = nested || len(spec.GroupSegments()) > 1
+		}
+		if nested {
+			if err := runtime.ValidateCommandGroups(module.Specs, groupReserved); err != nil {
+				return err
+			}
+		}
 		for _, spec := range module.Specs {
 			if err := validateCommandContexts(a.Manifest, spec); err != nil {
 				return fmt.Errorf("command %q: %w", spec.Use, err)

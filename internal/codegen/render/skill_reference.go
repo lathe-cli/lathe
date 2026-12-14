@@ -75,10 +75,23 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 		return b.String()
 	}
 	groups := groupSpecs(specs)
+	descriptions := map[string]string{}
+	for _, spec := range specs {
+		if spec.GroupShort != "" {
+			descriptions[spec.Group] = spec.GroupShort
+		}
+		for prefix, short := range spec.GroupDescriptions {
+			descriptions[prefix] = short
+			if _, exists := groups[prefix]; !exists {
+				groups[prefix] = nil
+			}
+		}
+	}
 	module := moduleName(mod)
-	for _, group := range slices.Sorted(maps.Keys(groups)) {
+	groupNames := slices.SortedFunc(maps.Keys(groups), func(a, b string) int { return slices.Compare(strings.Split(a, "/"), strings.Split(b, "/")) })
+	for _, group := range groupNames {
 		fmt.Fprintf(&b, "## %s\n\n", referenceText(group))
-		if description := groups[group][0].GroupShort; description != "" {
+		if description := descriptions[group]; description != "" {
 			fmt.Fprintf(&b, "- Description: %s\n\n", referenceText(description))
 		}
 		for _, spec := range groups[group] {
@@ -424,9 +437,7 @@ func commandPath(cli, module string, spec runtime.CommandSpec, flat bool) []stri
 	if !flat {
 		path = append(path, module)
 	}
-	if group := rootCommandName(spec.Group); group != "" {
-		path = append(path, group)
-	}
+	path = append(path, spec.GroupSegments()...)
 	return append(path, spec.Use)
 }
 

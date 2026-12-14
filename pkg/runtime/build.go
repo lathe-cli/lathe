@@ -23,15 +23,16 @@ func AssertSchema(generated int) error {
 const completionRootName = "completion"
 
 func Build(root *cobra.Command, service string, specs []CommandSpec) error {
-	if findChildCommand(root, service) != nil || service == completionRootName {
+	svc := helpCommand(service, service+" API")
+	if findChildCommand(root, svc.Name()) != nil || svc.Name() == completionRootName {
 		return fmt.Errorf("module command %q conflicts with an existing root command", service)
 	}
 	groups, err := buildGroups(root, service, specs)
 	if err != nil {
 		return err
 	}
-	svc := helpCommand(service, service+" API")
 	svc.GroupID = ModuleGroupID
+	svc.Annotations = map[string]string{resourceNamespaceAnnotation: "true"}
 	svc.Hidden = len(groups) > 0
 	for _, group := range groups {
 		svc.Hidden = svc.Hidden && group.Hidden
@@ -69,44 +70,52 @@ func BuildFlat(root *cobra.Command, service string, specs []CommandSpec) error {
 }
 
 func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*cobra.Command, error) {
+	if err := ValidateCommandGroups(specs, rootControlNames(root)); err != nil {
+		return nil, err
+	}
 	groups := map[string]*cobra.Command{}
-	groupNames := map[string]string{}
-	commandPaths := map[string]*cobra.Command{}
 	ordered := make([]*cobra.Command, 0)
-	for i := range specs {
-		s := specs[i]
+	descriptions, err := groupDescriptions(specs)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range specs {
 		if err := validateParamFlagsForCommand(root, s.Params); err != nil {
 			return nil, fmt.Errorf("command %q: %w", s.Use, err)
 		}
-		groupShort := s.GroupShort
-		if groupShort == "" {
-			groupShort = s.Group + " operations"
-		}
-		g, ok := groups[s.Group]
-		if !ok {
-			name := strings.ToLower(s.Group)
-			if prior, exists := groupNames[name]; exists {
-				return nil, fmt.Errorf("group %q conflicts with group %q", s.Group, prior)
+		segments := s.GroupSegments()
+		var parent *cobra.Command
+		ancestors := make([]*cobra.Command, 0, len(segments))
+		for i, segment := range segments {
+			path := strings.Join(segments[:i+1], " ")
+			g := groups[path]
+			if g == nil {
+				short := descriptions[path]
+				if short == "" {
+					short = segment + " operations"
+				}
+				g = helpCommand(segment, short)
+				g.Hidden = true
+				g.Annotations = map[string]string{resourceNamespaceAnnotation: "true"}
+				groups[path] = g
+				if parent == nil {
+					ordered = append(ordered, g)
+				} else {
+					parent.AddCommand(g)
+				}
 			}
-			groupNames[name] = s.Group
-			g = helpCommand(strings.ToLower(s.Group), groupShort)
-			g.Hidden = true
-			groups[s.Group] = g
-			ordered = append(ordered, g)
-		} else if g.Long != groupShort {
-			return nil, fmt.Errorf("group %q has conflicting descriptions", s.Group)
+			if len(segments) > 1 {
+				g.Annotations[commandGroupAnnotation] = path
+			}
+			parent = g
+			ancestors = append(ancestors, g)
 		}
 		c := buildCmd(s, root)
-		for _, name := range append([]string{c.Name()}, c.Aliases...) {
-			path := g.Name() + " " + name
-			if existing := commandPaths[path]; existing != nil && existing != c {
-				return nil, fmt.Errorf("command name or alias %q conflicts between %q and %q in group %q", name, existing.Name(), c.Name(), g.Name())
-			}
-			commandPaths[path] = c
-		}
 		AttachCatalogCommand(c, service, s)
-		g.Hidden = g.Hidden && c.Hidden
-		g.AddCommand(c)
+		for _, g := range ancestors {
+			g.Hidden = g.Hidden && c.Hidden
+		}
+		parent.AddCommand(c)
 	}
 	return ordered, nil
 }
@@ -173,10 +182,7 @@ func ValidateShortcuts(specs []CommandSpec, rootNames []string) error {
 
 func rootCommandNames(root *cobra.Command, planned ...*cobra.Command) []string {
 	names := []string{completionRootName}
-	for _, cmd := range root.Commands() {
-		names = append(names, cmd.Name())
-		names = append(names, cmd.Aliases...)
-	}
+	names = append(names, groupCollisionNames(root)...)
 	for _, cmd := range planned {
 		names = append(names, cmd.Name())
 		names = append(names, cmd.Aliases...)

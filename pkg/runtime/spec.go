@@ -7,34 +7,36 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 25
+const SchemaVersion = 26
 
 type CommandSpec struct {
-	Group           string
-	GroupShort      string `json:",omitempty"`
-	Use             string
-	Aliases         []string
-	Shortcuts       []CommandShortcut `json:",omitempty"`
-	Short           string
-	Long            string
-	Example         string
-	Examples        []CommandExample `json:",omitempty"`
-	OperationID     string
-	Hidden          bool
-	Deprecated      bool
-	Method          string
-	PathTpl         string
-	DefaultHostname string `json:",omitempty"`
-	Params          []ParamSpec
-	RequestBody     *RequestBody
-	Output          OutputHints
-	Security        *SecurityHint
-	Notes           []string        `json:",omitempty"`
-	Prerequisites   []string        `json:",omitempty"`
-	KnownErrors     []KnownError    `json:",omitempty"`
-	SetContext      *ContextSetHint `json:",omitempty"`
-	Mutation        string          `json:",omitempty"`
-	SearchTerms     []string        `json:",omitempty"`
+	Group             string
+	GroupPath         []string          `json:",omitempty"`
+	GroupShort        string            `json:",omitempty"`
+	GroupDescriptions map[string]string `json:",omitempty"`
+	Use               string
+	Aliases           []string
+	Shortcuts         []CommandShortcut `json:",omitempty"`
+	Short             string
+	Long              string
+	Example           string
+	Examples          []CommandExample `json:",omitempty"`
+	OperationID       string
+	Hidden            bool
+	Deprecated        bool
+	Method            string
+	PathTpl           string
+	DefaultHostname   string `json:",omitempty"`
+	Params            []ParamSpec
+	RequestBody       *RequestBody
+	Output            OutputHints
+	Security          *SecurityHint
+	Notes             []string        `json:",omitempty"`
+	Prerequisites     []string        `json:",omitempty"`
+	KnownErrors       []KnownError    `json:",omitempty"`
+	SetContext        *ContextSetHint `json:",omitempty"`
+	Mutation          string          `json:",omitempty"`
+	SearchTerms       []string        `json:",omitempty"`
 }
 
 type ContextSetHint struct {

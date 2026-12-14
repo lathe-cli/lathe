@@ -192,6 +192,9 @@ func LoadDir(dir string) (map[string]Module, error) {
 		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("overlay: parse %s: expected one YAML document", path)
 		}
+		if err := validateExplicitGroups(data, mod); err != nil {
+			return nil, fmt.Errorf("overlay: parse %s: %w", path, err)
+		}
 		module := strings.TrimSuffix(e.Name(), ".yaml")
 		out[module] = mod
 	}

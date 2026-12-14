@@ -102,16 +102,16 @@ func workflowOperationLookup(modules []app.Module) workflowLookup {
 				lookup.add(module.Source+"."+spec.OperationID, spec)
 				lookup.add(module.CLIName+"."+spec.OperationID, spec)
 			}
-			group := workflowCommandSegment(spec.Group)
+			group := strings.Join(spec.GroupSegments(), " ")
 			use := workflowCommandSegment(spec.Use)
 			if group != "" && use != "" {
 				lookup.add(module.Source+" "+group+" "+use, spec)
 				lookup.add(module.CLIName+" "+group+" "+use, spec)
-				lookup.add(module.Source+"."+group+"."+use, spec)
-				lookup.add(module.CLIName+"."+group+"."+use, spec)
+				lookup.add(module.Source+"."+strings.ReplaceAll(group, " ", ".")+"."+use, spec)
+				lookup.add(module.CLIName+"."+strings.ReplaceAll(group, " ", ".")+"."+use, spec)
 				if module.Flat {
 					lookup.add(group+" "+use, spec)
-					lookup.add(group+"."+use, spec)
+					lookup.add(strings.ReplaceAll(group, " ", ".")+"."+use, spec)
 				}
 			}
 		}
@@ -175,7 +175,7 @@ func workflowRootNames(modules []app.Module, shortcuts []string) map[string]bool
 			continue
 		}
 		for _, spec := range module.Specs {
-			name := workflowCommandSegment(spec.Group)
+			name := spec.GroupSegments()[0]
 			if name != "" {
 				names[workflowLookupKey(name)] = true
 			}

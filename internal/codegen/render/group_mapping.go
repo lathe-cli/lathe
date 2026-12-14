@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -28,9 +29,13 @@ func RemapGroups(specs []runtime.CommandSpec, mapping map[string]string, overrid
 	for i, spec := range specs {
 		next := spec
 		if target, ok := mapping[spec.Group]; ok {
+			if err := runtime.ValidateGroupPath(target); err != nil {
+				return nil, err
+			}
 			next.Group = target
+			next.GroupPath = strings.Split(strings.ToLower(target), "/")
 		}
-		key := rootCommandName(next.Group) + " " + commandUseName(next.Use)
+		key := strings.Join(next.GroupSegments(), " ") + " " + commandUseName(next.Use)
 		if original, ok := paths[key]; ok && original != spec.Group {
 			return nil, fmt.Errorf("openapi3.tag_groups creates command path conflict %q between groups %q and %q", key, original, spec.Group)
 		}

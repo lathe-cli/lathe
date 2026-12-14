@@ -73,3 +73,21 @@ func TestWritePreparesAllTemplatesBeforeMutation(t *testing.T) {
 		t.Fatalf("render failure created output: %v", err)
 	}
 }
+
+func TestNestedGroupModuleNamespace(t *testing.T) {
+	for _, flat := range []bool{false, true} {
+		app := &App{Modules: []Module{{CLIName: "iam", Flat: flat, Specs: []runtime.CommandSpec{{Group: "iam/roles", Use: "list"}}}}}
+		if err := app.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		app.Workflows = []runtime.WorkflowSpec{{Use: "roles"}}
+		if err := app.Validate(); err == nil {
+			t.Fatal("workflow collision accepted")
+		}
+		app.Workflows = nil
+		app.Modules = append(app.Modules, Module{CLIName: "other", Specs: []runtime.CommandSpec{{Group: "users", Use: "list", Shortcuts: []runtime.CommandShortcut{{Use: "roles"}}}}})
+		if err := app.Validate(); err == nil {
+			t.Fatal("shortcut collision accepted")
+		}
+	}
+}

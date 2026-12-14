@@ -10,7 +10,7 @@ internals. The defining constants and structs in code remain authoritative.
 `runtime.CommandSpec` literals to the runtime that executes them.
 `runtime.AssertSchema` checks the version when generated modules mount and
 fails with a regeneration instruction on mismatch. The check requires exact equality,
-not a minimum version. The current generated schema is 25.
+not a minimum version. The current generated schema is 26.
 
 Across `v1.x`, `pkg/**` follows SemVer 2.0.0. Generated mount code is pinned
 to `runtime.SchemaVersion`. After a schema bump, run `lathe codegen` and rebuild
@@ -57,6 +57,56 @@ Overlay YAML rejects unknown fields and extra YAML documents. Empty files and
 `{}` remain valid. Command selectors and parameter keys must match an operation
 or parameter. Body flag expansion precedes parameter and argument validation.
 Command names and aliases must remain unique within each group after overrides.
+
+## Resource group paths
+
+Explicit group paths use slash-separated segments, such as `iam/roles` or
+`compute/instances/disks`. OpenAPI 3 `tag_groups`, GraphQL group policies, and
+command overlays compile these paths into `CommandSpec.GroupPath`. Raw source
+tags keep their existing command token. Existing single-segment group names
+keep their command paths and help behavior.
+
+For hand-written `CommandSpec` values, an unset `GroupPath` makes `/` in `Group`
+a path separator. Set a single-element `GroupPath` to preserve a literal command
+token: `Group: "Legacy/Tag", GroupPath: []string{"legacy/tag"}`. The token must
+match the lowercase first whitespace-separated word of `Group`.
+
+Each new path segment accepts ASCII letters, digits, dots, underscores, and
+hyphens. Empty segments, `.` and `..`, leading hyphens, and other characters
+fail generation. Leading, trailing, and repeated slashes also fail.
+
+Legacy single-segment GraphQL and overlay names keep their token characters,
+including Unicode and colons. Their first whitespace-separated word remains the
+command token. Empty names, `.` and `..`, and names that start with `-` fail
+validation. OpenAPI 3 `tag_groups` targets retain their existing ASCII rules.
+
+Nested group segments cannot use framework command names or collide with root
+shortcuts or workflows. A sibling group cannot share a leaf command name or
+alias. Generation and runtime mounting reject these collisions before mounting
+the affected module. These checks apply to `auto`, `flat`, and `namespaced`.
+Existing single-segment groups retain the root-conflict policy of each mode.
+Different namespaced modules can reuse resource group names. Each module prefix
+keeps its resource paths separate.
+
+`CommandSpec.GroupDescriptions` carries declared ancestor summaries. A group
+without an explicit summary uses `<segment> operations`. An ancestor remains
+visible if any descendant operation is visible. A fully hidden subtree remains
+executable. Persistent root flags apply at every depth.
+
+SchemaVersion 26 requires regeneration because the compiled mount contract
+includes group paths and ancestor descriptions. CatalogSchemaVersion remains
+32: `group` remains the logical group string, and `path` remains the complete
+array of executable command tokens. For `iam/roles`, the path contains separate
+`iam` and `roles` tokens. Consumers must use `path` for execution.
+
+`commands iam roles --json` filters a flat catalog at that prefix.
+`commands show iam roles list --json` and the quoted path `"iam roles list"`
+select the same leaf. Namespaced CLIs retain the module token before the group.
+Search, saved snips, and `__lathe verify` use the full command path. Verification
+also checks hidden leaves and their wired controls. Snips reject
+intermediate group nodes. Generated Skill references keep one file per module,
+with group sections and executable command paths. Group paths do not create
+reference filenames or subdirectories.
 
 ## Capability contract
 
