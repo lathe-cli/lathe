@@ -331,16 +331,15 @@ billing-api      OK (2/2)    4d    canary active!
             <h3 data-copy="s10_lh">Pin the spec SHA and declare auth policy</h3>
             <pre class="gate-terminal"><span class="term-dim"># specs/sources.yaml</span>
 sources:
-  - name: signoz
-    kind: openapi3
-    git:
-      repo: https://github.com/SigNoz/signoz.git
-<span class="term-hi">      ref: 9d3a1f8c4e72b60c2f1a09a4e5b2c1d8e7f60123</span>
-      path: docs/api/openapi.yaml
+  signoz:
+    repo_url: https://github.com/SigNoz/signoz.git
+<span class="term-hi">    pinned_tag: 9d3a1f8c4e72b60c2f1a09a4e5b2c1d8e7f60123</span>
+    backend: openapi3
+    openapi3: { files: [docs/api/openapi.yaml] }
 
 <span class="term-dim"># cli.yaml</span>
-name: signoz
-<span class="term-accent">auth: { type: api_key, header: SIGNOZ-API-KEY }</span></pre>
+cli: { name: signoz, short: &quot;SigNoz observability CLI&quot; }
+<span class="term-accent">auth: { default_type: apikey, api_key_header: SIGNOZ-API-KEY }</span></pre>
             <div class="ui-strip"><span class="ui-chip is-ok" data-copy="s10_lch_c1">✓ 40-char SHA Pin</span><span class="ui-chip is-accent" data-copy="s10_lch_c2">✓ Auth Auto-Wired</span></div>
           </article>
           <article class="ba-panel is-after">
@@ -422,13 +421,11 @@ SigNoz observability CLI compiled by Lathe.
         <h2 data-copy="s13_title">Local intent search maps business terms and favors reads</h2>
         <div class="demo-step-layout">
           <pre class="gate-terminal"><span class="term-accent">$</span> <span class="term-cmd">signoz search &quot;工作空间 alerts&quot; --json --limit 5</span>
-{
-  &quot;results&quot;: [
-<span class="term-accent">    {&quot;path&quot;: &quot;alerts list&quot;,   &quot;mutation&quot;: &quot;read&quot;,   &quot;score&quot;: 92},</span>
-    {&quot;path&quot;: &quot;alerts get&quot;,    &quot;mutation&quot;: &quot;read&quot;,   &quot;score&quot;: 86},
-<span class="term-amber">    {&quot;path&quot;: &quot;alerts create&quot;, &quot;mutation&quot;: &quot;write&quot;,  &quot;score&quot;: 74}</span>
-  ]
-}</pre>
+[
+<span class="term-accent">  {&quot;score&quot;: 92, &quot;command&quot;: {&quot;path&quot;: [&quot;alerts&quot;, &quot;list&quot;],   &quot;mutation&quot;: &quot;read&quot;}},</span>
+  {&quot;score&quot;: 86, &quot;command&quot;: {&quot;path&quot;: [&quot;alerts&quot;, &quot;get&quot;],    &quot;mutation&quot;: &quot;read&quot;}},
+<span class="term-amber">  {&quot;score&quot;: 74, &quot;command&quot;: {&quot;path&quot;: [&quot;alerts&quot;, &quot;create&quot;], &quot;mutation&quot;: &quot;write&quot;}}</span>
+]</pre>
           <div class="demo-notes">
             <article class="demo-note">
               <div class="ui-strip"><span class="ui-chip" data-copy="s13_n1_c1">Stems</span><span class="ui-chip" data-copy="s13_n1_c2">Typos</span><span class="ui-chip is-accent" data-copy="s13_n1_c3">中文</span><span class="ui-chip is-ok" data-copy="s13_n1_c4">工作空间 → tenant</span></div>
@@ -451,14 +448,14 @@ SigNoz observability CLI compiled by Lathe.
         <div class="demo-step-layout">
           <pre class="gate-terminal"><span class="term-accent">$</span> <span class="term-cmd">signoz commands show alerts create --json</span>
 {
-  &quot;path&quot;: &quot;alerts create&quot;,
+  &quot;path&quot;: [&quot;alerts&quot;, &quot;create&quot;],
   &quot;http&quot;: {&quot;method&quot;: &quot;POST&quot;, &quot;path_template&quot;: &quot;/api/v1/rules&quot;},
 <span class="term-amber">  &quot;mutation&quot;: &quot;write&quot;,</span>
-<span class="term-amber">  &quot;dry_run&quot;: {&quot;mode&quot;: &quot;http_preview&quot;, &quot;flag&quot;: &quot;--dry-run&quot;},</span>
+<span class="term-amber">  &quot;dry_run&quot;: {&quot;mode&quot;: &quot;http_preview&quot;, &quot;flag&quot;: &quot;dry-run&quot;},</span>
 <span class="term-hi">  &quot;auth&quot;: {&quot;required&quot;: true},</span>
   &quot;flags&quot;: [
-<span class="term-accent">    {&quot;name&quot;: &quot;name&quot;, &quot;in&quot;: &quot;body&quot;, &quot;required&quot;: true},</span>
-<span class="term-accent">    {&quot;name&quot;: &quot;severity&quot;, &quot;enum&quot;: [&quot;info&quot;,&quot;warning&quot;,&quot;critical&quot;]}</span>
+<span class="term-accent">    {&quot;name&quot;: &quot;name&quot;, &quot;location&quot;: &quot;body&quot;, &quot;required&quot;: true},</span>
+<span class="term-accent">    {&quot;name&quot;: &quot;severity&quot;, &quot;location&quot;: &quot;body&quot;, &quot;enum&quot;: [&quot;info&quot;,&quot;warning&quot;,&quot;critical&quot;]}</span>
   ]
 }</pre>
           <div class="demo-notes">
@@ -487,10 +484,12 @@ SigNoz observability CLI compiled by Lathe.
         <div class="demo-step-layout">
           <pre class="gate-terminal"><span class="term-accent">$</span> <span class="term-cmd">signoz auth status -o json</span>
 {
-  &quot;authenticated&quot;: true,
 <span class="term-hi">  &quot;hostname&quot;: &quot;signoz.staging.internal&quot;,</span>
-<span class="term-accent">  &quot;source&quot;: &quot;keyring&quot;,</span>
-<span class="term-amber">  &quot;token_preview&quot;: &quot;[REDACTED]&quot;</span>
+<span class="term-accent">  &quot;source&quot;: &quot;selected&quot;,</span>
+  &quot;selected&quot;: &quot;signoz.staging.internal&quot;,
+  &quot;hosts&quot;: [
+<span class="term-accent">    {&quot;hostname&quot;: &quot;signoz.staging.internal&quot;, &quot;auth&quot;: &quot;apikey&quot;, &quot;credential_storage&quot;: &quot;keyring&quot;}</span>
+  ]
 }
 
 <span class="term-dim"># Pass the exact same host when overriding targets:</span>
@@ -502,7 +501,7 @@ SigNoz observability CLI compiled by Lathe.
               <p data-copy-html="s15_nb1">Reads local metadata only, surfacing <strong class="k-hi">target hostname</strong> before writes.</p>
             </article>
             <article class="demo-note">
-              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="s15_n2_c1">token: [REDACTED]</span></div>
+              <div class="ui-strip"><span class="ui-chip is-ok" data-copy="s15_n2_c1">0 Token Fields</span></div>
               <h3 data-copy="s15_nh2">No Token Bytes on Stdout</h3>
               <p data-copy-html="s15_nb2">Reports storage source (keyring, env, or private local file) with <strong class="k-hi">zero secret echo</strong>.</p>
             </article>
@@ -519,7 +518,7 @@ SigNoz observability CLI compiled by Lathe.
 {
 <span class="term-hi">  &quot;method&quot;: &quot;POST&quot;,</span>
 <span class="term-hi">  &quot;url&quot;: &quot;https://signoz.staging.internal/api/v1/rules&quot;,</span>
-  &quot;hostname&quot;: &quot;signoz.staging.internal&quot;, &quot;host_source&quot;: &quot;config&quot;,
+  &quot;hostname&quot;: &quot;signoz.staging.internal&quot;, &quot;host_source&quot;: &quot;selected&quot;,
 <span class="term-accent">  &quot;headers&quot;: {&quot;SIGNOZ-API-KEY&quot;: &quot;***&quot;},</span>
   &quot;body&quot;: {&quot;name&quot;: &quot;Latency Spike&quot;, &quot;severity&quot;: &quot;critical&quot;},
   &quot;auth&quot;: {&quot;required&quot;: true, &quot;public&quot;: false}
@@ -579,9 +578,9 @@ SigNoz observability CLI compiled by Lathe.
 <span class="term-hi"># HTTP 204 No Content -&gt; 0 bytes on stdout, exit code 0</span></pre>
           <div class="demo-notes">
             <article class="demo-note">
-              <div class="ui-strip"><span class="ui-chip is-accent" data-copy="s18_n1_c1">Non-TTY</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-ok" data-copy="s18_n1_c3">✓ Pure JSON</span></div>
+              <div class="ui-strip"><span class="ui-chip is-accent" data-copy="s18_n1_c1">Agent Env</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-ok" data-copy="s18_n1_c3">✓ Pure JSON</span></div>
               <h3 data-copy="s18_nh1">Zero Stdout Noise</h3>
-              <p data-copy-html="s18_nb1">Table borders drop automatically under pipes so <strong class="k-hi">JSON.parse never breaks</strong>.</p>
+              <p data-copy-html="s18_nb1">Agent env markers (<code class="k-code">AI_AGENT</code>, <code class="k-code">CLAUDECODE</code>) switch to JSON automatically, while shell pipes use <code class="k-code">-o json</code>.</p>
             </article>
             <article class="demo-note">
               <div class="ui-strip"><span class="ui-chip" data-copy="s18_n2_c1">HTTP 204</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-ok" data-copy="s18_n2_c3">0 Bytes</span></div>
@@ -694,7 +693,7 @@ for path, methods in spec[&quot;paths&quot;].items():
             <div class="ba-panel-head"><span class="role-tag role-a" data-copy="s22_rtag">LATHE STATIC GO COMPILER</span></div>
             <h3 data-copy="s22_rh">Freeze contracts in CI, ship one binary with zero external cache</h3>
             <pre class="gate-terminal"><span class="term-accent">$</span> <span class="term-cmd">lathe bootstrap &amp;&amp; go build -o ./bin/ops ./cmd/ops</span>
-<span class="term-accent">1. Collisions, overlays &amp; search ranks gated in CI</span>
+<span class="term-accent">1. Collisions, UX rules &amp; search ranks gated in CI</span>
 <span class="term-accent">2. Custom Go commands + Skill linked into one executable</span>
 <span class="term-hi">3. Every engineer &amp; sandbox runs the exact same contract</span></pre>
             <div class="ui-strip"><span class="ui-chip is-ok" data-copy="s22_rch_c1">CI Build Gate</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-ok" data-copy="s22_rch_c3">✓ Zero Cache Skew · Go Linked</span></div>
@@ -777,26 +776,26 @@ for path, methods in spec[&quot;paths&quot;].items():
       </div>
     </section>
 
-    <section id="p26-ref-diagnostics" class="chapter" data-act="III" data-act-num="3" data-act-title="Beyond Weekend Toys: Compiler &amp; Polish" data-act-title-zh="走出玩具与整容" data-rail-title="Multi-File $ref Errors" data-rail-key="rail_p26-ref-diagnostics">
+    <section id="p26-ref-diagnostics" class="chapter" data-act="III" data-act-num="3" data-act-title="Beyond Weekend Toys: Compiler &amp; Polish" data-act-title-zh="走出玩具与整容" data-rail-title="Local $ref Diagnostics" data-rail-key="rail_p26-ref-diagnostics">
       <div class="chapter-inner">
-        <h2 data-copy="s26_title">Pinpoint exact file, line, and column across split $ref trees</h2>
+        <h2 data-copy="s26_title">Pinpoint exact file, line, and column across nested $ref chains</h2>
         <div class="demo-step-layout">
           <pre class="gate-terminal"><span class="term-accent">$</span> <span class="term-cmd">lathe codegen</span>
-<span class="term-red">Error: resolve local $ref in specs/billing/openapi.yaml:148:9</span>
-<span class="term-hi">  chain: openapi.yaml:148:9 -&gt; ./schemas/invoice.yaml:42:13</span>
-<span class="term-hi">         -&gt; ./common/money.yaml#/components/schemas/MicroAmount</span>
+<span class="term-red">Error: specs/billing/openapi.yaml:148:9: resolve schema $ref</span>
+<span class="term-hi">  chain: #/components/schemas/Invoice -&gt; #/components/schemas/LineItem</span>
+<span class="term-hi">         -&gt; #/components/schemas/MicroAmount</span>
 <span class="term-amber">  cause: schema &quot;MicroAmount&quot; not found</span>
-  hint: verify spelling or pinned ref in specs/sources.yaml</pre>
+<span class="term-dim"># External file $ref (./other.yaml) is rejected at build time</span></pre>
           <div class="demo-notes">
             <article class="demo-note">
-              <div class="ui-strip"><span class="ui-chip is-accent" data-copy="s26_n1_c1">openapi.yaml:148:9</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-no" data-copy="s26_n1_c3">money.yaml</span></div>
-              <h3 data-copy="s26_nh1">Full Reference Chain</h3>
-              <p data-copy-html="s26_nb1">Traces every file hop down to the <strong class="k-hi">exact broken line and column</strong>.</p>
+              <div class="ui-strip"><span class="ui-chip is-accent" data-copy="s26_n1_c1">openapi.yaml:148:9</span><span class="ui-arrow" aria-hidden="true">→</span><span class="ui-chip is-no" data-copy="s26_n1_c3">#/components/...</span></div>
+              <h3 data-copy="s26_nh1">Exact Local $ref Trace</h3>
+              <p data-copy-html="s26_nb1">Traces nested local <code class="k-code">#/components/...</code> hops down to the <strong class="k-hi">exact broken line and column</strong>.</p>
             </article>
             <article class="demo-note">
-              <div class="ui-strip"><span class="ui-chip is-no" data-copy="s26_n2_c1">../../etc/passwd</span><span class="ui-break" aria-hidden="true">─✕→</span><span class="ui-chip is-ok" data-copy="s26_n2_c3">✓ Blocked at Build</span></div>
-              <h3 data-copy="s26_nh2">Path Traversal Guard</h3>
-              <p data-copy-html="s26_nb2">Rejects relative <code class="k-code">$ref</code> escapes outside the <strong class="k-hi">declared spec root</strong>.</p>
+              <div class="ui-strip"><span class="ui-chip is-no" data-copy="s26_n2_c1">./ext.yaml / ../</span><span class="ui-break" aria-hidden="true">─✕→</span><span class="ui-chip is-ok" data-copy="s26_n2_c3">✓ Blocked at Build</span></div>
+              <h3 data-copy="s26_nh2">External &amp; Traversal Guard</h3>
+              <p data-copy-html="s26_nb2">Rejects external file <code class="k-code">$ref</code> targets and <strong class="k-hi">path escapes outside the spec root</strong>.</p>
             </article>
           </div>
         </div>
@@ -1190,15 +1189,16 @@ workflow:
   version: 1
   commands:
 <span class="term-hi">    - use: onboard-service</span>
+      inputs: [{ name: name, required: true }]
       steps:
         - id: svc
           uses: services.Create
-          set: { name: ${input.name} }
+          set: { name: &quot;${input.name}&quot; }
         - id: key
           uses: keys.Issue
-<span class="term-accent">          params: { serviceId: ${steps.svc.id} }</span>
+<span class="term-accent">          params: { serviceId: &quot;${steps.svc.id}&quot; }</span>
 
-<span class="term-accent">$</span> <span class="term-cmd">corp-cli onboard-service --name payments --dry-run</span></pre>
+<span class="term-accent">$</span> <span class="term-cmd">corp-cli commands show onboard-service --json</span></pre>
           <div class="demo-notes">
             <article class="demo-note">
               <div class="ui-strip"><span class="ui-chip is-ok" data-copy="s41_n1_c1">Build-Time Ref Check</span><span class="ui-chip is-ok" data-copy="s41_n1_c2">✓ In AI Catalog</span></div>
@@ -1226,6 +1226,7 @@ workflow:
 <span class="term-hi">    runtime.CustomCommand{</span>
 <span class="term-hi">      Override: &amp;runtime.OperationRef{Service: &quot;clusters&quot;, OperationID: &quot;Upgrade&quot;},</span>
 <span class="term-hi">      Command:  custom.SafeUpgradeCmd(),</span>
+<span class="term-hi">      Mutation: &quot;write&quot;,</span>
 <span class="term-hi">    },</span>
   ),
 }))</pre>
@@ -1251,9 +1252,8 @@ workflow:
         <div class="demo-step-layout">
           <pre class="gate-terminal"><span class="term-dim"># cli.yaml</span>
 skill:
-  include:
-<span class="term-accent">    - docs/runbooks/latency-triage.md</span>
-<span class="term-accent">    - docs/runbooks/rollback-checklist.md</span>
+  bundle: true
+<span class="term-accent">  include: docs/runbooks</span>
 
 <span class="term-dim"># Check local Skill freshness after upgrading the CLI:</span>
 <span class="term-accent">$</span> <span class="term-cmd">dce skill status</span>
@@ -1282,11 +1282,12 @@ skill:
           <article class="ba-panel is-human">
             <div class="ba-panel-head"><span class="role-tag role-accent" data-copy="s44_ltag">DEV VS RELEASE PINNING</span></div>
             <h3 data-copy="s44_lh">Fast local iteration, byte-exact CI builds</h3>
-            <pre class="gate-terminal"><span class="term-dim"># Local backend PR testing:</span>
-<span class="term-accent">local_path: ../backend/docs/openapi.yaml</span>
+            <pre class="gate-terminal"><span class="term-dim"># Local backend PR testing (specs/sources.yaml):</span>
+<span class="term-accent">local_path: ../backend/docs</span>
 
-<span class="term-dim"># Release CI (never floats on mutable main):</span>
-<span class="term-hi">git: { ref: &quot;f42c1ba256dcd07dbdeddccd3902971f615a8f5b&quot; }</span></pre>
+<span class="term-dim"># Release CI (pinned 40-char commit SHA):</span>
+repo_url: https://github.com/org/backend.git
+<span class="term-hi">pinned_tag: f42c1ba256dcd07dbdeddccd3902971f615a8f5b</span></pre>
             <div class="ui-strip"><span class="ui-chip is-accent" data-copy="s44_lch_c1">Dev: local_path</span><span class="ui-chip is-ok" data-copy="s44_lch_c2">Release: 40-char SHA</span></div>
           </article>
           <article class="ba-panel is-after">

@@ -66,7 +66,7 @@ Agents already run shells and parse JSON. Classic CLIs only lacked a machine con
 
 ### P25 · Solving multi-segment Proto paths and GraphQL POST mutations
 
-### P26 · Pinpoint exact file, line, and column across split $ref trees
+### P26 · Pinpoint exact file, line, and column across nested $ref chains
 
 ### P27 · Compile-time Overlay: polish CLI UX without editing upstream specs
 An Overlay is a small YAML policy file beside your spec that reshapes commands during codegen.
