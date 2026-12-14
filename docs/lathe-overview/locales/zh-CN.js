@@ -148,7 +148,7 @@ window.__LATHE_ZH_LOCALE__ = {
     pol1C1: "✓ 别名与快捷命令",
     pol1C2: "✓ 活动上下文",
     pol1C3: "✓ 类型化请求体参数",
-    pol1Body: "声明根级预设快捷命令、搜索同义词与 HTTP 已知错误码解释，绑定主机级活动上下文，定制金额与数组计数列，并通过 skill.include 注入跨模块平台规范。",
+    pol1Body: "声明多级子命令、预设快捷命令、按名称查 ID、搜索同义词与 HTTP 已知错误码解释，绑定主机级活动上下文，定制金额与数组计数列，并通过 skill.include 注入跨模块平台规范。",
     pol2Title: "声明式多步 API 编排",
     pol2C1: "✓ 步骤结果串联",
     pol2C2: "✓ in / notin 条件守卫",
@@ -157,7 +157,7 @@ window.__LATHE_ZH_LOCALE__ = {
     pol3C1: "✕ 不跑 Shell",
     pol3C2: "✕ 不做循环",
     pol3C3: "✕ 不读本地文件",
-    pol3Body: "Workflow 仅编排已生成 API 且遇错即停不做回滚；涉及本地 IO 或交互逻辑应写普通 Go 代码。",
+    pol3Body: "Workflow 仅编排已生成 API 且遇错即停不做回滚；涉及本地 IO 或交互逻辑应写普通 Go 代码，并可一并注册进命令目录。",
 
     lifeTitle: "四类持久输入定义 CLI，上游接口升级只需一次重新编译",
     lifeLede: "只手改规格来源、策略配置与极薄入口代码。独立 CLI 仓库连同生成代码与 Skill 一并提交并由 CI 拦截手改漂移，社区 Registry 配方则仅提交锁定输入。",

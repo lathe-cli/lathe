@@ -53,9 +53,9 @@ Mount dozens of microservices and mixed protocols into one CLI. Parsing resolves
 
 ## 06. Declarative CLI polish and multi-step workflows without editing generated code
 
-- **Codegen-Time Overlays**: Add root shortcuts, search synonyms, and HTTP `known_errors` diagnostics, bind per-host contexts, format currency or array-count table columns, and append platform guides via `skill.include` while rejecting unknown overlay keys.
+- **Codegen-Time Overlays**: Organize nested subcommands, resolve resource names to IDs, and add shortcuts, search synonyms, and HTTP `known_errors` diagnostics, bind per-host contexts, format currency or array-count table columns, and append platform guides via `skill.include` while rejecting unknown overlay keys.
 - **Linear API Workflows**: Compile multi-call API sequences (`workflow: version: 1`) with `inputs`, step chaining, `in` / `notin` guards, and `output.from` into root commands reusing the exact same auth, validation, and catalog contracts.
-- **Deliberate Workflow Boundary**: No shell, no loops, no local IO, and fail-fast without rollback.
+- **Deliberate Workflow Boundary**: No shell, no loops, no local IO, and fail-fast without rollback. Imperative shell or interactive flows belong in ordinary Go code and still register into the same command catalog.
 
 ## 07. Four durable inputs own the CLI. Day-2 API updates stay one command.
 
@@ -75,8 +75,8 @@ The running CLI catalog is execution authority. Root `--help` teaches the catalo
 
 ## 09. Four versioned machine contracts decouple compiler, catalog, provenance, and errors
 
-- **Compiler-Runtime Mount Check (`SchemaVersion 25`)**: `runtime.AssertSchema` requires exact equality when generated modules mount; outdated modules fail closed with a `lathe codegen` instruction.
-- **Agent Capability Catalog (`CatalogSchemaVersion 32`)**: `commands`, `commands show --json`, `commands schema --json`, and `search --json` expose `<in>:<name>` wire keys, resolved control flags (`body.flags`, `dry_run.flag`), `set_only_fields`, and OpenAPI security alternatives.
+- **Compiler-Runtime Mount Check (`SchemaVersion 27`)**: `runtime.AssertSchema` requires exact equality when generated modules mount; outdated modules fail closed with a `lathe codegen` instruction.
+- **Agent Capability Catalog (`CatalogSchemaVersion 34`)**: `commands`, `commands show --json`, `commands schema --json`, and `search --json` expose `<in>:<name>` wire keys, resolved control flags (`body.flags`, `dry_run.flag`), `set_only_fields`, and OpenAPI security alternatives.
 - **Provenance & Self-Test (`Verify Report v2`)**: `__lathe verify --json` checks root help, catalog flags, an isolated `auth status` probe, sanitized Git commit provenance (`reproducible: true`), and compiled `skill_install` / `workflow_contract` checks.
 - **Value-Free Diagnostics (`Exit 0 / 1 / 2 / 3 / 4 / 130`)**: Local `usage` errors (`exit 2`) report schema paths and flag names without echoing user tokens or body values; `api_error` (`exit 3`) caps server detail at 240 sanitized runes; post-2xx local failures (`exit 1`) warn callers not to replay writes.
 
