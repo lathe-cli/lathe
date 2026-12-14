@@ -10,9 +10,16 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"testing"
 
 	"github.com/zalando/go-keyring"
 )
+
+func init() {
+	if testing.Testing() {
+		keyring.MockInit()
+	}
+}
 
 type storedHost struct {
 	HostEntry         `yaml:",inline"`
