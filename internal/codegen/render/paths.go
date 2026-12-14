@@ -61,19 +61,14 @@ func RewriteCommandExamples(cli, module string, specs []runtime.CommandSpec, fla
 }
 
 func flatPathConflict(specs []runtime.CommandSpec) (string, bool) {
-	seen := map[string]string{}
 	for _, spec := range specs {
-		name := rootCommandName(spec.Group)
+		name := spec.GroupSegments()[0]
 		if name == "" {
 			continue
 		}
 		if reservedRootCommands[name] {
 			return name, true
 		}
-		if group, ok := seen[name]; ok && group != spec.Group {
-			return name, true
-		}
-		seen[name] = spec.Group
 	}
 	return "", false
 }
@@ -87,7 +82,7 @@ func validateCommandPaths(specs []runtime.CommandSpec) error {
 	seen := map[string]commandName{}
 	groups := map[string]string{}
 	for specIndex, spec := range specs {
-		group := rootCommandName(spec.Group)
+		group := strings.Join(spec.GroupSegments(), " ")
 		if previous, ok := groups[group]; ok && previous != spec.Group {
 			return fmt.Errorf("group %q conflicts with group %q at generated path %q", spec.Group, previous, group)
 		}
@@ -116,7 +111,7 @@ func validateCommandPaths(specs []runtime.CommandSpec) error {
 			seen[cmdPath] = commandName{spec: spec, alias: i > 0, index: specIndex}
 		}
 	}
-	return nil
+	return runtime.ValidateCommandGroups(specs, nil)
 }
 
 func commandUseName(use string) string {
@@ -194,6 +189,9 @@ func ValidateModuleNames(names []string) error {
 }
 
 func ValidateShortcuts(moduleNames []string, specs []runtime.CommandSpec, flat bool) error {
+	if err := runtime.ValidateCommandGroups(specs, moduleNames); err != nil {
+		return err
+	}
 	rootNames := make([]string, 0, len(reservedRootCommands)+len(moduleNames)+len(specs))
 	for name := range reservedRootCommands {
 		rootNames = append(rootNames, name)
@@ -201,7 +199,7 @@ func ValidateShortcuts(moduleNames []string, specs []runtime.CommandSpec, flat b
 	if flat {
 		seen := map[string]bool{}
 		for _, spec := range specs {
-			name := rootCommandName(spec.Group)
+			name := spec.GroupSegments()[0]
 			if !seen[name] {
 				rootNames = append(rootNames, name)
 				seen[name] = true

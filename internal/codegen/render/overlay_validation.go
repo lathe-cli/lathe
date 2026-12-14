@@ -77,6 +77,12 @@ func validateGroupOverrides(specs []runtime.CommandSpec, groups map[string]overl
 	known := make(map[string]bool, len(specs))
 	for _, spec := range specs {
 		known[spec.Group] = true
+		if len(spec.GroupSegments()) > 1 {
+			parts := strings.Split(spec.Group, "/")
+			for i := range parts {
+				known[strings.Join(parts[:i+1], "/")] = true
+			}
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(groups)) {
 		group := groups[name]

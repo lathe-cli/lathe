@@ -3,6 +3,7 @@ package normalize
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -39,6 +40,15 @@ func NormalizeWithWarnings(mod *rawir.RawModule) ([]runtime.CommandSpec, []FlagR
 			Method:      op.Method,
 			PathTpl:     joinBasePath(op.ServerBasePath, op.Path),
 		}
+		legacyGroup := strings.Fields(strings.ToLower(spec.Group))
+		if len(legacyGroup) > 0 && (strings.Contains(spec.Group, "/") || runtime.ValidateGroupPath(legacyGroup[0]) != nil) {
+			spec.GroupPath = legacyGroup[:1]
+		}
+
+		if len(op.GroupPath) > 0 {
+			spec.GroupPath = append([]string(nil), op.GroupPath...)
+		}
+
 		for _, pp := range op.Parameters {
 			switch pp.In {
 			case runtime.InPath, runtime.InQuery, runtime.InHeader, runtime.InCookie, runtime.InFormData, runtime.InVariable:

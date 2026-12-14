@@ -135,7 +135,12 @@ func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.
 	if err != nil {
 		return rawir.RawOperation{}, err
 	}
+	var groupPath []string
+	if strings.Contains(group, "/") {
+		groupPath = strings.Split(strings.ToLower(group), "/")
+	}
 	return rawir.RawOperation{
+		GroupPath:   groupPath,
 		Group:       group,
 		OperationID: g.module + "_" + field.Name,
 		Summary:     field.Description,

@@ -9,6 +9,7 @@ type RawModule struct {
 }
 
 type RawOperation struct {
+	GroupPath      []string `json:",omitempty"`
 	Group          string
 	OperationID    string
 	Summary        string

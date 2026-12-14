@@ -128,6 +128,11 @@ func verifyGenerated(root *cobra.Command, m *config.Manifest) verifyReport {
 	for _, entry := range catalog.Commands {
 		report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry))
 	}
+	for _, entry := range runtime.BuildCatalog(root, catalogOptions(m, true)).Commands {
+		if entry.Hidden {
+			report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry))
+		}
+	}
 	report.add("auth_status_unauthenticated", verifyAuthStatusUnauthenticated(m))
 	if runtime.HasCapability(root, runtime.CapabilitySkillBundle) {
 		report.add("skill_install", verifySkillInstall(root, m))
@@ -284,7 +289,7 @@ func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.C
 	if cmd == nil {
 		return fmt.Errorf("cobra command not found for path %q", path)
 	}
-	found, ok := runtime.FindCatalogCommand(root, entry.Path, catalogOptions(m, false))
+	found, ok := runtime.FindCatalogCommand(root, entry.Path, catalogOptions(m, entry.Hidden))
 	if !ok {
 		return fmt.Errorf("commands show cannot find %q", path)
 	}

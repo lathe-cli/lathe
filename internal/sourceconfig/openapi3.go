@@ -34,21 +34,23 @@ func validateOpenAPI3Policy(cfg *OpenAPI3Config) error {
 			return fmt.Errorf("openapi3.tag_groups must not contain an empty tag")
 		}
 		if !validOpenAPIGroup(group) {
-			return fmt.Errorf("openapi3.tag_groups entry %q requires a group name with letters, digits, dots, underscores, or hyphens", tag)
+			return fmt.Errorf("openapi3.tag_groups entry %q requires a group path with valid slash-separated command names", tag)
 		}
 	}
 	return nil
 }
 
 func validOpenAPIGroup(group string) bool {
-	if group == "" || strings.HasPrefix(group, "-") {
-		return false
-	}
-	for _, r := range group {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
-			continue
+	for _, segment := range strings.Split(group, "/") {
+		if segment == "" || segment == "." || segment == ".." || strings.HasPrefix(segment, "-") {
+			return false
 		}
-		return false
+		for _, r := range segment {
+			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+				continue
+			}
+			return false
+		}
 	}
 	return true
 }

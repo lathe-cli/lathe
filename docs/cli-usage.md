@@ -518,8 +518,11 @@ sources:
 The operation IDs in this example must exist in the source document. The first
 tag still determines the group, even when exposure matches a later tag.
 `tag_groups` maps original group names once, without recursive mapping.
-Mapping keys must match exposed command groups. Target names accept letters,
-digits, dots, underscores, and hyphens, and cannot start with a hyphen.
+Mapping keys must match exposed command groups. Target paths contain slash-separated command names, such as `iam/roles`.
+Each segment accepts ASCII letters, digits, dots, underscores, and hyphens.
+Segments cannot be empty, `.` or `..`, or start with a hyphen. Leading,
+trailing, and repeated slashes fail validation. Raw source tags retain their
+existing command token until a policy or overlay assigns a group path.
 Mappings preserve leaf command names and group descriptions. A new command
 path conflict fails generation. Conflicting descriptions for a merged group
 require an explicit overlay `groups.<target>.short`. Command overlays run after
@@ -589,6 +592,37 @@ commands:
   delete-user:
     hidden: true
 ```
+
+For nested resources, declare summaries for any existing prefix:
+
+```yaml
+groups:
+  iam:
+    short: Manage identity
+  iam/roles:
+    short: Manage roles
+commands:
+  list-roles:
+    group: iam/roles
+```
+
+With a flat module, this command runs as `<cli> iam roles list-roles`.
+With a namespaced module, it runs as `<cli> <module> iam roles list-roles`.
+Undeclared intermediate groups use `<segment> operations` help. Groups whose
+operations are all hidden stay executable and disappear from help.
+Nested group segments cannot use framework command names or collide with
+shortcuts or workflow commands, in any command-path mode. Sibling groups,
+commands, and aliases must have distinct names.
+
+Use `<cli> commands iam --json` or `<cli> commands iam roles --json` to list
+matching leaves in a flat CLI. Inspect one with
+`<cli> commands show iam roles list-roles --json`. A quoted path also works:
+`<cli> commands show "iam roles list-roles" --json`. Add the module token for a
+namespaced CLI. Search results contain complete paths. Saved snips accept full
+leaf paths and reject intermediate groups. Workflow operation references accept
+these paths with spaces or dots, for example `core iam roles list-roles` or
+`core.iam.roles.list-roles`. Generated Skill files keep group sections inside
+module references, so `iam/roles` and `iam-roles` do not create filename collisions.
 
 Supported uses include command/group summaries, aliases, examples, shortcuts,
 visibility, parameter help/defaults/required tightening/deprecation, positional

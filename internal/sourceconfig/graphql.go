@@ -43,8 +43,8 @@ func validateGraphQLPolicy(g *GraphQLConfig) error {
 		return err
 	}
 	for i, rule := range g.Groups {
-		if strings.TrimSpace(rule.Group) == "" {
-			return fmt.Errorf("graphql.groups[%d] requires group", i)
+		if strings.TrimSpace(rule.Group) == "" || (strings.Contains(rule.Group, "/") || len(strings.Fields(rule.Group)) == 1) && !validOpenAPIGroup(rule.Group) {
+			return fmt.Errorf("graphql.groups[%d] requires group with valid slash-separated command names", i)
 		}
 		if len(rule.Match) == 0 {
 			return fmt.Errorf("graphql.groups[%d] requires non-empty match", i)

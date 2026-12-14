@@ -34,6 +34,9 @@ func MergeOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) ([]runt
 	}
 	applyRuntimeSchemaBindings(specs, merged, mod)
 	applyGroupOverrides(merged, mod.Groups)
+	if err := validateGroupOverrides(merged, mod.Groups); err != nil {
+		return nil, err
+	}
 	return merged, nil
 }
 
@@ -49,6 +52,14 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 			_, ok := commandOverride(overlay.Module{Commands: map[string]overlay.Override{key: override}}, spec, legacyUses[i])
 			if ok {
 				count++
+			}
+		}
+		if override.Group != "" && strings.TrimSpace(override.Group) == "" {
+			return nil, fmt.Errorf("command group must not be blank")
+		}
+		if override.Group != "" && (strings.Contains(override.Group, "/") || len(strings.Fields(override.Group)) == 1) {
+			if err := runtime.ValidateGroupPath(override.Group); err != nil {
+				return nil, err
 			}
 		}
 		if count == 0 {
@@ -92,7 +103,7 @@ func validateOverlayCommandNames(specs []runtime.CommandSpec) error {
 	seen := map[string]int{}
 	for i, spec := range specs {
 		for _, raw := range append([]string{spec.Use}, spec.Aliases...) {
-			key := rootCommandName(spec.Group) + " " + commandUseName(raw)
+			key := strings.Join(spec.GroupSegments(), " ") + " " + commandUseName(raw)
 			if previous, ok := seen[key]; ok && previous != i {
 				return fmt.Errorf("command path or alias %q conflicts between %q and %q", key, specs[previous].Use, spec.Use)
 			}
@@ -150,8 +161,17 @@ func disambiguateUse(specs []runtime.CommandSpec) {
 
 func applyGroupOverrides(specs []runtime.CommandSpec, groups map[string]overlay.GroupOverride) {
 	for i := range specs {
-		if group, ok := groups[specs[i].Group]; ok {
-			specs[i].GroupShort = group.Short
+		specs[i].GroupDescriptions = map[string]string{}
+		for prefix, group := range groups {
+			if prefix == specs[i].Group {
+				specs[i].GroupShort = group.Short
+			}
+			if len(specs[i].GroupSegments()) > 1 && strings.HasPrefix(specs[i].Group, prefix+"/") {
+				specs[i].GroupDescriptions[prefix] = group.Short
+			}
+		}
+		if len(specs[i].GroupDescriptions) == 0 {
+			specs[i].GroupDescriptions = nil
 		}
 	}
 }
@@ -168,6 +188,8 @@ func overrideMatches(spec runtime.CommandSpec, override overlay.Override) bool {
 
 func cloneCommandSpec(spec runtime.CommandSpec) runtime.CommandSpec {
 	cloned := spec
+	cloned.GroupPath = append([]string(nil), spec.GroupPath...)
+	cloned.GroupDescriptions = maps.Clone(spec.GroupDescriptions)
 	cloned.Aliases = append([]string(nil), spec.Aliases...)
 	cloned.Examples = append([]runtime.CommandExample(nil), spec.Examples...)
 	for i := range cloned.Examples {
@@ -290,6 +312,13 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 		})
 	}
 	setString(&spec.Group, override.Group)
+	if override.Group != "" {
+		if strings.Contains(override.Group, "/") {
+			spec.GroupPath = strings.Split(strings.ToLower(override.Group), "/")
+		} else {
+			spec.GroupPath = strings.Fields(strings.ToLower(override.Group))[:1]
+		}
+	}
 	if override.Hidden != nil {
 		spec.Hidden = *override.Hidden
 	}

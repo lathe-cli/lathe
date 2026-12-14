@@ -34,15 +34,19 @@ func (e *WorkflowError) Unwrap() error {
 }
 
 func BuildWorkflows(root *cobra.Command, specs []WorkflowSpec) error {
+	blocked := map[string]bool{}
+	for _, name := range groupCollisionNames(root) {
+		blocked[name] = true
+	}
 	for _, spec := range specs {
 		if err := validateParamFlagsForCommand(root, spec.Params); err != nil {
 			return fmt.Errorf("workflow command %q: %w", spec.Use, err)
 		}
-		if findChildCommand(root, spec.Use) != nil || spec.Use == completionRootName {
+		if blocked[spec.Use] || spec.Use == completionRootName {
 			return fmt.Errorf("workflow command %q conflicts with existing root command", spec.Use)
 		}
 		for _, alias := range spec.Aliases {
-			if findChildCommand(root, alias) != nil || alias == completionRootName {
+			if blocked[alias] || alias == completionRootName {
 				return fmt.Errorf("workflow command %q alias %q conflicts with existing root command", spec.Use, alias)
 			}
 		}
