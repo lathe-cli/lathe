@@ -105,6 +105,25 @@ func TestJSONBodyFlagsExclusiveWithFileAndSet(t *testing.T) {
 	}
 }
 
+func TestNestedBodyFlagAssignments(t *testing.T) {
+	param := ParamSpec{Name: "limits.rpm", Flag: "limits-rpm", In: InBody, GoType: "int64", NestedBody: true, Required: true}
+	spec := CommandSpec{Params: []ParamSpec{param}, RequestBody: &RequestBody{Required: true}}
+	key := boundParamKey(param)
+	rpm := int64(60)
+	input := OperationInput{Values: map[string]any{key: &rpm}, Changed: map[string]bool{key: true}, BodySets: []string{"limits.daily=100"}}
+	_, body, _, err := resolveOperationRequest(spec, input, ClientOptions{})
+	testutil.NoError(t, err)
+	raw, _, err := encodeRequestBody(body)
+	testutil.NoError(t, err)
+	testutil.Require(t, string(raw) == `{"limits":{"daily":100,"rpm":60}}`, "body = %s", raw)
+	for _, assignment := range []string{"limits=null", "limits.rpm=1", "limits.rpm[0]=1"} {
+		input.BodySets = []string{assignment}
+		if _, _, _, err := resolveOperationRequest(spec, input, ClientOptions{}); err == nil {
+			t.Fatalf("accepted conflicting assignment %q", assignment)
+		}
+	}
+}
+
 func TestBuildBodyFromSet(t *testing.T) {
 	cases := []struct {
 		name string

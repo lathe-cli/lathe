@@ -76,8 +76,8 @@ func TestExpandJSONBodyFlags_RejectsUnsupported(t *testing.T) {
 		want string
 	}{
 		{
-			name: "only nested properties",
-			spec: jsonBodySpec(&runtime.SchemaSpec{Type: "object", Properties: map[string]*runtime.SchemaSpec{"limits": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"rpm": {Type: "integer"}}}}}),
+			name: "only empty objects",
+			spec: jsonBodySpec(&runtime.SchemaSpec{Type: "object", Properties: map[string]*runtime.SchemaSpec{"limits": {Type: "object"}}}),
 			want: "no body properties support typed flags",
 		},
 		{
@@ -109,7 +109,7 @@ func TestExpandJSONBodyFlags_RejectsUnsupported(t *testing.T) {
 	}
 }
 
-func TestExpandJSONBodyFlags_SkipsNestedObjectProperties(t *testing.T) {
+func TestExpandJSONBodyFlags_ExpandsObjectsButSkipsObjectArrays(t *testing.T) {
 	spec := jsonBodySpec(&runtime.SchemaSpec{
 		Type:     "object",
 		Required: []string{"name"},
@@ -121,8 +121,8 @@ func TestExpandJSONBodyFlags_SkipsNestedObjectProperties(t *testing.T) {
 	})
 	got, setOnly, err := ExpandJSONBodyFlags(spec)
 	testutil.Require(t, err == nil, "%v", err)
-	testutil.Require(t, len(got) == 1 && got[0].Name == "name" && got[0].Flag == "name" && got[0].Required, "params = %#v", got)
-	testutil.Require(t, equalStrings(setOnly, []string{"admins", "limits"}), "setOnly = %#v", setOnly)
+	testutil.Require(t, len(got) == 2 && got[1].Name == "name" && got[1].Required && got[0].Flag == "limits-max-budget-usd" && !got[0].Required, "params = %#v", got)
+	testutil.Require(t, equalStrings(setOnly, []string{"admins"}), "setOnly = %#v", setOnly)
 }
 
 func jsonBodySpec(schema *runtime.SchemaSpec) runtime.CommandSpec {

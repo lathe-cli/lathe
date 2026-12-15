@@ -157,7 +157,7 @@ func redactDebugJSONAt(v any, path []string, sensitive map[string]bool) bool {
 		changed := false
 		envVarPair := isDebugEnvVarPair(path, tv)
 		for k, child := range tv {
-			if len(path) == 0 && sensitive[k] {
+			if len(sensitive) > 0 && sensitive[strings.Join(append(path, k), ".")] {
 				tv[k] = "***"
 				changed = true
 				continue

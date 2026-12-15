@@ -214,8 +214,13 @@ Verification rejects a business flag that masks a missing body control.
 Other wired controls use `dry_run.flag`, `output.binary.flag`, `output.pagination.all_flag`, `output.pagination.max_pages_flag`, `output.wait_flag`, and `output.streaming.flag`.
 Absent control fields mean that the command does not expose those controls.
 
-When JSON body flags are enabled, `body.set_only_fields` lists body fields
-that received no typed flag (nested object properties); they remain settable
+When JSON body flags are enabled, a nested flag uses its dotted property
+path as its name. Generated parameters use `NestedBody: true` to distinguish
+these paths from literal keys. Existing generated modules keep their original
+behavior. Regenerate and rebuild to get nested flags.
+
+`body.set_only_fields` lists fields without typed flags, such as arrays of
+objects. You can still set these fields
 through `--set`, `--set-str`, or `--file`, except sensitive fields (SchemaVersion 16,
 CatalogSchemaVersion 23).
 

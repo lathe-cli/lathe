@@ -530,3 +530,39 @@ func TestModuleReference_HiddenCommandShortcut(t *testing.T) {
 		testutil.Check(t, strings.Contains(got, want), "shortcut reference missing %q: %s", want, got)
 	}
 }
+
+func TestSplitSkillReferences(t *testing.T) {
+	manifest := &config.Manifest{CLI: config.CLIInfo{Name: "ctl"}}
+	mod := SkillModule{Flat: true, Specs: []runtime.CommandSpec{
+		{Group: "iam/roles", GroupDescriptions: map[string]string{"iam": "Identity"}, Use: "list", Short: strings.Repeat("a", 64*1024)},
+		{Group: "iam-roles", Use: "get"},
+		{Hidden: true, Shortcuts: []runtime.CommandShortcut{{Use: "whoami"}}},
+	}}
+	root := filepath.Join(t.TempDir(), "skill")
+	const dir = "references/modules/module"
+	files, _, err := prepareSkillDirectory(root, manifest, []SkillModule{mod}, SkillInclude{Files: map[string]SkillFileAction{dir + "/iam-roles.md": SkillFileOmit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := string(files[dir+".md"].body)
+	if !strings.Contains(index, "ctl whoami") || strings.Contains(index, "iam-roles.md") || !strings.Contains(index, "(module/iam-roles-2.md)") || strings.Contains(index, "ctl iam-roles get") {
+		t.Fatal("module index must link to the retained group and preserve the shortcut")
+	}
+	if _, ok := files[dir+"/iam-roles.md"]; ok || !strings.Contains(string(files[dir+"/iam-roles-2.md"].body), "ctl iam-roles get") {
+		t.Fatal("group omission changed the surviving command or its path")
+	}
+	files, _, err = prepareSkillDirectory(root, manifest, []SkillModule{mod}, SkillInclude{Files: map[string]SkillFileAction{dir + ".md": SkillFileOmit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel := range files {
+		if strings.HasPrefix(rel, dir) {
+			t.Fatalf("omitted module left %q", rel)
+		}
+	}
+}
+
+func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool) string {
+	mod.Flat = flat
+	return renderModuleFiles(manifest, moduleReferences([]SkillModule{mod})[0], map[string]skillFile{}, SkillInclude{})
+}

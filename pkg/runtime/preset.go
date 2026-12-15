@@ -44,10 +44,21 @@ func applyPreset(target *CommandSpec, raw json.RawMessage) error {
 		return fmt.Errorf("shortcut body requires nonempty, non-sensitive field names")
 	}
 	target.Params = slices.DeleteFunc(target.Params, func(p ParamSpec) bool {
-		_, fixed := fields[p.Name]
+		name := p.Name
+		if p.NestedBody {
+			name, _, _ = strings.Cut(name, ".")
+		}
+		_, fixed := fields[name]
 		return p.In == InBody && fixed
 	})
-	body.SetOnlyFields = slices.DeleteFunc(slices.Clone(body.SetOnlyFields), func(key string) bool { _, fixed := fields[key]; return fixed })
+	body.SetOnlyFields = slices.DeleteFunc(slices.Clone(body.SetOnlyFields), func(key string) bool {
+		root := key
+		if body.Schema != nil && body.Schema.Properties[key] == nil {
+			root, _, _ = strings.Cut(key, ".")
+		}
+		_, fixed := fields[root]
+		return fixed
+	})
 	target.RequestBody = &body
 	return nil
 }
