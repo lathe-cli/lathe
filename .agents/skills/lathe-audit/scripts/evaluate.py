@@ -259,8 +259,10 @@ def collect_priority_repairs(
         )
     if (
         signals.get("has_page_pagination")
-        and target_schema is not None
-        and target_schema < 26
+        and (
+            (target_schema is not None and target_schema < 26)
+            or (lathe_version and semver_lt(lathe_version, "0.9.0-rc.3"))
+        )
     ):
         repairs.append(
             {
@@ -271,7 +273,7 @@ def collect_priority_repairs(
                     "lathe_version": lathe_version,
                     "sample_commands": signals.get("page_pagination_examples", []),
                 },
-                "action": "Upgrade Lathe past #281 (v0.9.0-rc.1+ / SchemaVersion 26+) and regenerate so --all advances page=1 -> 2 instead of jumping by item count.",
+                "action": "Upgrade Lathe past #281 (v0.9.0-rc.3+ / SchemaVersion 26+) and regenerate so --all advances page=1 -> 2 instead of jumping by item count.",
             }
         )
     return repairs

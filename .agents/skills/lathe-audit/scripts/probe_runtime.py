@@ -30,14 +30,21 @@ def empty_probe_result():
 def parse_help_root_commands(help_text):
     commands = []
     section = ""
-    skip_sections = {"usage", "aliases", "examples", "flags", "global flags"}
+    skip_sections = {
+        "usage",
+        "aliases",
+        "examples",
+        "flags",
+        "global flags",
+        "additional help topics",
+    }
     for line in help_text.splitlines():
         if re.match(r"^[A-Za-z][A-Za-z0-9 _-]+:$", line.strip()):
             section = line.strip()[:-1].lower()
             continue
-        if section in skip_sections:
+        if not section or section in skip_sections:
             continue
-        match = re.match(r"^  ([a-zA-Z0-9][a-zA-Z0-9._-]*)\s{2,}\S", line)
+        match = re.match(r"^  ([a-zA-Z0-9][a-zA-Z0-9._-]*)(?:\s+.*|$)", line)
         if match:
             token = match.group(1)
             if token not in commands:

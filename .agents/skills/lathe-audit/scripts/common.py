@@ -82,7 +82,7 @@ SEMVER_RE = re.compile(
 )
 
 SET_JSON_LITERAL_RE = re.compile(
-    r"--set(?:-str)?\s+['\"]?([A-Za-z0-9_.\[\]-]+)=\s*(\[[^\]]+\]|\{[^}]*\})"
+    r"--set\s+['\"]?([A-Za-z0-9_.\[\]-]+)=\s*['\"]?(\[[^\]]+\]|\{[^}]*\})"
 )
 
 
@@ -182,6 +182,7 @@ def read_lathe_baseline(lathe_repo):
         timeout=15,
     )
     tags = [line.strip() for line in out.splitlines() if line.strip()] if code == 0 else []
+    tags.sort(key=lambda t: parse_semver(t) or (0, 0, 0, -1, ()), reverse=True)
     latest_tag = tags[0] if tags else ""
     latest_stable = ""
     for tag in tags:
@@ -290,7 +291,10 @@ def acquire_target(target, subpath, scratch_dir):
 
 
 def discover_lathe_modules(repo_dir, subpath=""):
-    search_root = (repo_dir / subpath).resolve() if subpath else repo_dir.resolve()
+    repo_root = repo_dir.resolve()
+    search_root = (repo_root / subpath).resolve() if subpath else repo_root
+    if not search_root.is_relative_to(repo_root):
+        raise ValueError(f"Subpath {subpath!r} escapes repository root")
     if not search_root.is_dir():
         return []
     go_modules = []
