@@ -1,0 +1,108 @@
+{
+  "zero_config_upgrades": [
+    {
+      "id": "source_provenance",
+      "title": "Compiled source provenance in verify output",
+      "min_schema": 18,
+      "min_version": "0.6.3",
+      "applies_when": "missing_provenance",
+      "benefit": "Compiles sanitized specs/sources.yaml provenance (repository URL, pinned tag, resolved SHA, reproducibility flag) into <cli> __lathe verify --json."
+    },
+    {
+      "id": "skill_bundle_status",
+      "title": "Runtime skillbundle mount and skill status drift check",
+      "min_schema": 22,
+      "min_version": "0.6.3",
+      "applies_when": "has_skill_bundle",
+      "benefit": "Mounts pkg/skillbundle instead of direct kitup imports in generated code and adds read-only <cli> skill status drift comparison."
+    },
+    {
+      "id": "static_body_validation",
+      "title": "Local static JSON request-body validation",
+      "min_schema": 18,
+      "min_version": "0.6.3",
+      "applies_when": "always",
+      "benefit": "Validates JSON request bodies (--file, --set, --set-str, --dry-run, GraphQL variables, ProtoJSON) locally against compiled schemas before transport."
+    },
+    {
+      "id": "auth_requirements_preflight",
+      "title": "Local auth requirements preflight and sensitive --set guard",
+      "min_schema": 19,
+      "min_version": "0.6.3",
+      "applies_when": "has_auth",
+      "benefit": "Enforces OpenAPI auth.requirements locally before sending requests and blocks sensitive password or credential assignments on --set."
+    },
+    {
+      "id": "binary_downloads",
+      "title": "Atomic binary downloads with media-type guard",
+      "min_schema": 20,
+      "min_version": "0.6.3",
+      "applies_when": "always",
+      "benefit": "Adds atomic 0600 --output-file downloads for binary responses and rejects unexpected HTML or JSON error payloads before writing files."
+    },
+    {
+      "id": "param_serialization_and_reserved_flags",
+      "title": "OpenAPI parameter serialization and reserved flag protection",
+      "min_schema": 21,
+      "min_version": "0.6.3",
+      "applies_when": "always",
+      "benefit": "Applies OpenAPI parameter style, explode, and allowReserved serialization (plus Swagger csv array defaults) and renames spec flags colliding with hostname, output, insecure, debug, or help."
+    },
+    {
+      "id": "multipart_and_cloudflare_access",
+      "title": "Native multipart flags, redirect hardening, and Cloudflare Access",
+      "min_schema": 22,
+      "min_version": "0.6.3",
+      "applies_when": "always",
+      "benefit": "Compiles multipart/form-data properties into typed file and scalar flags, strips credentials on cross-origin redirects, and supports per-host auth login --cloudflare-access."
+    },
+    {
+      "id": "proto_path_patterns_and_snips",
+      "title": "Protobuf path-pattern validation and saved snips",
+      "min_schema": 25,
+      "min_version": "0.8.0",
+      "applies_when": "always",
+      "benefit": "Validates multi-segment google.api.http path patterns before HTTP execution and ships <cli> snip for saved parameterized operator shortcuts."
+    },
+    {
+      "id": "os_keyring_credentials",
+      "title": "Native OS keyring credential storage",
+      "min_schema": 26,
+      "min_version": "0.9.0-rc.3",
+      "applies_when": "has_auth",
+      "benefit": "Stores desktop bearer tokens, API keys, and OAuth refresh credentials in the native OS keyring instead of plaintext hosts.yml."
+    },
+    {
+      "id": "agent_default_json_and_silent_204",
+      "title": "Coding-agent default JSON output and silent HTTP 204",
+      "min_schema": 26,
+      "min_version": "0.9.0-rc.3",
+      "applies_when": "always",
+      "benefit": "Selects JSON output automatically when coding-agent environment markers (CLAUDECODE, CODEX_SANDBOX, CURSOR_AGENT, ANTIGRAVITY_AGENT, AI_AGENT) are active and writes zero bytes on HTTP 204."
+    },
+    {
+      "id": "pagination_page_and_allof_fix",
+      "title": "Page-number pagination advancement and allOf list detection",
+      "min_schema": 26,
+      "min_version": "0.9.0-rc.3",
+      "applies_when": "has_pagination",
+      "benefit": "Advances page pagination parameters one page at a time (1 -> 2 instead of offset increments) and detects list arrays inside allOf response schemas."
+    },
+    {
+      "id": "search_ranking_and_typo_tolerance",
+      "title": "Command-name search ranking and typo tolerance",
+      "min_schema": 26,
+      "min_version": "0.9.0-rc.3",
+      "applies_when": "always",
+      "benefit": "Ranks fuller command-name coverage higher and matches single-edit ASCII typos in <cli> search."
+    },
+    {
+      "id": "openapi3_local_ref_resolution",
+      "title": "OpenAPI 3 local component reference resolution",
+      "min_schema": 26,
+      "min_version": "0.9.0-rc.3",
+      "applies_when": "has_openapi3",
+      "benefit": "Resolves local #/components/parameters, requestBodies, responses, and pathItems references with source line and column diagnostics."
+    }
+  ]
+}
