@@ -87,9 +87,9 @@ func hasJSONBodyFlags(params []ParamSpec) bool {
 	return false
 }
 
-func jsonBodyFromFlags(s CommandSpec, input OperationInput) (map[string]any, map[string]ParamSpec, error) {
+func jsonBodyFromFlags(s CommandSpec, input OperationInput) (map[string]any, []ParamSpec, error) {
 	out := map[string]any{}
-	changed := map[string]ParamSpec{}
+	var changed []ParamSpec
 	for _, p := range s.Params {
 		if p.In != InBody || !operationChanged(input, p) {
 			continue
@@ -98,13 +98,19 @@ func jsonBodyFromFlags(s CommandSpec, input OperationInput) (map[string]any, map
 		if err != nil {
 			return nil, nil, err
 		}
-		out[p.Name] = v
-		changed[p.Name] = p
+		if p.NestedBody {
+			if err := setNestedPath(out, p.Name, v); err != nil {
+				return nil, nil, err
+			}
+		} else {
+			out[p.Name] = v
+		}
+		changed = append(changed, p)
 	}
 	return out, changed, nil
 }
 
-func mergeJSONBodySets(out map[string]any, flagFields map[string]ParamSpec, sets, stringSets []string, values ...bodyValue) error {
+func mergeJSONBodySets(out map[string]any, flagFields []ParamSpec, sets, stringSets []string, values ...bodyValue) error {
 	for _, kv := range sets {
 		path, value, err := parseSet(kv, "--set")
 		if err != nil {
@@ -140,26 +146,25 @@ func mergeJSONBodySets(out map[string]any, flagFields map[string]ParamSpec, sets
 	return nil
 }
 
-func rejectBodyFlagSetConflict(path string, flagFields map[string]ParamSpec, setFlag string) error {
-	if len(flagFields) == 0 {
-		return nil
+func rejectBodyFlagSetConflict(path string, flagFields []ParamSpec, setFlag string) error {
+	for _, param := range flagFields {
+		if !param.NestedBody && strings.ContainsAny(param.Name, ".[]") {
+			continue
+		}
+		if !bodyPathContains(param.Name, path) && !bodyPathContains(path, param.Name) {
+			continue
+		}
+		format := "body field %[4]q cannot be set by both --%[5]s and --%[2]s"
+		if setFlag == "--set-str" {
+			format = "body field %[4]q cannot be set by both --%[5]s and --%[3]s"
+		}
+		return bodyUsageDetail(format, param.Name, param.Flag)
 	}
-	segs, err := parsePath(path)
-	if err != nil {
-		return err
-	}
-	if len(segs) == 0 {
-		return nil
-	}
-	param, ok := flagFields[segs[0].key]
-	if !ok {
-		return nil
-	}
-	format := "body field %[4]q cannot be set by both --%[5]s and --%[2]s"
-	if setFlag == "--set-str" {
-		format = "body field %[4]q cannot be set by both --%[5]s and --%[3]s"
-	}
-	return bodyUsageDetail(format, param.Name, param.Flag)
+	return nil
+}
+
+func bodyPathContains(parent, child string) bool {
+	return parent == child || strings.HasPrefix(child, parent+".") || strings.HasPrefix(child, parent+"[")
 }
 
 func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[string]any, sets, stringSets []string, fileData []byte, hasFile bool, values ...bodyValue) ([]byte, error) {

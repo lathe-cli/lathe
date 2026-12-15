@@ -277,6 +277,13 @@ func isSensitiveStringParam(p ParamSpec) bool {
 	if strings.EqualFold(p.Format, "password") {
 		return true
 	}
+	if p.NestedBody {
+		for part := range strings.SplitSeq(p.Name, ".") {
+			if sensitiveNameKey(part) == "token" {
+				return true
+			}
+		}
+	}
 	name := sensitiveNameKey(p.Name + " " + p.Flag)
 	for _, marker := range []string{"password", "secret", "credential", "apikey", "privatekey", "accesstoken", "refreshtoken", "bearertoken", "authtoken"} {
 		if strings.Contains(name, marker) {

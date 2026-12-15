@@ -197,7 +197,11 @@ func sensitiveBodyFields(s CommandSpec) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range s.Params {
 		if p.In == InBody && isSensitiveStringParam(p) {
-			out[p.Name] = true
+			name := p.Name
+			if p.NestedBody {
+				name, _, _ = strings.Cut(name, ".")
+			}
+			out[name] = true
 		}
 	}
 	if s.RequestBody == nil || s.RequestBody.Schema == nil {

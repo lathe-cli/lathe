@@ -183,6 +183,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		cmd.Flags().StringVarP(&bodyFile, controls.Body.File, shorthand, "", fileHelp)
 		cmd.Flags().StringArrayVar(&bodySets, controls.Body.Set, nil, setHelp)
 		cmd.Flags().StringArrayVar(&bodyStringSets, controls.Body.SetStr, nil, setStrHelp)
+		attachBodyHelp(cmd, parent, s, *controls.Body)
 	}
 	if s.Output.Binary {
 		controls.OutputFile = controlFlagName(cmd, "output-file", parent)

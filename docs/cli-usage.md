@@ -430,6 +430,9 @@ run it yourself before building with `GOWORK=off`.
 - `.lathe-skill`: ownership marker that protects non-Lathe directories from deletion.
 - `references/catalog.md`: command discovery and catalog field protocol.
 - `references/modules/<display_name>.md`: per-module command references.
+  If a module exceeds 100 visible commands, 20 command groups, or 64 KiB of
+  Markdown, this file links to separate files for each group under
+  `references/modules/<display_name>/`.
 - `agents/openai.yaml`: display metadata for agent clients.
 
 Multi-module CLIs separate agent guidance across three layers:
@@ -815,7 +818,7 @@ from help; a group with any visible command remains visible.
 | `notes`, `prerequisites`, `known_errors` | command | Add operational notes and HTTP status-to-cause mappings (`status`, `cause`). Runtime `api_error` uses `known_errors[].cause` as `error.detail` when the server returns no JSON message. |
 | `example`, `examples` | command | Add runnable examples with optional `summary`, `body_shape`, `output_hints` (`id_path`, `list_path`), and `follow_up_commands`. |
 | `params.<key>` | command | Customize `flag`, positional `argument`, `help`, `required`, `default`, `hidden`, `deprecated`, or active `context` binding. |
-| `body` | command | Enable flat typed `flags: true` or bind a `runtime_schema` GET preflight operation. |
+| `body` | command | Enable typed `flags: true` or bind a `runtime_schema` GET preflight operation. |
 | `output` | command | Configure `default_columns`, `column_labels`, `column_formats` (`currency`, `count`), `column_alignments`, and `streaming` collection. |
 | `context.set_on_success` | command | Persist a parameter value (`from_param`) as an active host context (`name`) after the command succeeds. |
 
@@ -1039,7 +1042,7 @@ The examples below use the default names. `body.flags` is absent for multipart a
 The catalog and `__lathe verify` use the same bindings as the executor.
 Read `dry_run.flag` and other output control fields from the same command detail.
 
-Opt in per command to turn a flat JSON object body into typed flags. Default
+Opt in per command to turn a JSON object body into typed flags. Default
 codegen is unchanged.
 
 ```yaml
@@ -1050,15 +1053,20 @@ commands:
 ```
 
 Supported property types are string, number, integer, boolean, nullable scalars,
-and scalar arrays. Nested object properties (including arrays of objects) are
-skipped instead of failing codegen: top-level scalar and scalar-array
-properties still become typed flags, while the skipped fields stay reachable
-through `--set`, `--set-str`, or `--file`. The `--set`/`--set-str` help and the
-catalog `body.set_only_fields` list name those fields. Flattening nested
-fields into typed flags (e.g. `--limits-max-budget-usd`) is a possible future
-extension, not current behavior. A body whose properties are all nested
-objects, plus maps, leftover `oneOf`/`anyOf`/`allOf` after nullable
-flattening, multipart bodies, and GraphQL templates still fail codegen.
+and scalar arrays. For nested fields, Lathe joins the property names with
+hyphens. For example, `--limits-max-budget-usd 20` sets
+`{"limits":{"max_budget_usd":20}}`. Use the original path
+(`limits.max_budget_usd`) in parameter overrides. You can set sibling fields
+with `--set` or `--set-str`. You cannot set the same field or its parent twice
+with a typed flag and an assignment.
+
+Run the command with `--help` to see a summary of the JSON request fields.
+For arrays of objects, use an indexed path such as
+`--set-str 'contacts[0].email=a@example.com'` or pass a file.
+The catalog lists fields without typed flags in `body.set_only_fields`.
+Codegen rejects a body with no supported fields, a map or composition at
+the root, multipart bodies, and GraphQL templates when you enable body flags.
+
 Property descriptions become flag help, and typed scalar or array-item enum
 flags are validated locally. Required properties may be supplied by a typed flag,
 `--file`, `--set`, or `--set-str`; omitting an optional body remains valid.

@@ -65,6 +65,7 @@ type CommandShortcut struct {
 }
 
 type ParamSpec struct {
+	NestedBody    bool            `json:",omitempty"`
 	Resolve       *ResolutionSpec `json:",omitempty"`
 	PathPattern   string          `json:",omitempty"`
 	Name          string

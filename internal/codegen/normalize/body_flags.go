@@ -53,11 +53,6 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 	if err := rejectUnsupportedJSONBodySchema(schema, true); err != nil {
 		return nil, nil, err
 	}
-	required := make(map[string]bool, len(schema.Required))
-	for _, name := range schema.Required {
-		required[name] = true
-	}
-	names := slices.Sorted(maps.Keys(schema.Properties))
 	existing := map[string]bool{}
 	for _, param := range spec.Params {
 		existing[param.Flag] = true
@@ -66,50 +61,74 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 			existing[alias] = true
 		}
 	}
-	out := make([]runtime.ParamSpec, 0, len(names))
-	setOnly := make([]string, 0)
+	var out []runtime.ParamSpec
+	var setOnly []string
 	seenFlags := map[string]string{}
-	for _, name := range names {
-		property := schema.Properties[name]
-		goType, err := jsonBodyFlagGoType(property)
-		if errors.Is(err, errNestedObjectProperty) {
-			setOnly = append(setOnly, name)
-			continue
+	var collect func(*runtime.SchemaSpec, string, bool) error
+	collect = func(object *runtime.SchemaSpec, prefix string, parentRequired bool) error {
+		for _, key := range slices.Sorted(maps.Keys(object.Properties)) {
+			property := object.Properties[key]
+			name := prefix + key
+			required := parentRequired && slices.Contains(object.Required, key)
+			goType, err := jsonBodyFlagGoType(property)
+			if prefix != "" && (key == "" || strings.ContainsAny(key, ".[]=")) {
+				return fmt.Errorf("property %q cannot be represented as a body path", name)
+			}
+			if errors.Is(err, errNestedObjectProperty) && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
+				if err := collect(property, name+".", required && !property.Nullable); err != nil {
+					return err
+				}
+				continue
+			}
+			if errors.Is(err, errNestedObjectProperty) || prefix != "" && err != nil {
+				setOnly = append(setOnly, name)
+				continue
+			}
+			if prefix != "" {
+				if _, literal := schema.Properties[name]; literal {
+					return fmt.Errorf("body path %q conflicts with a literal property", name)
+				}
+			}
+			if err != nil {
+				return fmt.Errorf("property %q: %w", name, err)
+			}
+			flag := camelToKebab(name)
+			if prefix != "" {
+				flag = strings.NewReplacer(".", "-", "_", "-").Replace(flag)
+			}
+			if flag == "" {
+				return fmt.Errorf("property %q does not produce a flag name", name)
+			}
+			if reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] {
+				return fmt.Errorf("property %q flag %q conflicts with a reserved flag", name, flag)
+			}
+			if existing[flag] || existing[name] {
+				return fmt.Errorf("property %q flag %q conflicts with an existing parameter", name, flag)
+			}
+			if prior, ok := seenFlags[flag]; ok {
+				return fmt.Errorf("properties %q and %q produce the same flag %q", prior, name, flag)
+			}
+			seenFlags[flag] = name
+			out = append(out, runtime.ParamSpec{
+				Name:       name,
+				NestedBody: prefix != "",
+				Flag:       flag,
+				In:         runtime.InBody,
+				GoType:     goType,
+				Help:       jsonBodyFlagHelp(name, property, required),
+				Required:   required,
+				Enum:       append([]string(nil), property.Enum...),
+				ItemEnum:   jsonBodyItemEnum(property),
+				Format:     property.Format,
+			})
 		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("property %q: %w", name, err)
-		}
-		flag := camelToKebab(name)
-		if flag == "" {
-			return nil, nil, fmt.Errorf("property %q does not produce a flag name", name)
-		}
-		if reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] {
-			return nil, nil, fmt.Errorf("property %q flag %q conflicts with a reserved flag", name, flag)
-		}
-		if existing[flag] || existing[name] {
-			return nil, nil, fmt.Errorf("property %q flag %q conflicts with an existing parameter", name, flag)
-		}
-		if prior, ok := seenFlags[flag]; ok {
-			return nil, nil, fmt.Errorf("properties %q and %q produce the same flag %q", prior, name, flag)
-		}
-		seenFlags[flag] = name
-		out = append(out, runtime.ParamSpec{
-			Name:     name,
-			Flag:     flag,
-			In:       runtime.InBody,
-			GoType:   goType,
-			Help:     jsonBodyFlagHelp(name, property, required[name]),
-			Required: required[name],
-			Enum:     append([]string(nil), property.Enum...),
-			ItemEnum: jsonBodyItemEnum(property),
-			Format:   property.Format,
-		})
+		return nil
+	}
+	if err := collect(schema, "", true); err != nil {
+		return nil, nil, err
 	}
 	if len(out) == 0 {
 		return nil, nil, fmt.Errorf("no body properties support typed flags (nested object fields: %s); use --set, --set-str, or --file", strings.Join(setOnly, ", "))
-	}
-	if len(setOnly) == 0 {
-		setOnly = nil
 	}
 	return out, setOnly, nil
 }

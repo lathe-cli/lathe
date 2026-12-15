@@ -14,7 +14,8 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool) string {
+func renderModuleFiles(manifest *config.Manifest, ref moduleRef, files map[string]skillFile, include SkillInclude) string {
+	mod, flat := ref.Module, ref.Module.Flat
 	cli := manifest.CLI.Name
 	specs := visibleSpecs(mod.Specs)
 	var b strings.Builder
@@ -82,6 +83,7 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 		return b.String()
 	}
 	groups := groupSpecs(specs)
+	groupCount := len(groups)
 	descriptions := map[string]string{}
 	for _, spec := range specs {
 		if spec.GroupShort != "" {
@@ -96,7 +98,10 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 	}
 	module := moduleName(mod)
 	groupNames := slices.SortedFunc(maps.Keys(groups), func(a, b string) int { return slices.Compare(strings.Split(a, "/"), strings.Split(b, "/")) })
+	sections := make(map[string]string, len(groups))
+	size := b.Len()
 	for _, group := range groupNames {
+		var b strings.Builder
 		fmt.Fprintf(&b, "## %s\n\n", referenceText(group))
 		if description := descriptions[group]; description != "" {
 			fmt.Fprintf(&b, "- Description: %s\n\n", referenceText(description))
@@ -177,6 +182,31 @@ func renderModuleReference(manifest *config.Manifest, mod SkillModule, flat bool
 			writeOperationContext(&b, spec)
 			writeExamples(&b, spec)
 			b.WriteString("\n")
+		}
+		sections[group] = b.String()
+		size += b.Len()
+	}
+	if len(specs) <= 100 && groupCount <= 20 && size-1 <= 64*1024 {
+		for _, group := range groupNames {
+			b.WriteString(sections[group])
+		}
+	} else {
+		b.WriteString("## Command groups\n\n")
+		used := map[string]bool{}
+		for _, group := range groupNames {
+			count := len(groups[group])
+			if count == 0 {
+				fmt.Fprintf(&b, "- `%s`: %s\n", referenceCode(group), referenceText(descriptions[group]))
+				continue
+			}
+			groupPath := ref.writeGroup(files, used, group, sections[group])
+			if include.Files["references/modules/"+groupPath] != SkillFileOmit {
+				label := "commands"
+				if count == 1 {
+					label = "command"
+				}
+				fmt.Fprintf(&b, "- [`%s`](%s) (%d %s)\n", referenceCode(group), groupPath, count, label)
+			}
 		}
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"

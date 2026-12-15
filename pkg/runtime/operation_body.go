@@ -170,16 +170,17 @@ func validateRequiredBodyParams(s CommandSpec, body any) error {
 	if len(required) == 0 && len(setOnlyRequired) == 0 {
 		return nil
 	}
-	raw, _, err := encodeRequestBody(body)
+	value, err := requestBodyJSONValue(body)
 	if err != nil {
-		return err
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &doc); err != nil {
 		return fmt.Errorf("validate request body: %w", err)
 	}
+	doc, _ := value.(map[string]any)
 	for _, p := range required {
-		if _, ok := doc[p.Name]; !ok {
+		_, ok := doc[p.Name]
+		if p.NestedBody {
+			_, ok = getNestedPath(doc, p.Name)
+		}
+		if !ok {
 			return missingBodyFieldError(p.Name)
 		}
 	}
