@@ -157,7 +157,7 @@ func redactDebugJSONAt(v any, path []string, sensitive map[string]bool) bool {
 		changed := false
 		envVarPair := isDebugEnvVarPair(path, tv)
 		for k, child := range tv {
-			if len(path) == 0 && sensitive[k] {
+			if len(sensitive) > 0 && sensitive[strings.Join(append(path, k), ".")] {
 				tv[k] = "***"
 				changed = true
 				continue
@@ -197,11 +197,7 @@ func sensitiveBodyFields(s CommandSpec) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range s.Params {
 		if p.In == InBody && isSensitiveStringParam(p) {
-			name := p.Name
-			if p.NestedBody {
-				name, _, _ = strings.Cut(name, ".")
-			}
-			out[name] = true
+			out[p.Name] = true
 		}
 	}
 	if s.RequestBody == nil || s.RequestBody.Schema == nil {

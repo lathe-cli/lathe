@@ -61,6 +61,12 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 			existing[alias] = true
 		}
 	}
+	topFlags := map[string]bool{}
+	for key, field := range schema.Properties {
+		if _, err := jsonBodyFlagGoType(field); err == nil {
+			topFlags[camelToKebab(key)] = true
+		}
+	}
 	var out []runtime.ParamSpec
 	var setOnly []string
 	seenFlags := map[string]string{}
@@ -72,7 +78,8 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 			required := parentRequired && slices.Contains(object.Required, key)
 			goType, err := jsonBodyFlagGoType(property)
 			if prefix != "" && (key == "" || strings.ContainsAny(key, ".[]=")) {
-				return fmt.Errorf("property %q cannot be represented as a body path", name)
+				setOnly = append(setOnly, name)
+				continue
 			}
 			if errors.Is(err, errNestedObjectProperty) && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
 				if err := collect(property, name+".", required && !property.Nullable); err != nil {
@@ -84,17 +91,17 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 				setOnly = append(setOnly, name)
 				continue
 			}
-			if prefix != "" {
-				if _, literal := schema.Properties[name]; literal {
-					return fmt.Errorf("body path %q conflicts with a literal property", name)
-				}
-			}
 			if err != nil {
 				return fmt.Errorf("property %q: %w", name, err)
 			}
 			flag := camelToKebab(name)
 			if prefix != "" {
-				flag = strings.NewReplacer(".", "-", "_", "-").Replace(flag)
+				flag = shellFlagName(strings.ReplaceAll(flag, ".", "-"))
+				_, literal := schema.Properties[name]
+				if literal || flag == "" || topFlags[flag] || seenFlags[flag] != "" || existing[flag] || existing[name] || reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] {
+					setOnly = append(setOnly, name)
+					continue
+				}
 			}
 			if flag == "" {
 				return fmt.Errorf("property %q does not produce a flag name", name)

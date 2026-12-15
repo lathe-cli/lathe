@@ -96,6 +96,7 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 			if err := applyCommandOverride(&merged[i], overrides[i]); err != nil {
 				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
 			}
+			preserveExistingFlags(&merged[i], overrides[i])
 		}
 	}
 	for _, spec := range merged {
@@ -286,6 +287,34 @@ func applyBodyFlags(spec *runtime.CommandSpec, override overlay.Override) error 
 	spec.Params = append(spec.Params, params...)
 	spec.RequestBody.SetOnlyFields = setOnly
 	return nil
+}
+
+func preserveExistingFlags(spec *runtime.CommandSpec, override overlay.Override) {
+	if override.Body == nil || !override.Body.Flags || runtime.ValidateParamFlags(spec.Params) == nil {
+		return
+	}
+	var fixed, nested []runtime.ParamSpec
+	for _, p := range spec.Params {
+		_, byName := override.Params[p.Name]
+		_, byKey := override.Params[p.Key()]
+		_, byFlag := override.Params[p.Flag]
+		if p.NestedBody && !byName && !byKey && !byFlag {
+			nested = append(nested, p)
+		} else {
+			fixed = append(fixed, p)
+		}
+	}
+	if runtime.ValidateParamFlags(fixed) != nil {
+		return
+	}
+	for _, p := range nested {
+		if runtime.ValidateParamFlags(append(fixed, p)) != nil {
+			spec.RequestBody.SetOnlyFields = append(spec.RequestBody.SetOnlyFields, p.Name)
+			continue
+		}
+		fixed = append(fixed, p)
+	}
+	spec.Params = fixed
 }
 
 func setString(dst *string, value string) {

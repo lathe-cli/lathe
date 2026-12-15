@@ -120,11 +120,12 @@ func bodyFieldHelp(schema *SchemaSpec, flags CatalogBodyFlags, p ParamSpec, fiel
 	if p.Flag != "" {
 		setter = "--" + p.Flag
 	} else {
+		assignment := "'" + strings.ReplaceAll(target, "'", "'\\''") + "=<value>'"
 		switch field.Type {
 		case "string":
-			setter = "--" + flags.SetStr + " " + target + "=<value>"
+			setter = "--" + flags.SetStr + " " + assignment
 		case "integer", "number", "boolean":
-			setter = "--" + flags.Set + " " + target + "=<value>"
+			setter = "--" + flags.Set + " " + assignment
 		}
 	}
 	if len(field.Enum) == 0 {

@@ -1063,7 +1063,9 @@ with a typed flag and an assignment.
 Run the command with `--help` to see a summary of the JSON request fields.
 For arrays of objects, use an indexed path such as
 `--set-str 'contacts[0].email=a@example.com'` or pass a file.
-The catalog lists fields without typed flags in `body.set_only_fields`.
+If a nested flag conflicts with an existing flag, the existing flag keeps its
+meaning. Use an assignment or a file for the nested field. The catalog lists
+fields without typed flags in `body.set_only_fields`.
 Codegen rejects a body with no supported fields, a map or composition at
 the root, multipart bodies, and GraphQL templates when you enable body flags.
 
