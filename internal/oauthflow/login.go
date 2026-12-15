@@ -47,6 +47,7 @@ func Login(ctx context.Context, options Options, showURL func(string) error) (Re
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Connection", "close")
 			query, err := url.ParseQuery(r.URL.RawQuery)
 			if r.Method != http.MethodGet || r.URL.EscapedPath() != callback.EscapedPath() || r.Host != callback.Host || err != nil || len(query["state"]) != 1 || subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(state)) != 1 {
 				http.Error(w, "The login callback is invalid.", http.StatusBadRequest)
@@ -62,12 +63,13 @@ func Login(ctx context.Context, options Options, showURL func(string) error) (Re
 				value.code = query.Get("code")
 			}
 			accepted := false
-			once.Do(func() { accepted = true; completed <- value })
+			once.Do(func() { accepted = true })
 			if !accepted {
 				http.Error(w, "This login callback was already received.", http.StatusConflict)
 				return
 			}
 			_, _ = io.WriteString(w, "Authorization received. Return to the command to see the result.\n")
+			completed <- value
 		}),
 	}
 	serveDone := make(chan struct{})
@@ -76,7 +78,15 @@ func Login(ctx context.Context, options Options, showURL func(string) error) (Re
 		_ = server.Serve(listener)
 	}()
 	defer func() {
-		_ = server.Close()
+		if ctx.Err() != nil {
+			_ = server.Close()
+		} else {
+			shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancelShutdown()
+			if server.Shutdown(shutdownCtx) != nil {
+				_ = server.Close()
+			}
+		}
 		<-serveDone
 	}()
 	parameters := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
