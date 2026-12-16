@@ -7,6 +7,7 @@ import (
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/internal/testutil"
+	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
 func TestParse_CyclicInputDefsCollisionsEnumListsAndSetOnlyFields(t *testing.T) {
@@ -108,4 +109,56 @@ type Owner { id: ID!, email: String! }
 	}
 	_, err = parseSDLWithConfig(t, sdl, prunedCfg)
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "pruned"), "expected error for pruned default column, got %v", err)
+
+	badListCfg := &sourceconfig.GraphQLConfig{
+		Schema: "schema.graphql",
+		Expose: &sourceconfig.GraphQLExpose{Queries: []string{"listApps"}},
+		Output: []sourceconfig.GraphQLOutputPolicy{
+			{Match: []string{"listApps"}, ListPath: "data.listApps.nonexistent", DefaultColumns: []string{"id"}},
+		},
+	}
+	_, err = parseSDLWithConfig(t, sdl, badListCfg)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "nonexistent"), "expected error for invalid list_path, got %v", err)
+
+	autoListColsCfg := &sourceconfig.GraphQLConfig{
+		Schema: "schema.graphql",
+		Expose: &sourceconfig.GraphQLExpose{Queries: []string{"listApps"}},
+		Selection: &sourceconfig.GraphQLSelectionPolicy{
+			MaxDepth: &maxDepth,
+		},
+		Output: []sourceconfig.GraphQLOutputPolicy{
+			{Match: []string{"listApps"}, DefaultColumns: []string{"id", "owner.email"}},
+		},
+	}
+	autoMod, err := parseSDLWithConfig(t, sdl, autoListColsCfg)
+	testutil.Require(t, err == nil, "auto list_path + explicit default_columns failed: %v", err)
+	autoQ := queryDocument(t, byID(autoMod.Operations)["console_listApps"])
+	testutil.Check(t, strings.Contains(autoQ, "owner") && strings.Contains(autoQ, "email"), "auto list_path query missing owner.email:\n%s", autoQ)
+
+	const cyclicSDL = `
+type Query { vm(id: ID!): Vm }
+type Vm { id: ID!, name: String!, cluster: Cluster }
+type Cluster { id: ID!, vms: [Vm!]! }
+`
+	cyclicCfg := &sourceconfig.GraphQLConfig{
+		Schema: "schema.graphql",
+		Expose: &sourceconfig.GraphQLExpose{Queries: []string{"vm"}},
+		Output: []sourceconfig.GraphQLOutputPolicy{
+			{Match: []string{"vm"}, DefaultColumns: []string{"id", "cluster.vms.id"}},
+		},
+	}
+	cyclicMod, err := parseSDLWithConfig(t, cyclicSDL, cyclicCfg)
+	testutil.Require(t, err == nil, "cyclic default_columns failed: %v", err)
+	cyclicQ := queryDocument(t, byID(cyclicMod.Operations)["console_vm"])
+	testutil.Check(t, strings.Contains(cyclicQ, "cluster") && strings.Contains(cyclicQ, "vms { id }"), "cyclic query missing cluster.vms.id:\n%s", cyclicQ)
+
+	const digitCollisionSDL = `
+input FilterInput { v2ID: String, v2id: String }
+type Query { search(filter: FilterInput): [String!]! }
+`
+	colMod, err := parseSDL(t, digitCollisionSDL, []string{"search"}, nil)
+	testutil.Require(t, err == nil, "digit collision parse failed: %v", err)
+	colSpecs := normalize.Normalize(colMod)
+	testutil.Require(t, len(colSpecs) == 1, "specs = %d", len(colSpecs))
+	testutil.NoError(t, runtime.ValidateParamFlags(colSpecs[0].Params))
 }

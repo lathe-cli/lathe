@@ -154,7 +154,7 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 		unsupported[name] = true
 	}
 	var blocked []string
-	for _, name := range multipartRequiredNames(spec.RequestBody.Schema) {
+	for _, name := range multipartRequiredNames(spec.RequestBody.Schema, spec.RequestBody.Defs) {
 		if unsupported[name] {
 			blocked = append(blocked, name)
 		}
@@ -165,7 +165,7 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 	if multipartHasFormData(spec.Params) {
 		return nil
 	}
-	if len(spec.RequestBody.UnsupportedFields) > 0 || multipartObjectSchema(spec.RequestBody.Schema) {
+	if len(spec.RequestBody.UnsupportedFields) > 0 || multipartObjectSchema(spec.RequestBody.Schema, spec.RequestBody.Defs) {
 		if spec.RequestBody.Required {
 			return fmt.Errorf("required multipart body has no supported part encoding; ignore the command in an overlay or change the spec")
 		}
@@ -174,17 +174,29 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 	return fmt.Errorf("multipart body has no supported part encoding; ignore the command in an overlay or change the spec")
 }
 
-func multipartRequiredNames(schema *runtime.SchemaSpec) []string {
+func multipartRequiredNames(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
 	seen := map[string]bool{}
+	visited := map[string]bool{}
 	var walk func(*runtime.SchemaSpec)
 	walk = func(s *runtime.SchemaSpec) {
 		if s == nil {
 			return
 		}
-		for _, name := range s.Required {
+		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
+			if visited[ref] {
+				return
+			}
+			visited[ref] = true
+			defer delete(visited, ref)
+		}
+		resolved := runtime.ResolveSchema(s, defs)
+		if resolved == nil {
+			return
+		}
+		for _, name := range resolved.Required {
 			seen[name] = true
 		}
-		for _, child := range s.AllOf {
+		for _, child := range resolved.AllOf {
 			walk(child)
 		}
 	}
@@ -192,15 +204,30 @@ func multipartRequiredNames(schema *runtime.SchemaSpec) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-func multipartObjectSchema(schema *runtime.SchemaSpec) bool {
-	if schema == nil || len(schema.OneOf) > 0 || len(schema.AnyOf) > 0 || (schema.Type != "" && schema.Type != "object") {
+func multipartObjectSchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) bool {
+	return multipartObjectSchemaWalk(schema, defs, map[string]bool{})
+}
+
+func multipartObjectSchemaWalk(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, visited map[string]bool) bool {
+	if schema == nil {
 		return false
 	}
-	if len(schema.AllOf) == 0 {
-		return schema.Type == "object" || len(schema.Properties) > 0 || schema.AdditionalProperties != nil
+	if ref := runtime.SchemaDefName(schema.Ref); ref != "" {
+		if visited[ref] {
+			return true
+		}
+		visited[ref] = true
+		defer delete(visited, ref)
 	}
-	for _, child := range schema.AllOf {
-		if !multipartObjectSchema(child) {
+	resolved := runtime.ResolveSchema(schema, defs)
+	if resolved == nil || len(resolved.OneOf) > 0 || len(resolved.AnyOf) > 0 || (resolved.Type != "" && resolved.Type != "object") {
+		return false
+	}
+	if len(resolved.AllOf) == 0 {
+		return resolved.Type == "object" || len(resolved.Properties) > 0 || resolved.AdditionalProperties != nil
+	}
+	for _, child := range resolved.AllOf {
+		if !multipartObjectSchemaWalk(child, defs, visited) {
 			return false
 		}
 	}

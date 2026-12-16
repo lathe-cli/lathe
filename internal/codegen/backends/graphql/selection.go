@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
@@ -40,36 +41,42 @@ func (g *generator) requiredSelectionTree(field *ast.FieldDefinition, output *ra
 	}
 	rootDef := g.schema.Types[field.Type.Name()]
 	if rootDef == nil || rootDef.IsLeafType() {
+		if len(output.DefaultColumns) > 0 {
+			return nil, fmt.Errorf("default_columns cannot be set on leaf GraphQL return type %q", field.Type.Name())
+		}
 		return nil, nil
 	}
 	tree := &selectionNode{}
 	basePrefix := []string(nil)
 	itemDef := rootDef
 	if output.ListPath != "" {
-		wantPrefix := "data." + field.Name + "."
+		wantRoot := "data." + field.Name
+		wantPrefix := wantRoot + "."
 		if strings.HasPrefix(output.ListPath, wantPrefix) {
 			suffix := strings.TrimPrefix(output.ListPath, wantPrefix)
 			parts := strings.Split(suffix, ".")
-			if resolved, ok, err := g.resolveSelectionPath(rootDef, parts); err != nil {
+			resolved, ok, err := g.resolveSelectionPath(rootDef, parts)
+			if err != nil {
 				return nil, fmt.Errorf("list_path %q: %w", output.ListPath, err)
-			} else if ok {
-				tree.addPath(parts)
-				basePrefix = parts
-				itemDef = resolved
 			}
+			if !ok {
+				return nil, fmt.Errorf("list_path %q does not exist on GraphQL type %q", output.ListPath, rootDef.Name)
+			}
+			tree.addPath(parts)
+			basePrefix = parts
+			itemDef = resolved
+		} else if output.ListPath != wantRoot {
+			return nil, fmt.Errorf("list_path %q must equal %q or start with %q", output.ListPath, wantRoot, wantPrefix)
 		}
 	}
 	for _, col := range output.DefaultColumns {
 		parts := strings.Split(col, ".")
-		resolved, ok, err := g.resolveSelectionPath(itemDef, parts)
+		_, ok, err := g.resolveSelectionPath(itemDef, parts)
 		if err != nil {
 			return nil, fmt.Errorf("default_columns %q: %w", col, err)
 		}
 		if !ok {
 			return nil, fmt.Errorf("default_columns %q does not exist on GraphQL type %q", col, itemDef.Name)
-		}
-		if !resolved.IsLeafType() {
-			continue
 		}
 		full := append(append([]string(nil), basePrefix...), parts...)
 		tree.addPath(full)
@@ -105,7 +112,7 @@ func (g *generator) resolveSelectionPath(def *ast.Definition, parts []string) (*
 	return cur, cur != nil, nil
 }
 
-func (g *generator) selectionSet(typeName string, depth int, onPath map[string]bool, required *selectionNode) (string, error) {
+func (g *generator) selectionSet(typeName string, depth int, onPath map[string]bool, required *selectionNode, requiredOnly bool) (string, error) {
 	def := g.schema.Types[typeName]
 	if def == nil {
 		return "", fmt.Errorf("unknown type %q", typeName)
@@ -117,6 +124,7 @@ func (g *generator) selectionSet(typeName string, depth int, onPath map[string]b
 		return "{ __typename }", nil
 	}
 	var fields []string
+	selected := map[string]bool{}
 	for _, f := range def.Fields {
 		pruned, err := g.pruned(def.Name, f.Name)
 		if err != nil {
@@ -134,16 +142,30 @@ func (g *generator) selectionSet(typeName string, depth int, onPath map[string]b
 		if required != nil {
 			reqChild = required.children[f.Name]
 		}
+		if requiredOnly {
+			if required != nil && len(required.children) > 0 {
+				if reqChild == nil {
+					continue
+				}
+			} else if !child.IsLeafType() {
+				continue
+			}
+		}
 		if child.IsLeafType() {
 			fields = append(fields, f.Name)
+			selected[f.Name] = true
 			continue
 		}
 		relayWrapper := isRelayWrapperField(def, f.Name)
 		if !relayWrapper && reqChild == nil && depth >= g.selectionMaxDepth() {
 			continue
 		}
+		childRequiredOnly := requiredOnly
 		if onPath[childName] {
-			continue
+			if reqChild == nil {
+				continue
+			}
+			childRequiredOnly = true
 		}
 		next := maps.Clone(onPath)
 		next[typeName] = true
@@ -151,11 +173,28 @@ func (g *generator) selectionSet(typeName string, depth int, onPath map[string]b
 		if relayWrapper {
 			nextDepth = depth
 		}
-		sub, err := g.selectionSet(childName, nextDepth, next, reqChild)
-		if err != nil || sub == "" {
+		sub, err := g.selectionSet(childName, nextDepth, next, reqChild, childRequiredOnly)
+		if err != nil {
+			if reqChild != nil {
+				return "", err
+			}
+			continue
+		}
+		if sub == "" {
+			if reqChild != nil {
+				return "", fmt.Errorf("required field %s.%s has no selectable subfields", typeName, f.Name)
+			}
 			continue
 		}
 		fields = append(fields, f.Name+" "+sub)
+		selected[f.Name] = true
+	}
+	if required != nil {
+		for _, reqName := range slices.Sorted(maps.Keys(required.children)) {
+			if !selected[reqName] {
+				return "", fmt.Errorf("required field %s.%s could not be selected", typeName, reqName)
+			}
+		}
 	}
 	if len(fields) == 0 {
 		return "", fmt.Errorf("type %q has no selectable fields within depth %d", typeName, g.selectionMaxDepth())

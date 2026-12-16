@@ -261,8 +261,8 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 	if schema.Type != "" && schema.Type != "object" {
 		return fmt.Errorf("requires an object body schema (got %q)", schema.Type)
 	}
-	if len(schema.Required) > 0 {
-		return fmt.Errorf("body schema has required fields: %s", strings.Join(schema.Required, ", "))
+	if req := schemaRequiredFields(spec.RequestBody.Schema, spec.RequestBody.Defs); len(req) > 0 {
+		return fmt.Errorf("body schema has required fields: %s", strings.Join(req, ", "))
 	}
 	for _, p := range spec.Params {
 		if p.In == runtime.InBody && p.Required && p.Default == "" {
@@ -270,6 +270,36 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 		}
 	}
 	return nil
+}
+
+func schemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	seen := map[string]bool{}
+	visited := map[string]bool{}
+	var walk func(*runtime.SchemaSpec)
+	walk = func(s *runtime.SchemaSpec) {
+		if s == nil {
+			return
+		}
+		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
+			if visited[ref] {
+				return
+			}
+			visited[ref] = true
+			defer delete(visited, ref)
+		}
+		resolved := runtime.ResolveSchema(s, defs)
+		if resolved == nil {
+			return
+		}
+		for _, name := range resolved.Required {
+			seen[name] = true
+		}
+		for _, child := range resolved.AllOf {
+			walk(child)
+		}
+	}
+	walk(schema)
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func validateColumnFormatsOverride(columns []string, formats map[string]overlay.ColumnFormatOverride, moduleFormats map[string]overlay.ColumnFormatOverride) error {

@@ -85,6 +85,7 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 		}
 	}
 	var out []runtime.ParamSpec
+	nestedFlags := 0
 	var setOnly []string
 	setOnlySeen := map[string]bool{}
 	addSetOnly := func(name string) {
@@ -157,7 +158,7 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 					continue
 				}
 			}
-			if len(allowedPaths) == 0 && len(out) >= maxAutoBodyFlags {
+			if len(allowedPaths) == 0 && prefix != "" && nestedFlags >= maxAutoBodyFlags {
 				addSetOnly(name)
 				continue
 			}
@@ -182,7 +183,7 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 				if refName != "" {
 					nextRefDepth++
 				}
-				if (refName != "" && onStack[refName]) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps {
+				if (refName != "" && onStack[refName]) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
 					addSetOnly(name)
 					continue
 				}
@@ -240,6 +241,9 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 			seenFlags[flag] = name
 			if len(allowedPaths) > 0 {
 				markMatchedBodyFlagPatterns(allowedPaths, name, matchedPatterns)
+			}
+			if prefix != "" {
+				nestedFlags++
 			}
 			out = append(out, runtime.ParamSpec{
 				Name:       name,

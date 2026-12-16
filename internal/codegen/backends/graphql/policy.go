@@ -104,21 +104,36 @@ func (g *generator) finalizeOutput(field *ast.FieldDefinition, output *rawir.Raw
 				itemDef = rootDef
 			}
 		}
-	} else if output.ListPath != "" && rootDef != nil && !rootDef.IsLeafType() {
-		wantPrefix := "data." + field.Name + "."
-		if output.ListPath == "data."+field.Name {
+	} else if output.ListPath != "" {
+		wantRoot := "data." + field.Name
+		wantPrefix := wantRoot + "."
+		if output.ListPath == wantRoot {
 			itemDef = rootDef
 		} else if strings.HasPrefix(output.ListPath, wantPrefix) {
+			if rootDef == nil || rootDef.IsLeafType() {
+				return nil, fmt.Errorf("list_path %q cannot traverse leaf GraphQL return type %q", output.ListPath, field.Type.Name())
+			}
 			suffix := strings.TrimPrefix(output.ListPath, wantPrefix)
-			if resolved, ok, err := g.resolveSelectionPath(rootDef, strings.Split(suffix, ".")); err == nil && ok {
-				itemDef = resolved
-				if strings.HasSuffix(suffix, "edges") && itemDef != nil {
-					if nodeField := itemDef.Fields.ForName("node"); nodeField != nil && !hasRequiredArgs(nodeField) {
+			resolved, ok, err := g.resolveSelectionPath(rootDef, strings.Split(suffix, "."))
+			if err != nil {
+				return nil, fmt.Errorf("list_path %q: %w", output.ListPath, err)
+			}
+			if !ok {
+				return nil, fmt.Errorf("list_path %q does not exist on GraphQL type %q", output.ListPath, rootDef.Name)
+			}
+			itemDef = resolved
+			if strings.HasSuffix(suffix, "edges") && itemDef != nil {
+				if nodeField := itemDef.Fields.ForName("node"); nodeField != nil && !hasRequiredArgs(nodeField) {
+					if npruned, err := g.pruned(itemDef.Name, "node"); err != nil {
+						return nil, err
+					} else if !npruned {
 						itemDef = g.schema.Types[nodeField.Type.Name()]
 						colPrefix = "node."
 					}
 				}
 			}
+		} else {
+			return nil, fmt.Errorf("list_path %q must equal %q or start with %q", output.ListPath, wantRoot, wantPrefix)
 		}
 	}
 	if len(output.DefaultColumns) == 0 && itemDef != nil {
@@ -130,9 +145,6 @@ func (g *generator) finalizeOutput(field *ast.FieldDefinition, output *rawir.Raw
 			return nil, err
 		}
 		output.Pagination = pagination
-	}
-	if !explicit && output.ListPath == "" && output.ResultPath == "" && output.ErrorPath == "" && len(output.DefaultColumns) == 0 && output.Pagination == nil {
-		return nil, nil
 	}
 	return output, nil
 }

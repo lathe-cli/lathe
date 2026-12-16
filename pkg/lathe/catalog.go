@@ -249,7 +249,11 @@ func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) erro
 		_ = table.Flush()
 	}
 	if entry.Body != nil {
-		fmt.Fprintf(w, "\nBody: required=%t, %s\n", entry.Body.Required, entry.Body.MediaType)
+		if entry.Body.EmptyObject {
+			fmt.Fprintf(w, "\nBody: optional (defaults to {}), %s\n", entry.Body.MediaType)
+		} else {
+			fmt.Fprintf(w, "\nBody: required=%t, %s\n", entry.Body.Required, entry.Body.MediaType)
+		}
 		for _, f := range entry.Flags {
 			if f.Location == "body" {
 				fmt.Fprintf(w, "  --%s\n", f.Flag)

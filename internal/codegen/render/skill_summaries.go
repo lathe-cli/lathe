@@ -56,7 +56,9 @@ func bodySummary(body *runtime.RequestBody) string {
 		return "none"
 	}
 	state := "optional"
-	if body.Required {
+	if body.EmptyObject {
+		state = "optional (defaults to `{}`)"
+	} else if body.Required {
 		state = "required"
 	}
 	if body.Template != "" {

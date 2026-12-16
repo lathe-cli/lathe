@@ -228,6 +228,85 @@ func rewriteSchemaRefs(node *SchemaSpec, rename map[string]string) *SchemaSpec {
 	return &copied
 }
 
+func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[string]*SchemaSpec, renameFunc func(name string, attempt int) string) *SchemaSpec {
+	if root == nil {
+		return nil
+	}
+	if len(defs) == 0 && len(root.Defs) > 0 {
+		defs = root.Defs
+	}
+	reachable := reachableSchemaDefs(root, defs)
+	if len(reachable) == 0 {
+		if len(root.Defs) > 0 {
+			copied := *root
+			copied.Defs = nil
+			return &copied
+		}
+		return root
+	}
+	reserved := map[string]bool{}
+	var toInsert []string
+	var collisions []string
+	for _, name := range slices.Sorted(maps.Keys(reachable)) {
+		existing, ok := out[name]
+		if !ok {
+			reserved[name] = true
+			toInsert = append(toInsert, name)
+			continue
+		}
+		if EqualSchemaGraphs(existing, out, reachable[name], reachable) {
+			reserved[name] = true
+			continue
+		}
+		collisions = append(collisions, name)
+	}
+	rename := map[string]string{}
+	for _, name := range collisions {
+		for attempt := 1; ; attempt++ {
+			candidate := renameFunc(name, attempt)
+			if candidate == "" || reserved[candidate] {
+				continue
+			}
+			if existing, taken := out[candidate]; taken {
+				if EqualSchemaGraphs(existing, out, reachable[name], reachable) {
+					rename[name] = candidate
+					reserved[candidate] = true
+					break
+				}
+				continue
+			}
+			rename[name] = candidate
+			reserved[candidate] = true
+			toInsert = append(toInsert, name)
+			break
+		}
+	}
+	for _, name := range toInsert {
+		target := name
+		if renamed, ok := rename[name]; ok {
+			target = renamed
+		}
+		def := reachable[name]
+		if len(rename) > 0 {
+			def = rewriteSchemaRefs(def, rename)
+		} else if len(def.Defs) > 0 {
+			copied := *def
+			copied.Defs = nil
+			def = &copied
+		}
+		out[target] = def
+	}
+	if len(rename) > 0 {
+		return rewriteSchemaRefs(root, rename)
+	}
+	if len(root.Defs) > 0 {
+		copied := *root
+		copied.Defs = nil
+		return &copied
+	}
+	return root
+}
+
 func EqualSchemaGraphs(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *SchemaSpec, bDefs map[string]*SchemaSpec) bool {
 	return equalSchemaGraphNodes(a, aDefs, b, bDefs, map[[2]string]bool{})
 }

@@ -110,4 +110,70 @@ func TestCommandsShowBodyPath(t *testing.T) {
 	app5.SetArgs([]string{"__lathe", "verify", "--json"})
 	testutil.NoError(t, app5.Execute())
 	testutil.Check(t, strings.Contains(multiOut.String(), `"ok": true`), "multi-module verify = %s", multiOut.String())
+
+	wrapperOut := newTestApp()
+	app6 := NewApp(manifest)
+	wrapA := runtime.CommandSpec{
+		Group: "Items", Use: "search", Method: "POST", PathTpl: "/a/search",
+		RequestBody: &runtime.RequestBody{
+			MediaType: "application/json",
+			Schema:    &runtime.SchemaSpec{Ref: "#/$defs/Node"},
+			Defs: map[string]*runtime.SchemaSpec{
+				"Node":   {Type: "object", Properties: map[string]*runtime.SchemaSpec{"filter": {Ref: "#/$defs/Filter"}}},
+				"Filter": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"a": {Type: "string"}}},
+			},
+		},
+	}
+	wrapB := runtime.CommandSpec{
+		Group: "Items", Use: "search", Method: "POST", PathTpl: "/b/search",
+		RequestBody: &runtime.RequestBody{
+			MediaType: "application/json",
+			Schema:    &runtime.SchemaSpec{Ref: "#/$defs/Node"},
+			Defs: map[string]*runtime.SchemaSpec{
+				"Node":   {Type: "object", Properties: map[string]*runtime.SchemaSpec{"filter": {Ref: "#/$defs/Filter"}}},
+				"Filter": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"b": {Type: "integer"}}},
+			},
+		},
+	}
+	wrapC := runtime.CommandSpec{
+		Group: "Items", Use: "invoice", Method: "POST", PathTpl: "/b/invoice",
+		RequestBody: &runtime.RequestBody{
+			MediaType: "application/json",
+			Schema:    &runtime.SchemaSpec{Ref: "#/$defs/Invoice"},
+			Defs: map[string]*runtime.SchemaSpec{
+				"Invoice": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"filter": {Ref: "#/$defs/Filter"}}},
+				"Filter":  {Type: "object", Properties: map[string]*runtime.SchemaSpec{"c": {Type: "boolean"}}},
+			},
+		},
+	}
+	testutil.NoError(t, runtime.Build(app6, "moda", []runtime.CommandSpec{wrapA}))
+	testutil.NoError(t, runtime.Build(app6, "modb", []runtime.CommandSpec{wrapB, wrapC}))
+	app6.SetOut(wrapperOut)
+	app6.SetErr(&bytes.Buffer{})
+	app6.SetArgs([]string{"__lathe", "verify", "--json"})
+	testutil.NoError(t, app6.Execute())
+	testutil.Check(t, strings.Contains(wrapperOut.String(), `"ok": true`), "wrapper-collision verify = %s", wrapperOut.String())
+
+	optSpec := runtime.CommandSpec{
+		Group: "Items", Use: "create", Method: "POST", PathTpl: "/items",
+		RequestBody: &runtime.RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema: &runtime.SchemaSpec{
+				Type: "object",
+				Properties: map[string]*runtime.SchemaSpec{
+					"nested": {
+						Type:       "object",
+						Required:   []string{"id"},
+						Properties: map[string]*runtime.SchemaSpec{"id": {Type: "string"}},
+					},
+				},
+			},
+		},
+	}
+	app7 := NewApp(manifest)
+	testutil.NoError(t, runtime.BuildFlat(app7, "occtl", []runtime.CommandSpec{optSpec}))
+	optBP, found, err := runtime.FindCatalogBodyPath(app7, []string{"items", "create"}, "nested.id", runtime.CatalogOptions{CLIName: "occtl"})
+	testutil.Require(t, err == nil && found, "FindCatalogBodyPath: found=%v err=%v", found, err)
+	testutil.Check(t, !optBP.Required, "nested.id under optional parent should not be required: %+v", optBP)
 }

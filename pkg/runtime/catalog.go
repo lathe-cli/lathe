@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -135,48 +134,16 @@ func mergeCatalogDefs(commands []CatalogCommand, perCommand []map[string]*Schema
 		if body == nil || body.Schema == nil {
 			continue
 		}
-		defs := perCommand[i]
-		if len(defs) == 0 && len(body.Schema.Defs) > 0 {
-			defs = body.Schema.Defs
+		prefix := commands[i].Service
+		if prefix == "" {
+			prefix = "cmd"
 		}
-		reachable := reachableSchemaDefs(body.Schema, defs)
-		if len(reachable) == 0 {
-			continue
-		}
-		rename := map[string]string{}
-		for _, name := range slices.Sorted(maps.Keys(reachable)) {
-			candidate := reachable[name]
-			existing, ok := out[name]
-			if !ok {
-				out[name] = candidate
-				continue
+		body.Schema = MergeSchemaDefs(out, body.Schema, perCommand[i], func(name string, attempt int) string {
+			if attempt == 1 {
+				return prefix + "." + name
 			}
-			if reflect.DeepEqual(existing, candidate) {
-				continue
-			}
-			prefix := commands[i].Service
-			if prefix == "" {
-				prefix = "cmd"
-			}
-			newName := prefix + "." + name
-			for n := 2; ; n++ {
-				if prev, taken := out[newName]; !taken || reflect.DeepEqual(prev, candidate) {
-					break
-				}
-				newName = fmt.Sprintf("%s.%s.%d", prefix, name, n)
-			}
-			rename[name] = newName
-		}
-		if len(rename) > 0 {
-			for oldName, newName := range rename {
-				out[newName] = rewriteSchemaRefs(reachable[oldName], rename)
-			}
-			body.Schema = rewriteSchemaRefs(body.Schema, rename)
-		} else if len(body.Schema.Defs) > 0 {
-			copied := *body.Schema
-			copied.Defs = nil
-			body.Schema = &copied
-		}
+			return fmt.Sprintf("%s.%s.%d", prefix, name, attempt)
+		})
 	}
 	if len(out) == 0 {
 		return nil
@@ -341,6 +308,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 	current := entry.Body.Schema
 	currentRef := SchemaDefName(current.Ref)
 	currentRequired := entry.Body.Required && !entry.Body.EmptyObject
+	chainRequired := true
 	canonicalPrefix := ""
 
 	if cleanPath != "" {
@@ -377,7 +345,9 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
 			}
 			canonicalPrefix = joinBodyPath(canonicalPrefix, seg.key)
-			currentRequired = slices.Contains(resolved.Required, seg.key)
+			currentRequired = chainRequired && slices.Contains(resolved.Required, seg.key)
+			propResolved := resolveSchema(prop, defs)
+			chainRequired = currentRequired && (propResolved == nil || !propResolved.Nullable)
 			currentRef = schemaRefName(prop)
 			if seg.idx >= 0 {
 				item, ok := resolveArraySchema(prop, defs)

@@ -171,6 +171,11 @@ func TestParse_NormalizesToDistinctCommands(t *testing.T) {
 }
 
 func TestParse_AppliesGraphQLGroupAndOutputPolicy(t *testing.T) {
+	const sdl = `
+type Query { apps(first: Int): AppConnection! }
+type AppConnection { nodes: [App!]! }
+type App { id: ID!, name: String! }
+`
 	cfg := &sourceconfig.GraphQLConfig{
 		Schema: "schema.graphql",
 		Expose: &sourceconfig.GraphQLExpose{
@@ -183,7 +188,7 @@ func TestParse_AppliesGraphQLGroupAndOutputPolicy(t *testing.T) {
 			{Match: []string{"apps"}, ListPath: "data.apps.nodes", DefaultColumns: []string{"id", "name"}},
 		},
 	}
-	mod, err := parseSDLWithConfig(t, consoleSDL, cfg)
+	mod, err := parseSDLWithConfig(t, sdl, cfg)
 	testutil.Require(t, err == nil, "%v", err)
 	apps := byID(mod.Operations)["console_apps"]
 	testutil.Require(t, apps.Group == "Applications", "raw group = %q, want Applications", apps.Group)

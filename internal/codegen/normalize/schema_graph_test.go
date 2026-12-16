@@ -102,3 +102,39 @@ func TestExpandJSONBodyFlagsWithPaths_CyclicAndScoped(t *testing.T) {
 	_, _, err = ExpandJSONBodyFlagsWithPaths(spec, []string{"first", "where.nonexistent"})
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "where.nonexistent"), "err = %v", err)
 }
+
+func TestExpandJSONBodyFlags_NeverCapsTopLevelScalars(t *testing.T) {
+	props := map[string]*runtime.SchemaSpec{
+		"aNested": {
+			Type:       "object",
+			Properties: map[string]*runtime.SchemaSpec{},
+		},
+	}
+	for i := range 60 {
+		props["aNested"].Properties[fmt.Sprintf("n%02d", i)] = &runtime.SchemaSpec{Type: "string"}
+	}
+	for i := range 70 {
+		props[fmt.Sprintf("zField%02d", i)] = &runtime.SchemaSpec{Type: "string"}
+	}
+	spec := runtime.CommandSpec{
+		Group: "Items", Use: "create", Method: "POST", PathTpl: "/items",
+		RequestBody: &runtime.RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema:    &runtime.SchemaSpec{Type: "object", Properties: props},
+		},
+	}
+	params, _, err := ExpandJSONBodyFlags(spec)
+	testutil.Require(t, err == nil, "ExpandJSONBodyFlags: %v", err)
+	topCount := 0
+	nestedCount := 0
+	for _, p := range params {
+		if p.NestedBody {
+			nestedCount++
+		} else {
+			topCount++
+		}
+	}
+	testutil.Check(t, topCount == 70, "top-level scalar count = %d, want 70", topCount)
+	testutil.Check(t, nestedCount == 60, "nested count = %d, want 60", nestedCount)
+}

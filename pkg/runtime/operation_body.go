@@ -89,10 +89,9 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 		return buildBodyFromSet(input.BodySets, input.BodyStringSets, input.bodyValues...)
 	case input.HasFile:
 		return input.FileBody, nil
+	case s.RequestBody.EmptyObject && supportsJSONBodyBuilder(s.RequestBody.MediaType):
+		return []byte("{}"), nil
 	case s.RequestBody.Required:
-		if s.RequestBody.EmptyObject && supportsJSONBodyBuilder(s.RequestBody.MediaType) {
-			return []byte("{}"), nil
-		}
 		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s", s.RequestBody.MediaType)
 		}
@@ -193,8 +192,16 @@ func validateRequiredBodyParams(s CommandSpec, body any) error {
 			return missingBodyFieldError(p.Name)
 		}
 	}
+	setOnlyDoc := doc
+	if s.RequestBody != nil && s.RequestBody.Template != "" && s.RequestBody.MergePath != "" {
+		if sub, ok := getNestedPath(value, s.RequestBody.MergePath); ok {
+			setOnlyDoc, _ = sub.(map[string]any)
+		} else {
+			setOnlyDoc = nil
+		}
+	}
 	for _, name := range setOnlyRequired {
-		if _, ok := doc[name]; !ok {
+		if _, ok := setOnlyDoc[name]; !ok {
 			return missingBodyFieldError(name)
 		}
 	}

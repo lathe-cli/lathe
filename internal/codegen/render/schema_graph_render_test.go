@@ -155,4 +155,61 @@ func TestOverlayDefaultsCommandsEmptyObjectAndFormats(t *testing.T) {
 	}
 	err = ValidateOverlayModule(specs, badCycle)
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "cycle"), "err = %v", err)
+
+	allOfRequiredSpecs := []runtime.CommandSpec{{
+		Group: "VM", Use: "get-allof", Method: "POST", PathTpl: "/get-allof",
+		RequestBody: &runtime.RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema: &runtime.SchemaSpec{
+				Type:  "object",
+				AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/BaseReq"}},
+			},
+			Defs: map[string]*runtime.SchemaSpec{
+				"BaseReq": {Type: "object", Required: []string{"cluster_id"}, Properties: map[string]*runtime.SchemaSpec{"cluster_id": {Type: "string"}}},
+			},
+		},
+	}}
+	badAllOf := overlay.Module{
+		Commands: map[string]overlay.Override{
+			"get-allof": {Mutation: "read", Body: &overlay.BodyOverride{EmptyObject: &trueVal}},
+		},
+	}
+	err = ValidateOverlayModule(allOfRequiredSpecs, badAllOf)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "cluster_id"), "allOf required must reject empty_object, got %v", err)
+}
+
+func TestCollectWorkflowSchemaDefs_WrapperCollisionPreservesStepA(t *testing.T) {
+	stepA := runtime.WorkflowStepSpec{
+		ID: "a",
+		Operation: runtime.CommandSpec{
+			Group: "A", Use: "run", Method: "POST", PathTpl: "/a",
+			RequestBody: &runtime.RequestBody{
+				MediaType: "application/json",
+				Schema:    &runtime.SchemaSpec{Ref: "#/$defs/Node"},
+				Defs: map[string]*runtime.SchemaSpec{
+					"Node":   {Type: "object", Properties: map[string]*runtime.SchemaSpec{"filter": {Ref: "#/$defs/Filter"}}},
+					"Filter": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"a": {Type: "string"}}},
+				},
+			},
+		},
+	}
+	stepB := runtime.WorkflowStepSpec{
+		ID: "b",
+		Operation: runtime.CommandSpec{
+			Group: "B", Use: "run", Method: "POST", PathTpl: "/b",
+			RequestBody: &runtime.RequestBody{
+				MediaType: "application/json",
+				Schema:    &runtime.SchemaSpec{Ref: "#/$defs/Node"},
+				Defs: map[string]*runtime.SchemaSpec{
+					"Node":   {Type: "object", Properties: map[string]*runtime.SchemaSpec{"filter": {Ref: "#/$defs/Filter"}}},
+					"Filter": {Type: "object", Properties: map[string]*runtime.SchemaSpec{"b": {Type: "integer"}}},
+				},
+			},
+		},
+	}
+	wfs, defs := collectWorkflowSchemaDefs([]runtime.WorkflowSpec{{Use: "wf", Steps: []runtime.WorkflowStepSpec{stepA, stepB}}})
+	testutil.Require(t, len(wfs) == 1 && len(defs) == 4, "defs = %#v", defs)
+	testutil.Check(t, runtime.EqualSchemaGraphs(stepA.Operation.RequestBody.Schema, stepA.Operation.RequestBody.Defs, wfs[0].Steps[0].Operation.RequestBody.Schema, defs), "step A schema graph corrupted")
+	testutil.Check(t, runtime.EqualSchemaGraphs(stepB.Operation.RequestBody.Schema, stepB.Operation.RequestBody.Defs, wfs[0].Steps[1].Operation.RequestBody.Schema, defs), "step B schema graph corrupted")
 }

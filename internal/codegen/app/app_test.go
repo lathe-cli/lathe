@@ -36,6 +36,20 @@ func TestValidateMultipartBody_AllOfRequiredUnsupported(t *testing.T) {
 	}
 	err := (&App{Modules: []Module{{CLIName: "api", Specs: []runtime.CommandSpec{spec}}}}).Validate()
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "extra"), "error = %v", err)
+
+	refSpec := runtime.CommandSpec{
+		Use: "upload",
+		RequestBody: &runtime.RequestBody{
+			MediaType:         "multipart/form-data",
+			UnsupportedFields: []string{"extra"},
+			Schema:            &runtime.SchemaSpec{Ref: "#/$defs/UploadReq"},
+			Defs: map[string]*runtime.SchemaSpec{
+				"UploadReq": {Type: "object", Required: []string{"extra"}},
+			},
+		},
+	}
+	err = (&App{Modules: []Module{{CLIName: "api", Specs: []runtime.CommandSpec{refSpec}}}}).Validate()
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "extra"), "ref multipart error = %v", err)
 }
 
 func TestValidateQualifiedContextSource(t *testing.T) {

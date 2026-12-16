@@ -122,17 +122,17 @@ func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.
 	if err != nil {
 		return rawir.RawOperation{}, err
 	}
+	output, err = g.finalizeOutput(field, output, explicitOutput)
+	if err != nil {
+		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
+	}
 	required, err := g.requiredSelectionTree(field, output, explicitOutput)
 	if err != nil {
 		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
 	}
-	sel, err := g.selectionSet(field.Type.Name(), 1, map[string]bool{}, required)
+	sel, err := g.selectionSet(field.Type.Name(), 1, map[string]bool{}, required, false)
 	if err != nil {
 		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
-	}
-	output, err = g.finalizeOutput(field, output, explicitOutput)
-	if err != nil {
-		return rawir.RawOperation{}, err
 	}
 	group, err := g.groupFor(field.Name)
 	if err != nil {

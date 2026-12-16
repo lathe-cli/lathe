@@ -126,31 +126,32 @@ func dedupeVariableParams(params []rawir.RawParameter, setOnly []string) ([]rawi
 }
 
 func graphqlVariableFlagName(name string) string {
-	var out strings.Builder
 	runes := []rune(name)
+	var kebab []rune
 	for i, r := range runes {
-		if r == '_' || r == '.' {
-			out.WriteByte('-')
-			continue
-		}
-		if unicode.IsUpper(r) {
-			if i > 0 {
-				prev := runes[i-1]
-				nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
-				if prev != '_' && prev != '-' && prev != '.' && (!unicode.IsUpper(prev) || nextLower) {
-					out.WriteByte('-')
-				}
+		if i > 0 && unicode.IsUpper(r) {
+			prev := runes[i-1]
+			var next rune
+			if i+1 < len(runes) {
+				next = runes[i+1]
 			}
-			out.WriteRune(unicode.ToLower(r))
-			continue
+			if unicode.IsLower(prev) || (unicode.IsUpper(prev) && next != 0 && unicode.IsLower(next)) {
+				kebab = append(kebab, '-')
+			}
 		}
-		out.WriteRune(r)
+		kebab = append(kebab, unicode.ToLower(r))
 	}
-	s := out.String()
-	for strings.Contains(s, "--") {
-		s = strings.ReplaceAll(s, "--", "-")
+	s := strings.ReplaceAll(string(kebab), ".", "-")
+	mapped := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.' {
+			return r
+		}
+		return '-'
+	}, s)
+	for strings.Contains(mapped, "--") {
+		mapped = strings.ReplaceAll(mapped, "--", "-")
 	}
-	return strings.Trim(s, "-")
+	return strings.Trim(mapped, "-")
 }
 
 func (g *generator) variableSchema(typ *ast.Type) *rawir.RawSchema {

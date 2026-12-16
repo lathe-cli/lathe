@@ -2,9 +2,6 @@ package render
 
 import (
 	"fmt"
-	"maps"
-	"reflect"
-	"slices"
 
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -52,132 +49,56 @@ func bindCommandSchemaDefs(spec runtime.CommandSpec, merged map[string]*runtime.
 		rs.Operation = bindCommandSchemaDefs(rs.Operation, merged)
 		body.RuntimeSchema = &rs
 	}
-	reachable := collectReachableRenderDefs(body.Schema, body.Defs)
-	if len(reachable) == 0 {
+	if body.Schema == nil || (len(body.Defs) == 0 && len(body.Schema.Defs) == 0) {
 		body.Defs = nil
 		spec.RequestBody = &body
 		return spec
 	}
-	rename := map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(reachable)) {
-		def := reachable[name]
-		if existing, ok := merged[name]; ok && !reflect.DeepEqual(existing, def) {
-			candidate := name + "__wf_2"
-			for n := 2; merged[candidate] != nil && !reflect.DeepEqual(merged[candidate], def); n++ {
-				candidate = fmt.Sprintf("%s__wf_%d", name, n)
-			}
-			rename[name] = candidate
-		}
+	before := len(merged)
+	body.Schema = runtime.MergeSchemaDefs(merged, body.Schema, body.Defs, func(name string, attempt int) string {
+		return fmt.Sprintf("%s__wf_%d", name, attempt+1)
+	})
+	if len(merged) > before || body.Schema != nil && schemaReferencesDefs(body.Schema) {
+		body.Defs = merged
+	} else {
+		body.Defs = nil
 	}
-	for _, name := range slices.Sorted(maps.Keys(reachable)) {
-		targetName := name
-		if renamed, ok := rename[name]; ok {
-			targetName = renamed
-		}
-		def := reachable[name]
-		if len(rename) > 0 {
-			def = rewriteRenderSchemaRefs(def, rename)
-		}
-		merged[targetName] = def
-	}
-	if len(rename) > 0 {
-		body.Schema = rewriteRenderSchemaRefs(body.Schema, rename)
-	}
-	body.Defs = merged
 	spec.RequestBody = &body
 	return spec
 }
 
-func collectReachableRenderDefs(root *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) map[string]*runtime.SchemaSpec {
-	if root == nil || len(defs) == 0 {
-		return nil
+func schemaReferencesDefs(node *runtime.SchemaSpec) bool {
+	if node == nil {
+		return false
 	}
-	out := map[string]*runtime.SchemaSpec{}
-	visited := map[*runtime.SchemaSpec]bool{}
-	var walk func(*runtime.SchemaSpec)
-	walk = func(node *runtime.SchemaSpec) {
-		if node == nil || visited[node] {
-			return
-		}
-		visited[node] = true
-		if node.Ref != "" {
-			if name := runtime.SchemaDefName(node.Ref); name != "" {
-				if target := defs[name]; target != nil {
-					if _, exists := out[name]; !exists {
-						out[name] = target
-						walk(target)
-					}
-				}
-			}
-		}
-		for _, name := range slices.Sorted(maps.Keys(node.Properties)) {
-			walk(node.Properties[name])
-		}
-		walk(node.Items)
-		for _, branch := range node.AnyOf {
-			walk(branch)
-		}
-		for _, branch := range node.OneOf {
-			walk(branch)
-		}
-		for _, branch := range node.AllOf {
-			walk(branch)
-		}
-		if node.AdditionalProperties != nil {
-			walk(node.AdditionalProperties.Schema)
+	if runtime.SchemaDefName(node.Ref) != "" {
+		return true
+	}
+	for _, prop := range node.Properties {
+		if schemaReferencesDefs(prop) {
+			return true
 		}
 	}
-	walk(root)
-	return out
-}
-
-func rewriteRenderSchemaRefs(node *runtime.SchemaSpec, rename map[string]string) *runtime.SchemaSpec {
-	if node == nil || len(rename) == 0 {
-		return node
+	if schemaReferencesDefs(node.Items) {
+		return true
 	}
-	copied := *node
-	if copied.Ref != "" {
-		if name := runtime.SchemaDefName(copied.Ref); name != "" {
-			if next, ok := rename[name]; ok {
-				copied.Ref = runtime.SchemaDefRef(next)
-			}
+	for _, b := range node.AnyOf {
+		if schemaReferencesDefs(b) {
+			return true
 		}
 	}
-	if len(copied.Properties) > 0 {
-		props := make(map[string]*runtime.SchemaSpec, len(copied.Properties))
-		for k, v := range copied.Properties {
-			props[k] = rewriteRenderSchemaRefs(v, rename)
+	for _, b := range node.OneOf {
+		if schemaReferencesDefs(b) {
+			return true
 		}
-		copied.Properties = props
 	}
-	if copied.Items != nil {
-		copied.Items = rewriteRenderSchemaRefs(copied.Items, rename)
-	}
-	if len(copied.AnyOf) > 0 {
-		out := make([]*runtime.SchemaSpec, len(copied.AnyOf))
-		for i, v := range copied.AnyOf {
-			out[i] = rewriteRenderSchemaRefs(v, rename)
+	for _, b := range node.AllOf {
+		if schemaReferencesDefs(b) {
+			return true
 		}
-		copied.AnyOf = out
 	}
-	if len(copied.OneOf) > 0 {
-		out := make([]*runtime.SchemaSpec, len(copied.OneOf))
-		for i, v := range copied.OneOf {
-			out[i] = rewriteRenderSchemaRefs(v, rename)
-		}
-		copied.OneOf = out
+	if node.AdditionalProperties != nil && schemaReferencesDefs(node.AdditionalProperties.Schema) {
+		return true
 	}
-	if len(copied.AllOf) > 0 {
-		out := make([]*runtime.SchemaSpec, len(copied.AllOf))
-		for i, v := range copied.AllOf {
-			out[i] = rewriteRenderSchemaRefs(v, rename)
-		}
-		copied.AllOf = out
-	}
-	if copied.AdditionalProperties != nil {
-		ap := *copied.AdditionalProperties
-		ap.Schema = rewriteRenderSchemaRefs(ap.Schema, rename)
-		copied.AdditionalProperties = &ap
-	}
-	return &copied
+	return false
 }

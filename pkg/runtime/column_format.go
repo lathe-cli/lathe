@@ -135,8 +135,10 @@ func formatScaledNumberColumnValue(value any, format ColumnFormat) (string, bool
 }
 
 func resolveColumnFormat(format ColumnFormat) (ColumnFormat, bool) {
-	if preset, ok := ColumnFormatPreset(format.Kind); ok {
-		format = mergeColumnFormat(preset, format)
+	if format.Kind != "currency" && format.Kind != "number" && format.Kind != "scaled_number" {
+		if preset, ok := ColumnFormatPreset(format.Kind); ok {
+			format = mergeColumnFormat(preset, format)
+		}
 	}
 	if !validColumnFormat(format) {
 		return ColumnFormat{}, false
