@@ -129,6 +129,7 @@ func BuildCatalog(root *cobra.Command, opts CatalogOptions) Catalog {
 
 func mergeCatalogDefs(commands []CatalogCommand, perCommand []map[string]*SchemaSpec) map[string]*SchemaSpec {
 	out := map[string]*SchemaSpec{}
+	merger := newSchemaDefMerger(out)
 	for i := range commands {
 		body := commands[i].Body
 		if body == nil || body.Schema == nil {
@@ -138,7 +139,7 @@ func mergeCatalogDefs(commands []CatalogCommand, perCommand []map[string]*Schema
 		if prefix == "" {
 			prefix = "cmd"
 		}
-		body.Schema = MergeSchemaDefs(out, body.Schema, perCommand[i], func(name string, attempt int) string {
+		body.Schema = merger.merge(body.Schema, perCommand[i], func(name string, attempt int) string {
 			if attempt == 1 {
 				return prefix + "." + name
 			}

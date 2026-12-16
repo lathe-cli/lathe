@@ -3,6 +3,7 @@ package runtime
 import (
 	"maps"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -108,11 +109,17 @@ func resolveArraySchema(s *SchemaSpec, defs map[string]*SchemaSpec) (*SchemaSpec
 }
 
 func reachableSchemaDefs(root *SchemaSpec, defs map[string]*SchemaSpec) map[string]*SchemaSpec {
+	out, _ := reachableSchemaDefsFiltered(root, defs, nil)
+	return out
+}
+
+func reachableSchemaDefsFiltered(root *SchemaSpec, defs map[string]*SchemaSpec, skip map[string]bool) (map[string]*SchemaSpec, bool) {
 	if root == nil || len(defs) == 0 {
-		return nil
+		return nil, false
 	}
 	out := map[string]*SchemaSpec{}
 	visited := map[*SchemaSpec]bool{}
+	hasDangling := false
 	var walk func(*SchemaSpec)
 	walk = func(node *SchemaSpec) {
 		if node == nil || visited[node] {
@@ -121,16 +128,21 @@ func reachableSchemaDefs(root *SchemaSpec, defs map[string]*SchemaSpec) map[stri
 		visited[node] = true
 		if node.Ref != "" {
 			if name := SchemaDefName(node.Ref); name != "" {
+				if skip[name] {
+					return
+				}
 				if target := defs[name]; target != nil {
 					if _, exists := out[name]; !exists {
 						out[name] = target
 						walk(target)
 					}
+				} else {
+					hasDangling = true
 				}
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(node.Properties)) {
-			walk(node.Properties[name])
+		for _, prop := range node.Properties {
+			walk(prop)
 		}
 		walk(node.Items)
 		for _, branch := range node.AnyOf {
@@ -148,9 +160,9 @@ func reachableSchemaDefs(root *SchemaSpec, defs map[string]*SchemaSpec) map[stri
 	}
 	walk(root)
 	if len(out) == 0 {
-		return nil
+		return nil, hasDangling
 	}
-	return out
+	return out, hasDangling
 }
 
 func attachReachableDefs(root *SchemaSpec, defs map[string]*SchemaSpec) *SchemaSpec {
@@ -228,14 +240,35 @@ func rewriteSchemaRefs(node *SchemaSpec, rename map[string]string) *SchemaSpec {
 	return &copied
 }
 
+type schemaDefMerger struct {
+	out            map[string]*SchemaSpec
+	verifiedDirect map[uintptr]map[string]bool
+}
+
+func newSchemaDefMerger(out map[string]*SchemaSpec) *schemaDefMerger {
+	return &schemaDefMerger{
+		out:            out,
+		verifiedDirect: map[uintptr]map[string]bool{},
+	}
+}
+
 func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[string]*SchemaSpec, renameFunc func(name string, attempt int) string) *SchemaSpec {
+	return newSchemaDefMerger(out).merge(root, defs, renameFunc)
+}
+
+func (m *schemaDefMerger) merge(root *SchemaSpec, defs map[string]*SchemaSpec, renameFunc func(name string, attempt int) string) *SchemaSpec {
 	if root == nil {
 		return nil
 	}
 	if len(defs) == 0 && len(root.Defs) > 0 {
 		defs = root.Defs
 	}
-	reachable := reachableSchemaDefs(root, defs)
+	var defsPtr uintptr
+	if len(defs) > 0 {
+		defsPtr = reflect.ValueOf(defs).Pointer()
+	}
+	skip := m.verifiedDirect[defsPtr]
+	reachable, hasDangling := reachableSchemaDefsFiltered(root, defs, skip)
 	if len(reachable) == 0 {
 		if len(root.Defs) > 0 {
 			copied := *root
@@ -244,17 +277,32 @@ func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[stri
 		}
 		return root
 	}
+	verifiedEqual := map[[2]string]bool{}
+	defsEqual := func(outName, reachName string) bool {
+		pair := [2]string{outName, reachName}
+		if verifiedEqual[pair] {
+			return true
+		}
+		trial := map[[2]string]bool{}
+		if !equalSchemaGraphNodesMemo(m.out[outName], m.out, reachable[reachName], defs, trial, verifiedEqual, skip) {
+			return false
+		}
+		for k := range trial {
+			verifiedEqual[k] = true
+		}
+		verifiedEqual[pair] = true
+		return true
+	}
 	reserved := map[string]bool{}
 	var toInsert []string
 	var collisions []string
 	for _, name := range slices.Sorted(maps.Keys(reachable)) {
-		existing, ok := out[name]
-		if !ok {
+		if _, ok := m.out[name]; !ok {
 			reserved[name] = true
 			toInsert = append(toInsert, name)
 			continue
 		}
-		if EqualSchemaGraphs(existing, out, reachable[name], reachable) {
+		if defsEqual(name, name) {
 			reserved[name] = true
 			continue
 		}
@@ -267,8 +315,8 @@ func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[stri
 			if candidate == "" || reserved[candidate] {
 				continue
 			}
-			if existing, taken := out[candidate]; taken {
-				if EqualSchemaGraphs(existing, out, reachable[name], reachable) {
+			if _, taken := m.out[candidate]; taken {
+				if defsEqual(candidate, name) {
 					rename[name] = candidate
 					reserved[candidate] = true
 					break
@@ -294,7 +342,16 @@ func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[stri
 			copied.Defs = nil
 			def = &copied
 		}
-		out[target] = def
+		m.out[target] = def
+	}
+	if defsPtr != 0 && len(rename) == 0 && !hasDangling {
+		if skip == nil {
+			skip = make(map[string]bool, len(reachable))
+			m.verifiedDirect[defsPtr] = skip
+		}
+		for name := range reachable {
+			skip[name] = true
+		}
 	}
 	if len(rename) > 0 {
 		return rewriteSchemaRefs(root, rename)
@@ -308,10 +365,10 @@ func MergeSchemaDefs(out map[string]*SchemaSpec, root *SchemaSpec, defs map[stri
 }
 
 func EqualSchemaGraphs(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *SchemaSpec, bDefs map[string]*SchemaSpec) bool {
-	return equalSchemaGraphNodes(a, aDefs, b, bDefs, map[[2]string]bool{})
+	return equalSchemaGraphNodesMemo(a, aDefs, b, bDefs, map[[2]string]bool{}, nil, nil)
 }
 
-func equalSchemaGraphNodes(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *SchemaSpec, bDefs map[string]*SchemaSpec, seen map[[2]string]bool) bool {
+func equalSchemaGraphNodesMemo(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *SchemaSpec, bDefs map[string]*SchemaSpec, seen map[[2]string]bool, verified map[[2]string]bool, directSame map[string]bool) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -329,12 +386,15 @@ func equalSchemaGraphNodes(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *Schem
 		if a.Nullable != b.Nullable || a.Description != b.Description {
 			return false
 		}
+		if aName == bName && directSame[aName] {
+			return true
+		}
 		key := [2]string{aName, bName}
-		if seen[key] {
+		if verified[key] || seen[key] {
 			return true
 		}
 		seen[key] = true
-		return equalSchemaGraphNodes(aTarget, aDefs, bTarget, bDefs, seen)
+		return equalSchemaGraphNodesMemo(aTarget, aDefs, bTarget, bDefs, seen, verified, directSame)
 	}
 	if a.Ref != b.Ref || a.Type != b.Type || a.Format != b.Format || a.Nullable != b.Nullable || a.Description != b.Description {
 		return false
@@ -347,16 +407,16 @@ func equalSchemaGraphNodes(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *Schem
 	}
 	for k, av := range a.Properties {
 		bv, ok := b.Properties[k]
-		if !ok || !equalSchemaGraphNodes(av, aDefs, bv, bDefs, seen) {
+		if !ok || !equalSchemaGraphNodesMemo(av, aDefs, bv, bDefs, seen, verified, directSame) {
 			return false
 		}
 	}
-	if !equalSchemaGraphNodes(a.Items, aDefs, b.Items, bDefs, seen) {
+	if !equalSchemaGraphNodesMemo(a.Items, aDefs, b.Items, bDefs, seen, verified, directSame) {
 		return false
 	}
-	if !equalSchemaGraphSlices(a.AnyOf, aDefs, b.AnyOf, bDefs, seen) ||
-		!equalSchemaGraphSlices(a.OneOf, aDefs, b.OneOf, bDefs, seen) ||
-		!equalSchemaGraphSlices(a.AllOf, aDefs, b.AllOf, bDefs, seen) {
+	if !equalSchemaGraphSlicesMemo(a.AnyOf, aDefs, b.AnyOf, bDefs, seen, verified, directSame) ||
+		!equalSchemaGraphSlicesMemo(a.OneOf, aDefs, b.OneOf, bDefs, seen, verified, directSame) ||
+		!equalSchemaGraphSlicesMemo(a.AllOf, aDefs, b.AllOf, bDefs, seen, verified, directSame) {
 		return false
 	}
 	if (a.AdditionalProperties == nil) != (b.AdditionalProperties == nil) {
@@ -366,19 +426,19 @@ func equalSchemaGraphNodes(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *Schem
 		if a.AdditionalProperties.Allowed != b.AdditionalProperties.Allowed {
 			return false
 		}
-		if !equalSchemaGraphNodes(a.AdditionalProperties.Schema, aDefs, b.AdditionalProperties.Schema, bDefs, seen) {
+		if !equalSchemaGraphNodesMemo(a.AdditionalProperties.Schema, aDefs, b.AdditionalProperties.Schema, bDefs, seen, verified, directSame) {
 			return false
 		}
 	}
 	return true
 }
 
-func equalSchemaGraphSlices(a []*SchemaSpec, aDefs map[string]*SchemaSpec, b []*SchemaSpec, bDefs map[string]*SchemaSpec, seen map[[2]string]bool) bool {
+func equalSchemaGraphSlicesMemo(a []*SchemaSpec, aDefs map[string]*SchemaSpec, b []*SchemaSpec, bDefs map[string]*SchemaSpec, seen map[[2]string]bool, verified map[[2]string]bool, directSame map[string]bool) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !equalSchemaGraphNodes(a[i], aDefs, b[i], bDefs, seen) {
+		if !equalSchemaGraphNodesMemo(a[i], aDefs, b[i], bDefs, seen, verified, directSame) {
 			return false
 		}
 	}
