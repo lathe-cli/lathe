@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -89,4 +91,47 @@ func TestBuildCatalog_DenseCyclicGraphMemoizedAndDetectsCollisions(t *testing.T)
 	testutil.Check(t, hasSvc1 && hasSvc2, "expected both Node0 and svc2.Node0, got hasSvc1=%v hasSvc2=%v", hasSvc1, hasSvc2)
 	testutil.Check(t, cat.Defs["Node59"].Properties["svc2_only"] == nil, "svc1 Node59 mutated")
 	testutil.Check(t, cat.Defs["svc2.Node59"].Properties["svc2_only"] != nil, "svc2 Node59 missing svc2_only")
+}
+
+func TestValidateStaticBodySchema_InstanceScopedDefsFastColdValidation(t *testing.T) {
+	defs := buildCliqueSchemaDefs(60, "")
+	spec := CommandSpec{
+		Group:       "Items",
+		OperationID: "GetItems",
+		Use:         "get-items",
+		Method:      "POST",
+		PathTpl:     "/items",
+		RequestBody: &RequestBody{
+			MediaType: "application/json",
+			Schema: &SchemaSpec{
+				Type: "object",
+				Properties: map[string]*SchemaSpec{
+					"where": {Ref: SchemaDefRef("Node0")},
+				},
+			},
+			Defs: defs,
+		},
+	}
+
+	staticSchemaCache = sync.Map{}
+	start := time.Now()
+	err := validateStaticBodySchema(spec, map[string]any{
+		"where": map[string]any{"id": "ok"},
+	})
+	elapsed := time.Since(start)
+	testutil.NoError(t, err)
+	testutil.Check(t, elapsed < 200*time.Millisecond, "cold validation took %v", elapsed)
+
+	staticSchemaCache = sync.Map{}
+	err = validateStaticBodySchema(spec, map[string]any{
+		"where": map[string]any{
+			"ref_1": map[string]any{
+				"ref_2": map[string]any{
+					"id": 123,
+				},
+			},
+		},
+	})
+	testutil.Require(t, err != nil, "expected type mismatch error on nested ref_1.ref_2.id")
+	testutil.Check(t, strings.Contains(err.Error(), "#/where/ref_1/ref_2/id"), "err = %v", err)
 }

@@ -27,7 +27,7 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 	if s.RequestBody.Template != "" && s.RequestBody.MergePath != "" {
 		instance, _ = getNestedPath(instance, s.RequestBody.MergePath)
 	}
-	root := attachReachableDefs(s.RequestBody.Schema, s.RequestBody.Defs)
+	root := attachInstanceDefs(s.RequestBody.Schema, s.RequestBody.Defs, instance)
 	raw, err := json.Marshal(root)
 	if err != nil {
 		return staticBodySchemaError("invalid compiled request body schema")

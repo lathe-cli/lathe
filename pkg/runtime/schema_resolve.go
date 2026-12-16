@@ -188,6 +188,77 @@ func attachReachableDefs(root *SchemaSpec, defs map[string]*SchemaSpec) *SchemaS
 	return &copied
 }
 
+func attachInstanceDefs(root *SchemaSpec, defs map[string]*SchemaSpec, instance any) *SchemaSpec {
+	if root == nil {
+		return nil
+	}
+	merged := defs
+	if len(root.Defs) > 0 {
+		if len(merged) == 0 {
+			merged = root.Defs
+		} else {
+			combined := maps.Clone(merged)
+			maps.Copy(combined, root.Defs)
+			merged = combined
+		}
+	}
+	if len(merged) == 0 {
+		return root
+	}
+	active := map[string]*SchemaSpec{}
+	var walk func(node *SchemaSpec, val any, seenHere map[*SchemaSpec]bool)
+	walk = func(node *SchemaSpec, val any, seenHere map[*SchemaSpec]bool) {
+		if node == nil || seenHere[node] {
+			return
+		}
+		seenHere[node] = true
+		if node.Ref != "" {
+			if name := SchemaDefName(node.Ref); name != "" {
+				if target := merged[name]; target != nil {
+					active[name] = target
+					walk(target, val, seenHere)
+				}
+			}
+		}
+		for _, branch := range node.AnyOf {
+			walk(branch, val, seenHere)
+		}
+		for _, branch := range node.OneOf {
+			walk(branch, val, seenHere)
+		}
+		for _, branch := range node.AllOf {
+			walk(branch, val, seenHere)
+		}
+		if m, ok := val.(map[string]any); ok {
+			for k, childVal := range m {
+				if prop, hasProp := node.Properties[k]; hasProp {
+					walk(prop, childVal, map[*SchemaSpec]bool{})
+				}
+				if node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil {
+					walk(node.AdditionalProperties.Schema, childVal, map[*SchemaSpec]bool{})
+				}
+			}
+		}
+		if arr, ok := val.([]any); ok && node.Items != nil {
+			for _, elemVal := range arr {
+				walk(node.Items, elemVal, map[*SchemaSpec]bool{})
+			}
+		}
+	}
+	walk(root, instance, map[*SchemaSpec]bool{})
+	if len(active) == 0 {
+		if len(root.Defs) == 0 {
+			return root
+		}
+		copied := *root
+		copied.Defs = nil
+		return &copied
+	}
+	copied := *root
+	copied.Defs = active
+	return &copied
+}
+
 func rewriteSchemaRefs(node *SchemaSpec, rename map[string]string) *SchemaSpec {
 	if node == nil || len(rename) == 0 {
 		return node
