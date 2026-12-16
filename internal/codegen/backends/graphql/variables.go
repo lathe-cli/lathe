@@ -187,9 +187,10 @@ func (g *generator) variableSchema(typ *ast.Type) *rawir.RawSchema {
 	if !g.schemaStarted[def.Name] {
 		g.schemaStarted[def.Name] = true
 		obj := &rawir.RawSchema{
-			Type:        "object",
-			Description: def.Description,
-			Properties:  map[string]*rawir.RawSchema{},
+			Type:                 "object",
+			Description:          def.Description,
+			Properties:           map[string]*rawir.RawSchema{},
+			AdditionalProperties: &rawir.RawAdditionalProperties{Allowed: false},
 		}
 		for _, field := range def.Fields {
 			fieldSchema := g.variableSchema(field.Type)

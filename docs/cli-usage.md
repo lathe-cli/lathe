@@ -1135,12 +1135,19 @@ non-JSON bodies retain their existing behavior.
 
 This is structural validation of the compiled subset, not full JSON Schema or
 OpenAPI validation. Compiled `$defs`/`$ref` graphs (including recursive graphs)
-and structural `anyOf` unions are validated locally. Enum, format, `oneOf`,
-`additionalProperties`, and unresolved references are not validated by this
-preflight. Unknown type names and absent schema nodes are unconstrained;
-duplicate required names are deduplicated. Read-only properties do not become
-required request fields. Swagger `x-nullable` is preserved. No external
-references are fetched.
+and structural `anyOf` unions are validated locally. For `--set` and `--set-str`
+assignments on commands with a compiled static schema (without `runtime_schema`),
+Lathe also verifies that each path segment exists in the compiled schema graph
+unless the enclosing object is open (`additionalProperties: true`, a map schema,
+or an object with no declared properties). Use `--file` when a REST API adds a
+field before you regenerate the CLI. On templated GraphQL commands, compiled
+`variables` roots and `InputObject` types reject unknown fields across both
+`--set` and `--file`, while custom GraphQL scalars remain unconstrained. Enum,
+format, `oneOf`, REST `--file` `additionalProperties`, and unresolved references
+are not validated by this preflight. Unknown type names and absent schema nodes
+are unconstrained; duplicate required names are deduplicated. Read-only
+properties do not become required request fields. Swagger `x-nullable` is
+preserved. No external references are fetched.
 
 ### Runtime Body Schema
 
