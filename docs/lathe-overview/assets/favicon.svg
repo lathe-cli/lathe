@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Lathe logo">
-  <rect width="64" height="64" rx="14" fill="#102030"/>
-  <rect x="6" y="6" width="52" height="52" rx="10" fill="none" stroke="#1e4970" stroke-width="2"/>
-  <path d="M18 19v24h18" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M34 23l11 9-11 9" fill="none" stroke="#34d399" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="100%" height="100%" fill="#09090F"/><svg x="3.84" y="3.84" width="56.32" height="56.32" viewBox="0 0 1254 1254"><path fill="#ffffff" fill-rule="evenodd" d="M45 1048C311 527 450 167 1210 111C848 260 818 398 958 607C1147 883 1077 1048 796 1048Z M342 820H826L611 433Q482 569 342 820Z"/></svg></svg>

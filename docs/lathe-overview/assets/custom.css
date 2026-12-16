@@ -922,3 +922,7 @@ a.oss-qr-sub:focus-visible {
     margin-top: 16px;
   }
 }
+
+.oss-repo-logo {
+  border-radius: 0;
+}

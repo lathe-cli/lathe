@@ -1,5 +1,9 @@
 [English](README.md) | [中文](README_zh.md)
 
+<p align="center">
+  <img src="docs/images/lathe-logo.png" alt="Lathe logo" width="180">
+</p>
+
 # lathe
 
 > Generate agent-friendly Cobra CLIs from OpenAPI, Swagger, protobuf, and GraphQL API specs.
