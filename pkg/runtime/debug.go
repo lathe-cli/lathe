@@ -203,8 +203,8 @@ func redactDebugJSONAtWithSchema(v any, path []string, segs []pathSegment, sensi
 		changed := false
 		for i, child := range tv {
 			var childSegs []pathSegment
-			if len(segs) == 0 {
-				childSegs = []pathSegment{{key: "", idx: i}}
+			if len(segs) == 0 || segs[len(segs)-1].idx >= 0 {
+				childSegs = append(segs[:len(segs):len(segs)], pathSegment{key: "", idx: i})
 			} else {
 				childSegs = append([]pathSegment(nil), segs...)
 				childSegs[len(childSegs)-1].idx = i
@@ -236,16 +236,28 @@ func isSensitiveJSONLeaf(child any, segs []pathSegment, schema *SchemaSpec, defs
 	}
 	if mergePath != "" {
 		prefixSegs, err := parsePath(mergePath)
-		if err == nil && len(segs) > len(prefixSegs) {
+		if err == nil && len(prefixSegs) > 0 && len(segs) >= len(prefixSegs) {
+			last := len(prefixSegs) - 1
 			match := true
-			for i := range prefixSegs {
+			for i := 0; i < last; i++ {
 				if segs[i] != prefixSegs[i] {
 					match = false
 					break
 				}
 			}
-			if match && sensitiveSchemaPathWithDefs(schema, defs, segs[len(prefixSegs):]) {
-				return true
+			if match {
+				if segs[last] == prefixSegs[last] && len(segs) > len(prefixSegs) {
+					if sensitiveSchemaPathWithDefs(schema, defs, segs[len(prefixSegs):]) {
+						return true
+					}
+				} else if prefixSegs[last].idx == -1 && segs[last].key == prefixSegs[last].key && segs[last].idx >= 0 {
+					rel := make([]pathSegment, 0, len(segs)-last)
+					rel = append(rel, pathSegment{key: "", idx: segs[last].idx})
+					rel = append(rel, segs[len(prefixSegs):]...)
+					if sensitiveSchemaPathWithDefs(schema, defs, rel) {
+						return true
+					}
+				}
 			}
 		}
 	}

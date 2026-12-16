@@ -99,9 +99,10 @@ func httpClient(opts ClientOptions, streaming bool) *http.Client {
 }
 
 type RawResult struct {
-	Body       []byte
-	StatusCode int
-	Header     http.Header
+	Body             []byte
+	StatusCode       int
+	Header           http.Header
+	redactCredential func(string) string
 }
 
 func DoRawFull(ctx context.Context, hostname, method, path string, body any, opts ClientOptions) (*RawResult, error) {
@@ -465,7 +466,7 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 		}
 	}
 	if resp.StatusCode == http.StatusNoContent {
-		return &RawResult{StatusCode: resp.StatusCode, Header: resp.Header}, nil
+		return &RawResult{StatusCode: resp.StatusCode, Header: resp.Header, redactCredential: opts.redactCredential}, nil
 	}
 	if consume != nil {
 		data, err := consume(resp.Body)
@@ -484,14 +485,14 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 			}
 			return nil, err
 		}
-		return &RawResult{Body: data, StatusCode: resp.StatusCode, Header: resp.Header}, nil
+		return &RawResult{Body: data, StatusCode: resp.StatusCode, Header: resp.Header, redactCredential: opts.redactCredential}, nil
 	}
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, newAPIError(fmt.Errorf("read response: %w", err), resp.StatusCode)
 	}
-	return &RawResult{Body: data, StatusCode: resp.StatusCode, Header: resp.Header}, nil
+	return &RawResult{Body: data, StatusCode: resp.StatusCode, Header: resp.Header, redactCredential: opts.redactCredential}, nil
 }
 
 func rejectBinaryContentType(declared, actual string) (string, bool) {

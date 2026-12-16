@@ -78,4 +78,17 @@ formats:
 `
 	_, err = ParseModule([]byte(badFormat))
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "bogus"), "err = %v", err)
+
+	bomb := `
+x-a: &a ["x","x","x","x","x","x","x","x","x","x"]
+x-b: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]
+x-c: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]
+x-d: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]
+x-e: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]
+commands:
+  get-vms:
+    notes: *e
+`
+	_, err = ParseModule([]byte(bomb))
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "exceeds maximum"), "expected alias expansion limit error, got %v", err)
 }

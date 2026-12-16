@@ -75,15 +75,19 @@ func sensitivePreset(schema *SchemaSpec, defs map[string]*SchemaSpec, value any,
 			}
 		}
 	case []any:
-		if len(path) > 0 {
-			path[len(path)-1].idx = 0
-			if sensitiveSchemaPathWithDefs(schema, defs, path) {
+		var next []pathSegment
+		if len(path) == 0 || path[len(path)-1].idx >= 0 {
+			next = append(path[:len(path):len(path)], pathSegment{key: "", idx: 0})
+		} else {
+			next = append([]pathSegment(nil), path...)
+			next[len(next)-1].idx = 0
+		}
+		if sensitiveSchemaPathWithDefs(schema, defs, next) {
+			return true
+		}
+		for _, item := range v {
+			if sensitivePreset(schema, defs, item, next) {
 				return true
-			}
-			for _, item := range v {
-				if sensitivePreset(schema, defs, item, path) {
-					return true
-				}
 			}
 		}
 	}

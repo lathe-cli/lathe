@@ -320,6 +320,15 @@ func ParseModule(data []byte) (Module, error) {
 	return mod, nil
 }
 
+const (
+	maxOverlayExpandedNodes = 100000
+	maxOverlayExpandDepth   = 64
+)
+
+type yamlExpandBudget struct {
+	remaining int
+}
+
 func preprocessOverlayYAML(data []byte) ([]byte, error) {
 	var doc yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -337,29 +346,37 @@ func preprocessOverlayYAML(data []byte) ([]byte, error) {
 		return nil, nil
 	}
 	root := doc.Content[0]
-	expanded, err := expandYAMLNode(root, map[*yaml.Node]bool{})
-	if err != nil {
-		return nil, err
-	}
-	if expanded.Kind == yaml.MappingNode {
-		filtered := make([]*yaml.Node, 0, len(expanded.Content))
-		for i := 0; i+1 < len(expanded.Content); i += 2 {
-			key := expanded.Content[i]
-			val := expanded.Content[i+1]
+	if root.Kind == yaml.MappingNode {
+		filtered := make([]*yaml.Node, 0, len(root.Content))
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			key := root.Content[i]
+			val := root.Content[i+1]
 			if key.Kind == yaml.ScalarNode && strings.HasPrefix(key.Value, "x-") {
 				continue
 			}
 			filtered = append(filtered, key, val)
 		}
-		expanded.Content = filtered
+		root.Content = filtered
+	}
+	budget := &yamlExpandBudget{remaining: maxOverlayExpandedNodes}
+	expanded, err := expandYAMLNode(root, map[*yaml.Node]bool{}, budget, 0)
+	if err != nil {
+		return nil, err
 	}
 	doc.Content[0] = expanded
 	return yaml.Marshal(&doc)
 }
 
-func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, error) {
+func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool, budget *yamlExpandBudget, depth int) (*yaml.Node, error) {
 	if node == nil {
 		return nil, nil
+	}
+	if depth > maxOverlayExpandDepth {
+		return nil, fmt.Errorf("YAML alias expansion exceeds maximum nesting depth %d", maxOverlayExpandDepth)
+	}
+	budget.remaining--
+	if budget.remaining < 0 {
+		return nil, fmt.Errorf("YAML alias expansion exceeds maximum node limit %d", maxOverlayExpandedNodes)
 	}
 	if node.Kind == yaml.AliasNode {
 		if node.Alias == nil {
@@ -369,7 +386,7 @@ func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, err
 			return nil, fmt.Errorf("cyclic YAML alias %q", node.Value)
 		}
 		stack[node.Alias] = true
-		cloned, err := expandYAMLNode(node.Alias, stack)
+		cloned, err := expandYAMLNode(node.Alias, stack, budget, depth+1)
 		delete(stack, node.Alias)
 		return cloned, err
 	}
@@ -390,7 +407,7 @@ func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, err
 			k := node.Content[i]
 			v := node.Content[i+1]
 			if k.Kind == yaml.ScalarNode && (k.Tag == "!!merge" || k.Value == "<<") {
-				expandedVal, err := expandYAMLNode(v, stack)
+				expandedVal, err := expandYAMLNode(v, stack, budget, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -420,11 +437,11 @@ func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, err
 				}
 				continue
 			}
-			ek, err := expandYAMLNode(k, stack)
+			ek, err := expandYAMLNode(k, stack, budget, depth+1)
 			if err != nil {
 				return nil, err
 			}
-			ev, err := expandYAMLNode(v, stack)
+			ev, err := expandYAMLNode(v, stack, budget, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -436,7 +453,7 @@ func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, err
 	if len(node.Content) > 0 {
 		copied.Content = make([]*yaml.Node, len(node.Content))
 		for i, child := range node.Content {
-			ec, err := expandYAMLNode(child, stack)
+			ec, err := expandYAMLNode(child, stack, budget, depth+1)
 			if err != nil {
 				return nil, err
 			}

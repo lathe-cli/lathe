@@ -91,6 +91,7 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 	}
 
 	var data []byte
+	var redact func(string) string
 	outcome := OperationOutcomeCompleted
 	if opts.PaginateAll && s.Output.Pagination != nil {
 		maxPages := opts.MaxPages
@@ -104,11 +105,13 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		if err == nil && r.StatusCode == 202 {
 			if loc := r.Header.Get("Location"); loc != "" {
 				data, err = PollUntilDone(ctx, opts.Hostname, loc, clientOpts, DefaultPollTimeout, path)
+				redact = r.redactCredential
 			} else {
 				err = paginationError(fmt.Errorf("the API accepted the operation without a polling Location. Completion is unknown"))
 			}
 		} else if err == nil {
 			data = r.Body
+			redact = r.redactCredential
 		}
 	} else if output.raw != nil {
 		if s.Output.Binary {
@@ -122,15 +125,21 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		})
 		if err == nil {
 			data = result.Body
+			redact = result.redactCredential
 		}
 	} else {
-		data, err = DoRaw(ctx, opts.Hostname, s.Method, path, body, clientOpts)
+		var result *RawResult
+		result, err = DoRawFull(ctx, opts.Hostname, s.Method, path, body, clientOpts)
+		if err == nil {
+			data = result.Body
+			redact = result.redactCredential
+		}
 	}
 	if err != nil {
 		return OperationResult{}, err
 	}
 	if output.raw == nil && output.live == nil && s.Output.ErrorPath != "" {
-		if err := checkResponseErrorPath(data, s.Output.ErrorPath); err != nil {
+		if err := checkResponseErrorPath(data, s.Output.ErrorPath, redact); err != nil {
 			return OperationResult{}, err
 		}
 	}
@@ -142,7 +151,7 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 	return OperationResult{Data: data, Outcome: outcome}, nil
 }
 
-func checkResponseErrorPath(data []byte, errorPath string) error {
+func checkResponseErrorPath(data []byte, errorPath string, redact func(string) string) error {
 	if errorPath == "" || len(data) == 0 {
 		return nil
 	}
@@ -161,11 +170,17 @@ func checkResponseErrorPath(data []byte, errorPath string) error {
 	var detail string
 	switch first := errs[0].(type) {
 	case string:
-		detail = sanitizeErrorDetail(first)
+		detail = first
 	case map[string]any:
 		if msg, ok := first["message"].(string); ok {
-			detail = sanitizeErrorDetail(msg)
+			detail = msg
 		}
+	}
+	if detail != "" {
+		if redact != nil {
+			detail = redact(detail)
+		}
+		detail = sanitizeErrorDetail(detail)
 	}
 	if detail == "" {
 		detail = fmt.Sprintf("response reported %d error(s) at %s", len(errs), errorPath)

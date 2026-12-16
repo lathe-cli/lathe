@@ -35,12 +35,13 @@ func paginateAll(ctx context.Context, hostname, method, basePath string, body an
 	}
 
 	for page := 0; page < maxPages; page++ {
-		data, err := DoRaw(ctx, hostname, method, currentPath, body, opts)
+		res, err := DoRawFull(ctx, hostname, method, currentPath, body, opts)
 		if err != nil {
 			return nil, err
 		}
+		data := res.Body
 		if errorPath != "" {
-			if err := checkResponseErrorPath(data, errorPath); err != nil {
+			if err := checkResponseErrorPath(data, errorPath, res.redactCredential); err != nil {
 				return nil, err
 			}
 		}

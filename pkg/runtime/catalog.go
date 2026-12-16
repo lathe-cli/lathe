@@ -341,6 +341,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 	current := entry.Body.Schema
 	currentRef := SchemaDefName(current.Ref)
 	currentRequired := entry.Body.Required && !entry.Body.EmptyObject
+	canonicalPrefix := ""
 
 	if cleanPath != "" {
 		segs, err := parsePath(cleanPath)
@@ -357,11 +358,15 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				if !ok {
 					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
 				}
+				canonicalPrefix += fmt.Sprintf("[%d]", seg.idx)
 				current = item
 				currentRef = schemaRefName(item)
 				continue
 			}
 			if item, ok := resolveArraySchema(resolved, defs); ok {
+				if !strings.HasSuffix(canonicalPrefix, "]") {
+					canonicalPrefix += "[0]"
+				}
 				resolved = resolveSchema(item, defs)
 			}
 			if resolved == nil || resolved.Properties == nil {
@@ -371,6 +376,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 			if prop == nil {
 				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
 			}
+			canonicalPrefix = joinBodyPath(canonicalPrefix, seg.key)
 			currentRequired = slices.Contains(resolved.Required, seg.key)
 			currentRef = schemaRefName(prop)
 			if seg.idx >= 0 {
@@ -378,6 +384,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				if !ok {
 					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
 				}
+				canonicalPrefix += fmt.Sprintf("[%d]", seg.idx)
 				current = item
 				currentRef = schemaRefName(item)
 				continue
@@ -394,7 +401,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
 	}
 	fieldOwner := resolved
-	childPrefix := cleanPath
+	childPrefix := canonicalPrefix
 	nodeType := bodyHelpSchemaKind(resolved, defs)
 	if item, ok := resolveArraySchema(current, defs); ok {
 		itemResolved := resolveSchema(item, defs)
@@ -466,6 +473,13 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 			}
 			segments, segErr := parsePath(childTarget)
 			sensitive := segErr == nil && sensitiveSchemaPathWithDefs(entry.Body.Schema, defs, segments)
+			leafFormat := rawChild.Format
+			if childResolved != nil && leafFormat == "" {
+				leafFormat = childResolved.Format
+			}
+			if isSensitiveStringParam(ParamSpec{Name: name, Format: leafFormat, GoType: "string"}) {
+				sensitive = true
+			}
 			if hasFlag && len(flagSpec.InputModes) > 0 {
 				sensitive = true
 			}

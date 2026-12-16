@@ -335,3 +335,109 @@ func TestCatalogBodyPathAndSharedDefs(t *testing.T) {
 	_, _, err = FindCatalogBodyPath(root, []string{"vm", "get-vms"}, "where.missing", opts)
 	testutil.Require(t, err != nil, "expected error for missing body path")
 }
+
+func TestSecurityHardening_NestedArrayRedactionErrorPathAndBodyPathSensitivity(t *testing.T) {
+	nestedSpec := CommandSpec{
+		Group: "Auth", Use: "rotate", Method: "POST", PathTpl: "/rotate",
+		RequestBody: &RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema: &SchemaSpec{
+				Type: "object",
+				Properties: map[string]*SchemaSpec{
+					"auth": {
+						Type: "object",
+						Properties: map[string]*SchemaSpec{
+							"pins": {Type: "array", Items: &SchemaSpec{Type: "array", Items: &SchemaSpec{Type: "string", Format: "password"}}},
+						},
+					},
+				},
+			},
+		},
+	}
+	dry, err := InvokeOperation(context.Background(), nestedSpec, OperationInput{
+		HasFile:  true,
+		FileBody: []byte(`{"auth":{"pins":[["synthetic-pin-99"]]}}`),
+	}, OperationOptions{Hostname: "http://127.0.0.1:1", DryRun: true})
+	testutil.Require(t, err == nil, "dry-run failed: %v", err)
+	dryBytes, err := json.Marshal(dry.DryRun)
+	testutil.NoError(t, err)
+	testutil.Check(t, !bytes.Contains(dryBytes, []byte("synthetic-pin-99")) && bytes.Contains(dryBytes, []byte("***")), "2D password array leaked: %s", dryBytes)
+
+	testutil.Check(t, sensitivePreset(nestedSpec.RequestBody.Schema, nil, map[string]any{
+		"auth": map[string]any{"pins": []any{[]any{"synthetic-pin-99"}}},
+	}, nil), "2D password array preset must be flagged sensitive")
+
+	arrMergeSpec := CommandSpec{
+		Group: "Auth", Use: "batch", Method: "POST", PathTpl: "/graphql",
+		RequestBody: &RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Template:  `{"query":"m","variables":[]}`,
+			MergePath: "variables",
+			Schema: &SchemaSpec{
+				Type: "array",
+				Items: &SchemaSpec{
+					Type:       "object",
+					Properties: map[string]*SchemaSpec{"opaque": {Type: "string", Format: "password"}},
+				},
+			},
+		},
+	}
+	dryArr, err := InvokeOperation(context.Background(), arrMergeSpec, OperationInput{
+		HasFile:  true,
+		FileBody: []byte(`[{"opaque":"synthetic-batch-secret"}]`),
+	}, OperationOptions{Hostname: "http://127.0.0.1:1", DryRun: true})
+	testutil.Require(t, err == nil, "array merge dry-run failed: %v", err)
+	dryArrBytes, err := json.Marshal(dryArr.DryRun)
+	testutil.NoError(t, err)
+	testutil.Check(t, !bytes.Contains(dryArrBytes, []byte("synthetic-batch-secret")) && bytes.Contains(dryArrBytes, []byte("***")), "array merge secret leaked: %s", dryArrBytes)
+
+	const secretToken = "synthetic-bearer-token-xyz"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"unauthorized token ` + secretToken + `"}]}`))
+	}))
+	defer srv.Close()
+	errSpec := CommandSpec{
+		Group: "Apps", Use: "fail", Method: "POST", PathTpl: "/graphql",
+		Output: OutputHints{ErrorPath: "errors"},
+	}
+	_, err = InvokeOperation(context.Background(), errSpec, OperationInput{}, OperationOptions{
+		Hostname: srv.URL,
+		Client:   ClientOptions{Auth: BearerAuth{Token: secretToken}},
+	})
+	var le *LatheError
+	testutil.Require(t, errors.As(err, &le) && le.Code == CodeAPIError, "err = %#v", err)
+	testutil.Check(t, !strings.Contains(le.Detail, secretToken) && strings.Contains(le.Detail, "***"), "credential leaked in error_path detail: %q", le.Detail)
+
+	arrBodySpec := CommandSpec{
+		Group: "Items", Use: "create", Method: "POST", PathTpl: "/items",
+		RequestBody: &RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema: &SchemaSpec{
+				Type: "object",
+				Properties: map[string]*SchemaSpec{
+					"items": {
+						Type: "array",
+						Items: &SchemaSpec{
+							Type: "object",
+							Properties: map[string]*SchemaSpec{
+								"auth": {
+									Type:       "object",
+									Properties: map[string]*SchemaSpec{"opaque": {Type: "string", Format: "password"}},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	root := &cobra.Command{Use: "demo"}
+	testutil.NoError(t, BuildFlat(root, "demo", []CommandSpec{arrBodySpec}))
+	bp, found, err := FindCatalogBodyPath(root, []string{"items", "create"}, "items.auth", CatalogOptions{CLIName: "demo"})
+	testutil.Require(t, err == nil && found && len(bp.Fields) == 1, "bp = %+v err=%v", bp, err)
+	testutil.Check(t, bp.Fields[0].Sensitive && bp.Fields[0].Setter == "--file <path>", "array-omitted body-path field = %+v", bp.Fields[0])
+}
