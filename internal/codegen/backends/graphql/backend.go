@@ -96,7 +96,11 @@ func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.
 	var params []rawir.RawParameter
 	var setOnly []string
 	variableDefaults := map[string]any{}
-	variablesSchema := &rawir.RawSchema{Type: "object", Properties: map[string]*rawir.RawSchema{}}
+	variablesSchema := &rawir.RawSchema{
+		Type:                 "object",
+		Properties:           map[string]*rawir.RawSchema{},
+		AdditionalProperties: &rawir.RawAdditionalProperties{Allowed: false},
+	}
 	for _, arg := range field.Arguments {
 		definition := "$" + arg.Name + ": " + arg.Type.String()
 		if arg.DefaultValue != nil {

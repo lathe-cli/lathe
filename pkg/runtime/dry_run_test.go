@@ -45,7 +45,8 @@ func TestBuild_DryRunPrintsResolvedRequestWithoutSending(t *testing.T) {
 			{Name: "Authorization", Flag: "authorization", In: InHeader, GoType: "string"},
 		},
 		RequestBody: &RequestBody{Required: true, MediaType: "application/json", Schema: &SchemaSpec{
-			Type: "object",
+			Type:                 "object",
+			AdditionalProperties: &AdditionalPropertiesSpec{Allowed: true},
 			Properties: map[string]*SchemaSpec{
 				"values": {Type: "array", Items: &SchemaSpec{Type: "string", Format: "password"}},
 			},

@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -161,4 +162,28 @@ type Query { search(filter: FilterInput): [String!]! }
 	colSpecs := normalize.Normalize(colMod)
 	testutil.Require(t, len(colSpecs) == 1, "specs = %d", len(colSpecs))
 	testutil.NoError(t, runtime.ValidateParamFlags(colSpecs[0].Params))
+
+	const closedSDL = `
+scalar JSON
+input AppFilter { name: String }
+type Query { apps(first: Int, filter: AppFilter, custom: JSON): [String!]! }
+`
+	closedMod, err := parseSDL(t, closedSDL, []string{"apps"}, nil)
+	testutil.NoError(t, err)
+	closedSpec := normalize.Normalize(closedMod)[0]
+	_, err = runtime.InvokeOperation(context.Background(), closedSpec, runtime.OperationInput{
+		HasFile:  true,
+		FileBody: []byte(`{"firts":5}`),
+	}, runtime.OperationOptions{Hostname: "http://127.0.0.1:1", DryRun: true})
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "#/variables/firts"), "GraphQL unknown root variable in --file accepted: %v", err)
+	_, err = runtime.InvokeOperation(context.Background(), closedSpec, runtime.OperationInput{
+		HasFile:  true,
+		FileBody: []byte(`{"filter":{"nmae":"demo"}}`),
+	}, runtime.OperationOptions{Hostname: "http://127.0.0.1:1", DryRun: true})
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "#/variables/filter/nmae"), "GraphQL unknown InputObject field in --file accepted: %v", err)
+	_, err = runtime.InvokeOperation(context.Background(), closedSpec, runtime.OperationInput{
+		HasFile:  true,
+		FileBody: []byte(`{"custom":{"any":"nested"}}`),
+	}, runtime.OperationOptions{Hostname: "http://127.0.0.1:1", DryRun: true})
+	testutil.NoError(t, err)
 }

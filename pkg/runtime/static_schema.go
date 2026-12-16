@@ -32,7 +32,8 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 	if err != nil {
 		return staticBodySchemaError("invalid compiled request body schema")
 	}
-	schema, err := compiledStaticSchema(raw)
+	closedObjects := s.RequestBody.Template != ""
+	schema, err := compiledStaticSchema(raw, closedObjects)
 	if err != nil {
 		return staticBodySchemaError("invalid compiled request body schema")
 	}
@@ -69,6 +70,14 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 				missing[i] = staticBodyPointer(s, append(slices.Clone(ve.InstanceLocation), name))
 			}
 			return staticBodySchemaError("request body missing required: " + strings.Join(missing, ", "))
+		}
+		if extra, ok := ve.ErrorKind.(*kind.AdditionalProperties); ok && len(extra.Properties) > 0 {
+			props := slices.Clone(extra.Properties)
+			slices.Sort(props)
+			for i, name := range props {
+				props[i] = staticBodyPointer(s, append(slices.Clone(ve.InstanceLocation), name))
+			}
+			return staticBodySchemaError("request body has unknown field: " + strings.Join(props, ", "))
 		}
 		if typ, ok := ve.ErrorKind.(*kind.Type); ok {
 			return staticBodyTypeError(s, ve.InstanceLocation, typ.Want)
@@ -125,8 +134,13 @@ func staticBodyTypeError(s CommandSpec, path, want []string) error {
 	}
 }
 
-func compiledStaticSchema(raw []byte) (*jsonschema.Schema, error) {
-	key := sha256.Sum256(raw)
+type staticSchemaCacheKey struct {
+	sum           [32]byte
+	closedObjects bool
+}
+
+func compiledStaticSchema(raw []byte, closedObjects bool) (*jsonschema.Schema, error) {
+	key := staticSchemaCacheKey{sum: sha256.Sum256(raw), closedObjects: closedObjects}
 	if cached, ok := staticSchemaCache.Load(key); ok {
 		return cached.(*jsonschema.Schema), nil
 	}
@@ -138,7 +152,7 @@ func compiledStaticSchema(raw []byte) (*jsonschema.Schema, error) {
 	compiler.DefaultDraft(jsonschema.Draft2020)
 	compiler.UseLoader(nil)
 	const resource = "urn:lathe:static-body-schema"
-	if err := compiler.AddResource(resource, staticBodySchemaDocument(doc, docDefinedNames(doc))); err != nil {
+	if err := compiler.AddResource(resource, staticBodySchemaDocument(doc, docDefinedNames(doc), closedObjects)); err != nil {
 		return nil, err
 	}
 	schema, err := compiler.Compile(resource)
@@ -189,7 +203,7 @@ func docDefinedNames(doc map[string]any) map[string]bool {
 	return out
 }
 
-func staticBodySchemaDocument(doc map[string]any, defined map[string]bool) map[string]any {
+func staticBodySchemaDocument(doc map[string]any, defined map[string]bool, closedObjects bool) map[string]any {
 	if doc == nil {
 		return map[string]any{}
 	}
@@ -198,6 +212,10 @@ func staticBodySchemaDocument(doc map[string]any, defined map[string]bool) map[s
 	for key := range doc {
 		switch key {
 		case "$ref", "$defs", "type", "properties", "required", "items", "allOf", "anyOf":
+		case "additionalProperties":
+			if ap, ok := doc[key].(bool); !closedObjects || !ok || ap {
+				delete(doc, key)
+			}
 		default:
 			delete(doc, key)
 		}
@@ -212,7 +230,7 @@ func staticBodySchemaDocument(doc map[string]any, defined map[string]bool) map[s
 	if defs, ok := doc["$defs"].(map[string]any); ok {
 		for name, def := range defs {
 			child, _ := def.(map[string]any)
-			defs[name] = staticBodySchemaDocument(child, defined)
+			defs[name] = staticBodySchemaDocument(child, defined, closedObjects)
 		}
 	}
 	if typ, ok := doc["type"].(string); ok {
@@ -239,22 +257,22 @@ func staticBodySchemaDocument(doc map[string]any, defined map[string]bool) map[s
 	if properties, ok := doc["properties"].(map[string]any); ok {
 		for name, property := range properties {
 			child, _ := property.(map[string]any)
-			properties[name] = staticBodySchemaDocument(child, defined)
+			properties[name] = staticBodySchemaDocument(child, defined, closedObjects)
 		}
 	}
 	if items, ok := doc["items"].(map[string]any); ok {
-		doc["items"] = staticBodySchemaDocument(items, defined)
+		doc["items"] = staticBodySchemaDocument(items, defined, closedObjects)
 	}
 	if allOf, ok := doc["allOf"].([]any); ok {
 		for i, item := range allOf {
 			child, _ := item.(map[string]any)
-			allOf[i] = staticBodySchemaDocument(child, defined)
+			allOf[i] = staticBodySchemaDocument(child, defined, closedObjects)
 		}
 	}
 	if anyOf, ok := doc["anyOf"].([]any); ok {
 		for i, item := range anyOf {
 			child, _ := item.(map[string]any)
-			anyOf[i] = staticBodySchemaDocument(child, defined)
+			anyOf[i] = staticBodySchemaDocument(child, defined, closedObjects)
 		}
 	}
 	if nullable {

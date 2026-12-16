@@ -25,7 +25,9 @@ func TestDryRun_BodyNumberPrecisionAndRedaction(t *testing.T) {
 					Group: "Values", Use: "create", Method: "POST", PathTpl: "/values",
 					Security: &SecurityHint{Public: true},
 					RequestBody: &RequestBody{MediaType: "application/json", Schema: &SchemaSpec{
-						Type: "object", Properties: map[string]*SchemaSpec{
+						Type:                 "object",
+						AdditionalProperties: &AdditionalPropertiesSpec{Allowed: true},
+						Properties: map[string]*SchemaSpec{
 							"v":            {Type: "string", Format: "uint64"},
 							"confidential": {Format: "password"},
 						},
