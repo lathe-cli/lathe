@@ -45,8 +45,52 @@ type ContextSetOnSuccess struct {
 }
 
 type BodyOverride struct {
-	Flags         bool                   `yaml:"flags"`
+	Flags         BodyFlagsSpec          `yaml:"flags"`
+	EmptyObject   *bool                  `yaml:"empty_object"`
 	RuntimeSchema *RuntimeSchemaOverride `yaml:"runtime_schema"`
+}
+
+type BodyFlagsSpec struct {
+	Set     bool
+	Enabled bool
+	Paths   []string
+}
+
+func BodyFlagsEnabled(enabled bool) BodyFlagsSpec {
+	return BodyFlagsSpec{Set: true, Enabled: enabled}
+}
+
+func BodyFlagsPaths(paths ...string) BodyFlagsSpec {
+	return BodyFlagsSpec{Set: true, Enabled: true, Paths: append([]string(nil), paths...)}
+}
+
+func (b *BodyFlagsSpec) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		var enabled bool
+		if err := value.Decode(&enabled); err != nil {
+			return fmt.Errorf("body.flags must be a boolean or a list of body path patterns")
+		}
+		*b = BodyFlagsSpec{Set: true, Enabled: enabled}
+		return nil
+	case yaml.SequenceNode:
+		var paths []string
+		if err := value.Decode(&paths); err != nil {
+			return fmt.Errorf("body.flags path list: %w", err)
+		}
+		if len(paths) == 0 {
+			return fmt.Errorf("body.flags path list must not be empty")
+		}
+		for i, p := range paths {
+			if p == "" || strings.TrimSpace(p) != p {
+				return fmt.Errorf("body.flags[%d] must be a non-empty trimmed path pattern", i)
+			}
+		}
+		*b = BodyFlagsSpec{Set: true, Enabled: true, Paths: paths}
+		return nil
+	default:
+		return fmt.Errorf("body.flags must be a boolean or a list of body path patterns")
+	}
 }
 
 type RuntimeSchemaOverride struct {
@@ -64,12 +108,61 @@ type OutputOverride struct {
 }
 
 type ColumnFormatOverride struct {
-	Kind              string `yaml:"kind"`
-	Currency          string `yaml:"currency"`
-	SourceScale       int    `yaml:"source_scale"`
-	Grouping          bool   `yaml:"grouping"`
-	MinFractionDigits int    `yaml:"min_fraction_digits"`
-	MaxFractionDigits int    `yaml:"max_fraction_digits"`
+	Preset            string   `yaml:"preset"`
+	Kind              string   `yaml:"kind"`
+	Currency          string   `yaml:"currency"`
+	Unit              string   `yaml:"unit"`
+	Units             []string `yaml:"units"`
+	Base              int      `yaml:"base"`
+	Precision         *int     `yaml:"precision"`
+	SourceScale       int      `yaml:"source_scale"`
+	Grouping          bool     `yaml:"grouping"`
+	MinFractionDigits int      `yaml:"min_fraction_digits"`
+	MaxFractionDigits int      `yaml:"max_fraction_digits"`
+}
+
+type rawColumnFormatOverride struct {
+	Preset            string   `yaml:"preset"`
+	Kind              string   `yaml:"kind"`
+	Currency          string   `yaml:"currency"`
+	Unit              string   `yaml:"unit"`
+	Units             []string `yaml:"units"`
+	Base              int      `yaml:"base"`
+	Precision         *int     `yaml:"precision"`
+	SourceScale       int      `yaml:"source_scale"`
+	Grouping          bool     `yaml:"grouping"`
+	MinFractionDigits int      `yaml:"min_fraction_digits"`
+	MaxFractionDigits int      `yaml:"max_fraction_digits"`
+}
+
+func (c *ColumnFormatOverride) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		var preset string
+		if err := value.Decode(&preset); err != nil {
+			return fmt.Errorf("column format preset must be a string")
+		}
+		if strings.TrimSpace(preset) == "" {
+			return fmt.Errorf("column format preset must not be empty")
+		}
+		*c = ColumnFormatOverride{Preset: preset}
+		return nil
+	case yaml.MappingNode:
+		rawBytes, err := yaml.Marshal(value)
+		if err != nil {
+			return err
+		}
+		var raw rawColumnFormatOverride
+		dec := yaml.NewDecoder(bytes.NewReader(rawBytes))
+		dec.KnownFields(true)
+		if err := dec.Decode(&raw); err != nil {
+			return err
+		}
+		*c = ColumnFormatOverride(raw)
+		return nil
+	default:
+		return fmt.Errorf("column format must be a preset name or mapping")
+	}
 }
 
 type StreamingOverride struct {
@@ -155,13 +248,21 @@ type GroupOverride struct {
 }
 
 type Module struct {
-	Defaults Defaults                 `yaml:"defaults"`
-	Groups   map[string]GroupOverride `yaml:"groups"`
-	Commands map[string]Override      `yaml:"commands"`
+	Defaults Defaults                        `yaml:"defaults"`
+	Formats  map[string]ColumnFormatOverride `yaml:"formats"`
+	Groups   map[string]GroupOverride        `yaml:"groups"`
+	Commands map[string]Override             `yaml:"commands"`
 }
 
 type Defaults struct {
-	Pagination *PaginationDefaults `yaml:"pagination"`
+	Pagination *PaginationDefaults       `yaml:"pagination"`
+	Commands   []CommandDefaultsOverride `yaml:"commands"`
+}
+
+type CommandDefaultsOverride struct {
+	MatchCommands []string      `yaml:"match_commands"`
+	Mutation      string        `yaml:"mutation"`
+	Body          *BodyOverride `yaml:"body"`
 }
 
 type PaginationDefaults struct {
@@ -169,9 +270,6 @@ type PaginationDefaults struct {
 	Params        map[string]string `yaml:"params"`
 }
 
-// LoadDir reads every <module>.yaml under dir and returns module overlays keyed
-// by module name. An empty or non-existent dir yields an empty map without
-// error; overlays are always optional.
 func LoadDir(dir string) (map[string]Module, error) {
 	out := map[string]Module{}
 	if dir == "" {
@@ -193,21 +291,157 @@ func LoadDir(dir string) (map[string]Module, error) {
 		if rerr != nil {
 			return nil, fmt.Errorf("overlay: read %s: %w", path, rerr)
 		}
-		var mod Module
-		decoder := yaml.NewDecoder(bytes.NewReader(data))
-		decoder.KnownFields(true)
-		if yerr := decoder.Decode(&mod); yerr != nil && !errors.Is(yerr, io.EOF) {
-			return nil, fmt.Errorf("overlay: parse %s: %w", path, yerr)
-		}
-		var extra any
-		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("overlay: parse %s: expected one YAML document", path)
-		}
-		if err := validateExplicitGroups(data, mod); err != nil {
+		mod, err := ParseModule(data)
+		if err != nil {
 			return nil, fmt.Errorf("overlay: parse %s: %w", path, err)
 		}
 		module := strings.TrimSuffix(e.Name(), ".yaml")
 		out[module] = mod
 	}
 	return out, nil
+}
+
+func ParseModule(data []byte) (Module, error) {
+	preprocessed, err := preprocessOverlayYAML(data)
+	if err != nil {
+		return Module{}, err
+	}
+	var mod Module
+	if len(bytes.TrimSpace(preprocessed)) > 0 {
+		decoder := yaml.NewDecoder(bytes.NewReader(preprocessed))
+		decoder.KnownFields(true)
+		if yerr := decoder.Decode(&mod); yerr != nil && !errors.Is(yerr, io.EOF) {
+			return Module{}, yerr
+		}
+	}
+	if err := validateExplicitGroups(preprocessed, mod); err != nil {
+		return Module{}, err
+	}
+	return mod, nil
+}
+
+func preprocessOverlayYAML(data []byte) ([]byte, error) {
+	var doc yaml.Node
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	if err := dec.Decode(&doc); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("expected one YAML document")
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil, nil
+	}
+	root := doc.Content[0]
+	expanded, err := expandYAMLNode(root, map[*yaml.Node]bool{})
+	if err != nil {
+		return nil, err
+	}
+	if expanded.Kind == yaml.MappingNode {
+		filtered := make([]*yaml.Node, 0, len(expanded.Content))
+		for i := 0; i+1 < len(expanded.Content); i += 2 {
+			key := expanded.Content[i]
+			val := expanded.Content[i+1]
+			if key.Kind == yaml.ScalarNode && strings.HasPrefix(key.Value, "x-") {
+				continue
+			}
+			filtered = append(filtered, key, val)
+		}
+		expanded.Content = filtered
+	}
+	doc.Content[0] = expanded
+	return yaml.Marshal(&doc)
+}
+
+func expandYAMLNode(node *yaml.Node, stack map[*yaml.Node]bool) (*yaml.Node, error) {
+	if node == nil {
+		return nil, nil
+	}
+	if node.Kind == yaml.AliasNode {
+		if node.Alias == nil {
+			return nil, fmt.Errorf("unresolved YAML alias %q", node.Value)
+		}
+		if stack[node.Alias] {
+			return nil, fmt.Errorf("cyclic YAML alias %q", node.Value)
+		}
+		stack[node.Alias] = true
+		cloned, err := expandYAMLNode(node.Alias, stack)
+		delete(stack, node.Alias)
+		return cloned, err
+	}
+	copied := *node
+	copied.Anchor = ""
+	copied.Alias = nil
+	if node.Kind == yaml.MappingNode {
+		explicit := map[string]bool{}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k := node.Content[i]
+			if k.Kind == yaml.ScalarNode && k.Tag != "!!merge" {
+				explicit[k.Value] = true
+			}
+		}
+		out := make([]*yaml.Node, 0, len(node.Content))
+		added := map[string]bool{}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k := node.Content[i]
+			v := node.Content[i+1]
+			if k.Kind == yaml.ScalarNode && (k.Tag == "!!merge" || k.Value == "<<") {
+				expandedVal, err := expandYAMLNode(v, stack)
+				if err != nil {
+					return nil, err
+				}
+				var sources []*yaml.Node
+				switch expandedVal.Kind {
+				case yaml.MappingNode:
+					sources = []*yaml.Node{expandedVal}
+				case yaml.SequenceNode:
+					sources = expandedVal.Content
+				default:
+					return nil, fmt.Errorf("YAML merge key requires a mapping or sequence of mappings")
+				}
+				for _, src := range sources {
+					if src.Kind != yaml.MappingNode {
+						return nil, fmt.Errorf("YAML merge key element must be a mapping")
+					}
+					for j := 0; j+1 < len(src.Content); j += 2 {
+						mk, mv := src.Content[j], src.Content[j+1]
+						if mk.Kind == yaml.ScalarNode && (explicit[mk.Value] || added[mk.Value]) {
+							continue
+						}
+						if mk.Kind == yaml.ScalarNode {
+							added[mk.Value] = true
+						}
+						out = append(out, mk, mv)
+					}
+				}
+				continue
+			}
+			ek, err := expandYAMLNode(k, stack)
+			if err != nil {
+				return nil, err
+			}
+			ev, err := expandYAMLNode(v, stack)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, ek, ev)
+		}
+		copied.Content = out
+		return &copied, nil
+	}
+	if len(node.Content) > 0 {
+		copied.Content = make([]*yaml.Node, len(node.Content))
+		for i, child := range node.Content {
+			ec, err := expandYAMLNode(child, stack)
+			if err != nil {
+				return nil, err
+			}
+			copied.Content[i] = ec
+		}
+	}
+	return &copied, nil
 }

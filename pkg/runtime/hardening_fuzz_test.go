@@ -42,7 +42,7 @@ func FuzzJSONPrecision(f *testing.F) {
 				t.Fatalf("accepted trailing tokens %q", value+suffix)
 			}
 		}
-		body, err := buildEnvelopeBody(CommandSpec{}, `{"variables":{}}`, "variables", nil, nil, nil, []byte(`{"keep":`+value+`}`), true)
+		body, err := buildEnvelopeBody(CommandSpec{}, `{"variables":{}}`, "variables", nil, nil, nil, nil, []byte(`{"keep":`+value+`}`), true)
 		if err != nil {
 			t.Fatal(err)
 		}

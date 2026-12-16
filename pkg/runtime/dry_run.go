@@ -72,14 +72,14 @@ func isSensitiveCookieName(name string) bool {
 	return strings.Contains(n, "session") || strings.Contains(n, "sid") || strings.Contains(n, "csrf")
 }
 
-func redactedDryRunBody(contentType string, body []byte, sensitive map[string]bool) any {
+func redactedDryRunBodyForSpec(s CommandSpec, contentType string, body []byte) any {
 	if len(body) == 0 {
 		return nil
 	}
 	if isMultipartMediaType(contentType) {
 		return fmt.Sprintf("<multipart body omitted: %d bytes>", len(body))
 	}
-	redacted := redactDebugBody(contentType, body, sensitive)
+	redacted := redactDebugBodyForSpec(s, contentType, body)
 	mt, _, _ := mime.ParseMediaType(contentType)
 	if (mt == "application/json" || strings.HasSuffix(mt, "+json")) && json.Valid(redacted) {
 		if v, err := decodeNumberPreserving(redacted); err == nil {
@@ -122,7 +122,7 @@ func buildDryRunRequest(ctx context.Context, s CommandSpec, hostname, hostSource
 		Hostname:   hostname,
 		HostSource: hostSource,
 		Headers:    redactedDryRunHeaders(req.Header, publicCookiePairs(s.Params, opts.Headers["Cookie"]), dryRunAuthHeaders(s, opts.Auth)),
-		Body:       redactedDryRunBody(req.Header.Get("Content-Type"), bodyBytes, sensitiveBodyFields(s)),
+		Body:       redactedDryRunBodyForSpec(s, req.Header.Get("Content-Type"), bodyBytes),
 		Auth:       dryRunAuthForSpec(s),
 		Output: CatalogOutput{
 			ListPath:          s.Output.ListPath,

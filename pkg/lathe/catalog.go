@@ -66,22 +66,41 @@ func commandsCmd(m *config.Manifest) *cobra.Command {
 func commandsShowCmd(m *config.Manifest) *cobra.Command {
 	var jsonOut bool
 	var includeHidden bool
+	var bodyPath string
 	cmd := &cobra.Command{
 		Use:   "show <path...>",
 		Short: "Show one generated command",
 		Args:  runtime.UsageArgs(cobra.MinimumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			entry, ok := runtime.FindCatalogCommand(cmd.Root(), strings.Fields(strings.Join(args, " ")), catalogOptions(m, includeHidden))
+			cmdPath := strings.Fields(strings.Join(args, " "))
+			format, err := runtime.OutputMode(cmd, false)
+			if err != nil {
+				return err
+			}
+			if cmd.Flags().Changed("body-path") {
+				detail, ok, err := runtime.FindCatalogBodyPath(cmd.Root(), cmdPath, bodyPath, catalogOptions(m, includeHidden))
+				if !ok {
+					name := diagnostic.Identifier(cmd.Root().Name())
+					return runtime.UsageError(cmd, runtime.WithUsageDetail(
+						fmt.Errorf("generated command not found"),
+						fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
+					))
+				}
+				if err != nil {
+					return runtime.UsageError(cmd, err)
+				}
+				if format != "table" {
+					return runtime.WriteStructuredOutput(cmd, detail, format)
+				}
+				return writeBodyPathDetail(cmd, detail)
+			}
+			entry, ok := runtime.FindCatalogCommand(cmd.Root(), cmdPath, catalogOptions(m, includeHidden))
 			if !ok {
 				name := diagnostic.Identifier(cmd.Root().Name())
 				return runtime.UsageError(cmd, runtime.WithUsageDetail(
 					fmt.Errorf("generated command not found"),
 					fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
 				))
-			}
-			format, err := runtime.OutputMode(cmd, false)
-			if err != nil {
-				return err
 			}
 			if format != "table" {
 				return runtime.WriteStructuredOutput(cmd, entry, format)
@@ -91,7 +110,47 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit command JSON")
 	cmd.Flags().BoolVar(&includeHidden, "include-hidden", false, "Include hidden commands")
+	cmd.Flags().StringVar(&bodyPath, "body-path", "", "Inspect one request-body schema path")
 	return cmd
+}
+
+func writeBodyPathDetail(cmd *cobra.Command, detail runtime.CatalogBodyPath) error {
+	var b strings.Builder
+	pathLabel := detail.BodyPath
+	if pathLabel == "" {
+		pathLabel = "(root)"
+	}
+	fmt.Fprintf(&b, "%s  %s (%s", strings.Join(detail.Command, " "), pathLabel, detail.Type)
+	if detail.Ref != "" {
+		fmt.Fprintf(&b, ", %s", detail.Ref)
+	}
+	if detail.Required {
+		b.WriteString(", required")
+	}
+	b.WriteString(")\n")
+	if len(detail.Enum) > 0 {
+		fmt.Fprintf(&b, "Values: %s\n", strings.Join(detail.Enum, ", "))
+	}
+	if len(detail.Fields) > 0 {
+		b.WriteString("\nFields:\n")
+		tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+		for _, field := range detail.Fields {
+			meta := field.Type
+			if field.Ref != "" {
+				meta += " (" + field.Ref + ")"
+			}
+			if field.Required {
+				meta += ", required"
+			}
+			if field.HasFields {
+				meta += ", nested"
+			}
+			fmt.Fprintf(tw, "  %s\t%s\t%s\n", field.Path, meta, field.Setter)
+		}
+		_ = tw.Flush()
+	}
+	_, err := io.WriteString(cmd.OutOrStdout(), b.String())
+	return err
 }
 
 func writeCommandContract(cmd *cobra.Command, entry runtime.CatalogCommand) error {

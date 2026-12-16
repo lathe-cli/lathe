@@ -2,12 +2,18 @@ package runtime
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 )
+
+var catalogSchemaDefs sync.Map
 
 const catalogCommandAnnotation = "lathe.catalog.command"
 
@@ -42,6 +48,9 @@ func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) 
 		cmd.Annotations = map[string]string{}
 	}
 	cmd.Annotations[catalogCommandAnnotation] = string(raw)
+	if spec.RequestBody != nil && len(spec.RequestBody.Defs) > 0 {
+		catalogSchemaDefs.Store(cmd, spec.RequestBody.Defs)
+	}
 }
 
 func WiredDryRunFlag(cmd *cobra.Command) string {
@@ -94,16 +103,85 @@ func BuildCatalog(root *cobra.Command, opts CatalogOptions) Catalog {
 	}
 	capabilities := normalizeCapabilities(append(append([]string(nil), opts.Capabilities...), Capabilities(root)...))
 	commands := make([]CatalogCommand, 0)
-	walkCatalog(root, nil, opts, &commands)
-	sort.Slice(commands, func(i, j int) bool {
-		return slices.Compare(commands[i].Path, commands[j].Path) < 0
+	var cmdDefs []map[string]*SchemaSpec
+	walkCatalogWithDefs(root, nil, opts, &commands, &cmdDefs)
+	order := make([]int, len(commands))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(i, j int) bool {
+		return slices.Compare(commands[order[i]].Path, commands[order[j]].Path) < 0
 	})
+	sortedCommands := make([]CatalogCommand, len(commands))
+	sortedDefs := make([]map[string]*SchemaSpec, len(commands))
+	for i, idx := range order {
+		sortedCommands[i] = commands[idx]
+		sortedDefs[i] = cmdDefs[idx]
+	}
+	mergedDefs := mergeCatalogDefs(sortedCommands, sortedDefs)
 	return Catalog{
 		CatalogSchemaVersion: CatalogSchemaVersion,
 		CLI:                  CatalogCLI{Name: opts.CLIName, Version: opts.CLIVersion, Capabilities: capabilities},
 		Output:               CatalogOutputFormats{DefaultFormat: defaultCommandOutput(root), Formats: FormatterNames()},
-		Commands:             commands,
+		Defs:                 mergedDefs,
+		Commands:             sortedCommands,
 	}
+}
+
+func mergeCatalogDefs(commands []CatalogCommand, perCommand []map[string]*SchemaSpec) map[string]*SchemaSpec {
+	out := map[string]*SchemaSpec{}
+	for i := range commands {
+		body := commands[i].Body
+		if body == nil || body.Schema == nil {
+			continue
+		}
+		defs := perCommand[i]
+		if len(defs) == 0 && len(body.Schema.Defs) > 0 {
+			defs = body.Schema.Defs
+		}
+		reachable := reachableSchemaDefs(body.Schema, defs)
+		if len(reachable) == 0 {
+			continue
+		}
+		rename := map[string]string{}
+		for _, name := range slices.Sorted(maps.Keys(reachable)) {
+			candidate := reachable[name]
+			existing, ok := out[name]
+			if !ok {
+				out[name] = candidate
+				continue
+			}
+			if reflect.DeepEqual(existing, candidate) {
+				continue
+			}
+			prefix := commands[i].Service
+			if prefix == "" {
+				prefix = "cmd"
+			}
+			newName := prefix + "." + name
+			for n := 2; ; n++ {
+				if prev, taken := out[newName]; !taken || reflect.DeepEqual(prev, candidate) {
+					break
+				}
+				newName = fmt.Sprintf("%s.%s.%d", prefix, name, n)
+			}
+			rename[name] = newName
+		}
+		if len(rename) > 0 {
+			for oldName, newName := range rename {
+				out[newName] = rewriteSchemaRefs(reachable[oldName], rename)
+			}
+			body.Schema = rewriteSchemaRefs(body.Schema, rename)
+		} else if len(body.Schema.Defs) > 0 {
+			copied := *body.Schema
+			copied.Defs = nil
+			body.Schema = &copied
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func capabilitiesFromAnnotation(root *cobra.Command) []string {
@@ -133,41 +211,104 @@ func normalizeCapabilities(values []string) []string {
 }
 
 func FindCatalogCommand(root *cobra.Command, path []string, opts CatalogOptions) (CatalogCommand, bool) {
+	cmd, entry, ok := findCatalogNode(root, path, opts)
+	if !ok {
+		return CatalogCommand{}, false
+	}
+	if entry.Body != nil && entry.Body.Schema != nil {
+		if defs := commandSchemaDefs(cmd); len(defs) > 0 {
+			entry.Body.Schema = attachReachableDefs(entry.Body.Schema, defs)
+		}
+	}
+	return entry, true
+}
+
+func FindCatalogBodyPath(root *cobra.Command, cmdPath []string, bodyPath string, opts CatalogOptions) (CatalogBodyPath, bool, error) {
+	cmd, entry, ok := findCatalogNode(root, cmdPath, opts)
+	if !ok {
+		return CatalogBodyPath{}, false, nil
+	}
+	defs := commandSchemaDefs(cmd)
+	if len(defs) == 0 && entry.Body != nil && entry.Body.Schema != nil {
+		defs = entry.Body.Schema.Defs
+	}
+	result, err := InspectCatalogBodyPath(entry, defs, bodyPath)
+	return result, true, err
+}
+
+func findCatalogNode(root *cobra.Command, path []string, opts CatalogOptions) (*cobra.Command, CatalogCommand, bool) {
 	cur := root
 	canonical := make([]string, 0, len(path))
 	for _, segment := range path {
 		child := findChildCommand(cur, segment)
 		if child == nil {
-			return findCatalogShortcut(root, path, opts)
+			return findCatalogShortcutNode(root, path, opts)
 		}
 		canonical = append(canonical, child.Name())
 		cur = child
 	}
 	cmd, ok := catalogCommandFromAnnotation(cur, canonical)
 	if !ok || (!opts.IncludeHidden && cmd.Hidden) {
-		return findCatalogShortcut(root, path, opts)
+		return findCatalogShortcutNode(root, path, opts)
 	}
 	if !opts.IncludeHidden {
 		cmd.Flags = visibleCatalogFlags(cmd.Flags)
 	}
-	return cmd, true
+	return cur, cmd, true
 }
 
-func findCatalogShortcut(root *cobra.Command, path []string, opts CatalogOptions) (CatalogCommand, bool) {
+func findCatalogShortcutNode(root *cobra.Command, path []string, opts CatalogOptions) (*cobra.Command, CatalogCommand, bool) {
 	if len(path) != 1 {
-		return CatalogCommand{}, false
+		return nil, CatalogCommand{}, false
 	}
-	for _, cmd := range BuildCatalog(root, opts).Commands {
-		for _, shortcut := range cmd.Shortcuts {
-			if shortcut.Scope == "" && shortcut.Use == path[0] {
-				return cmd, true
+	var foundCmd *cobra.Command
+	var foundEntry CatalogCommand
+	var walk func(*cobra.Command, []string) bool
+	walk = func(node *cobra.Command, curPath []string) bool {
+		nextPath := slices.Clone(curPath)
+		if node != nil && node.Parent() != nil {
+			nextPath = append(nextPath, node.Name())
+		}
+		if entry, ok := catalogCommandFromAnnotation(node, nextPath); ok {
+			if opts.IncludeHidden || !entry.Hidden {
+				for _, shortcut := range entry.Shortcuts {
+					if shortcut.Scope == "" && shortcut.Use == path[0] {
+						if !opts.IncludeHidden {
+							entry.Flags = visibleCatalogFlags(entry.Flags)
+						}
+						foundCmd = node
+						foundEntry = entry
+						return true
+					}
+				}
 			}
 		}
+		for _, child := range node.Commands() {
+			if walk(child, nextPath) {
+				return true
+			}
+		}
+		return false
 	}
-	return CatalogCommand{}, false
+	if walk(root, nil) {
+		return foundCmd, foundEntry, true
+	}
+	return nil, CatalogCommand{}, false
 }
 
-func walkCatalog(cmd *cobra.Command, path []string, opts CatalogOptions, out *[]CatalogCommand) {
+func commandSchemaDefs(cmd *cobra.Command) map[string]*SchemaSpec {
+	if cmd == nil {
+		return nil
+	}
+	raw, ok := catalogSchemaDefs.Load(cmd)
+	if !ok {
+		return nil
+	}
+	defs, _ := raw.(map[string]*SchemaSpec)
+	return defs
+}
+
+func walkCatalogWithDefs(cmd *cobra.Command, path []string, opts CatalogOptions, out *[]CatalogCommand, outDefs *[]map[string]*SchemaSpec) {
 	path = slices.Clone(path)
 	if cmd != nil && cmd.Parent() != nil {
 		path = append(path, cmd.Name())
@@ -178,11 +319,213 @@ func walkCatalog(cmd *cobra.Command, path []string, opts CatalogOptions, out *[]
 				cc.Flags = visibleCatalogFlags(cc.Flags)
 			}
 			*out = append(*out, cc)
+			*outDefs = append(*outDefs, commandSchemaDefs(cmd))
 		}
 	}
 	for _, child := range cmd.Commands() {
-		walkCatalog(child, path, opts, out)
+		walkCatalogWithDefs(child, path, opts, out, outDefs)
 	}
+}
+
+func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, rawPath string) (CatalogBodyPath, error) {
+	if entry.Body == nil || entry.Body.Schema == nil {
+		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("command has no compiled request body schema"), "command has no compiled request body schema")
+	}
+	if len(defs) == 0 && len(entry.Body.Schema.Defs) > 0 {
+		defs = entry.Body.Schema.Defs
+	}
+	cleanPath := strings.TrimSpace(rawPath)
+	if cleanPath == "." {
+		cleanPath = ""
+	}
+	current := entry.Body.Schema
+	currentRef := SchemaDefName(current.Ref)
+	currentRequired := entry.Body.Required && !entry.Body.EmptyObject
+
+	if cleanPath != "" {
+		segs, err := parsePath(cleanPath)
+		if err != nil {
+			return CatalogBodyPath{}, err
+		}
+		for _, seg := range segs {
+			resolved := resolveSchema(current, defs)
+			if resolved == nil {
+				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+			}
+			if seg.key == "" && seg.idx >= 0 {
+				item, ok := resolveArraySchema(resolved, defs)
+				if !ok {
+					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
+				}
+				current = item
+				currentRef = schemaRefName(item)
+				continue
+			}
+			if item, ok := resolveArraySchema(resolved, defs); ok {
+				resolved = resolveSchema(item, defs)
+			}
+			if resolved == nil || resolved.Properties == nil {
+				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+			}
+			prop := resolved.Properties[seg.key]
+			if prop == nil {
+				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+			}
+			currentRequired = slices.Contains(resolved.Required, seg.key)
+			currentRef = schemaRefName(prop)
+			if seg.idx >= 0 {
+				item, ok := resolveArraySchema(prop, defs)
+				if !ok {
+					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
+				}
+				current = item
+				currentRef = schemaRefName(item)
+				continue
+			}
+			current = prop
+			if item, ok := resolveArraySchema(prop, defs); ok && currentRef == "" {
+				currentRef = schemaRefName(item)
+			}
+		}
+	}
+
+	resolved := resolveSchema(current, defs)
+	if resolved == nil {
+		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+	}
+	fieldOwner := resolved
+	childPrefix := cleanPath
+	nodeType := bodyHelpSchemaKind(resolved, defs)
+	if item, ok := resolveArraySchema(current, defs); ok {
+		itemResolved := resolveSchema(item, defs)
+		if itemResolved != nil {
+			itemKind := bodyHelpSchemaKind(itemResolved, defs)
+			if itemKind != "" {
+				nodeType = itemKind + "[]"
+			}
+			if currentRef == "" {
+				currentRef = schemaRefName(item)
+			}
+			fieldOwner = itemResolved
+			if childPrefix == "" {
+				childPrefix = "[0]"
+			} else if !strings.HasSuffix(childPrefix, "]") {
+				childPrefix += "[0]"
+			}
+		}
+	}
+
+	flagByPath := map[string]CatalogFlag{}
+	for _, f := range entry.Flags {
+		if f.Location == InBody || f.Location == InVariable {
+			flagByPath[f.Name] = f
+		}
+	}
+	bodyFlags := CatalogBodyFlags{File: "file", Set: "set", SetStr: "set-str"}
+	if entry.Body.Flags != nil {
+		bodyFlags = *entry.Body.Flags
+	}
+
+	var fields []CatalogBodyPathField
+	if fieldOwner != nil && len(fieldOwner.Properties) > 0 {
+		for _, name := range slices.Sorted(maps.Keys(fieldOwner.Properties)) {
+			rawChild := fieldOwner.Properties[name]
+			if rawChild == nil {
+				continue
+			}
+			fieldPath := joinBodyPath(childPrefix, name)
+			childResolved := resolveSchema(rawChild, defs)
+			childRef := schemaRefName(rawChild)
+			childKind := bodyHelpSchemaKind(rawChild, defs)
+			childTarget := fieldPath
+			var childEnum []string
+			hasFields := childResolved != nil && len(childResolved.Properties) > 0
+			if childResolved != nil {
+				childEnum = append([]string(nil), childResolved.Enum...)
+			}
+			if item, ok := resolveArraySchema(rawChild, defs); ok {
+				itemResolved := resolveSchema(item, defs)
+				if childRef == "" {
+					childRef = schemaRefName(item)
+				}
+				childTarget += "[0]"
+				if itemResolved != nil {
+					itemKind := bodyHelpSchemaKind(itemResolved, defs)
+					if itemKind != "" {
+						childKind = itemKind + "[]"
+					}
+					if len(childEnum) == 0 {
+						childEnum = append([]string(nil), itemResolved.Enum...)
+					}
+					hasFields = len(itemResolved.Properties) > 0
+				}
+			}
+			flagSpec, hasFlag := flagByPath[fieldPath]
+			if hasFlag && flagSpec.Hidden {
+				continue
+			}
+			segments, segErr := parsePath(childTarget)
+			sensitive := segErr == nil && sensitiveSchemaPathWithDefs(entry.Body.Schema, defs, segments)
+			if hasFlag && len(flagSpec.InputModes) > 0 {
+				sensitive = true
+			}
+			setter := "--" + bodyFlags.File + " <path>"
+			if !sensitive && segErr == nil && !strings.ContainsAny(name, ".[]= ") {
+				if hasFlag && flagSpec.Flag != "" {
+					setter = "--" + flagSpec.Flag
+				} else {
+					assignment := "'" + strings.ReplaceAll(childTarget, "'", "'\\''") + "=<value>'"
+					switch strings.TrimSuffix(childKind, "[]") {
+					case "string":
+						setter = "--" + bodyFlags.SetStr + " " + assignment
+					case "integer", "number", "boolean":
+						setter = "--" + bodyFlags.Set + " " + assignment
+					}
+				}
+			}
+			nullable := rawChild.Nullable
+			if childResolved != nil {
+				nullable = nullable || childResolved.Nullable
+			}
+			fields = append(fields, CatalogBodyPathField{
+				Name:      name,
+				Path:      fieldPath,
+				Type:      childKind,
+				Ref:       childRef,
+				Required:  slices.Contains(fieldOwner.Required, name),
+				Nullable:  nullable,
+				Enum:      childEnum,
+				Flag:      flagSpec.Flag,
+				Setter:    setter,
+				Sensitive: sensitive,
+				HasFields: hasFields,
+			})
+		}
+	}
+	return CatalogBodyPath{
+		Command:  slices.Clone(entry.Path),
+		BodyPath: cleanPath,
+		Type:     nodeType,
+		Ref:      currentRef,
+		Required: currentRequired,
+		Nullable: resolved.Nullable,
+		Enum:     append([]string(nil), resolved.Enum...),
+		Fields:   fields,
+	}, nil
+}
+
+func schemaRefName(s *SchemaSpec) string {
+	for s != nil {
+		if name := SchemaDefName(s.Ref); name != "" {
+			return name
+		}
+		if s.Type == "" && len(s.Properties) == 0 && s.Items == nil && len(s.AllOf) == 1 {
+			s = s.AllOf[0]
+			continue
+		}
+		break
+	}
+	return ""
 }
 
 func catalogCommandFromAnnotation(cmd *cobra.Command, path []string) (CatalogCommand, bool) {

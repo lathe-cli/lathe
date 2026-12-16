@@ -32,13 +32,13 @@ func validateSensitiveBodySets(spec CommandSpec, sets, stringSets []string) erro
 				}
 			}
 			if spec.RequestBody != nil {
-				sensitive = sensitive || sensitiveSchemaPath(spec.RequestBody.Schema, segments)
+				sensitive = sensitive || sensitiveSchemaPathWithDefs(spec.RequestBody.Schema, spec.RequestBody.Defs, segments)
 				if spec.RequestBody.MergePath != "" {
 					merged, err := parsePath(joinBodyPath(spec.RequestBody.MergePath, path))
 					if err != nil {
 						return err
 					}
-					sensitive = sensitive || sensitiveSchemaPath(spec.RequestBody.Schema, merged)
+					sensitive = sensitive || sensitiveSchemaPathWithDefs(spec.RequestBody.Schema, spec.RequestBody.Defs, merged)
 				}
 			}
 			if sensitive {
@@ -49,16 +49,38 @@ func validateSensitiveBodySets(spec CommandSpec, sets, stringSets []string) erro
 	return nil
 }
 
-func sensitiveSchemaPath(schema *SchemaSpec, path []pathSegment) bool {
+func sensitiveSchemaPathWithDefs(schema *SchemaSpec, defs map[string]*SchemaSpec, path []pathSegment) bool {
+	return sensitiveSchemaPathVisited(schema, defs, path, map[string]bool{})
+}
+
+func sensitiveSchemaPathVisited(schema *SchemaSpec, defs map[string]*SchemaSpec, path []pathSegment, seen map[string]bool) bool {
 	if schema == nil {
 		return false
+	}
+	if len(schema.Defs) > 0 && len(defs) == 0 {
+		defs = schema.Defs
+	}
+	if schema.Ref != "" {
+		if name := SchemaDefName(schema.Ref); name != "" {
+			if seen[name] {
+				return false
+			}
+			if target := defs[name]; target != nil {
+				next := cloneSeenMap(seen)
+				next[name] = true
+				if strings.EqualFold(schema.Format, "password") {
+					return true
+				}
+				return sensitiveSchemaPathVisited(target, defs, path, next)
+			}
+		}
 	}
 	if strings.EqualFold(schema.Format, "password") {
 		return true
 	}
 	for _, alternatives := range [][]*SchemaSpec{schema.AnyOf, schema.OneOf, schema.AllOf} {
 		for _, branch := range alternatives {
-			if sensitiveSchemaPath(branch, path) {
+			if sensitiveSchemaPathVisited(branch, defs, path, seen) {
 				return true
 			}
 		}
@@ -67,6 +89,9 @@ func sensitiveSchemaPath(schema *SchemaSpec, path []pathSegment) bool {
 		return false
 	}
 	segment := path[0]
+	if segment.key == "" && segment.idx >= 0 {
+		return sensitiveSchemaItemsVisited(schema, defs, path[1:], map[string]bool{})
+	}
 	property := schema.Properties[segment.key]
 	if property == nil && schema.AdditionalProperties != nil {
 		property = schema.AdditionalProperties.Schema
@@ -74,28 +99,56 @@ func sensitiveSchemaPath(schema *SchemaSpec, path []pathSegment) bool {
 	if property == nil {
 		return false
 	}
-	if isSensitiveStringParam(ParamSpec{Name: segment.key, GoType: "string", Format: property.Format}) {
+	resolvedProp := resolveSchema(property, defs)
+	propFormat := property.Format
+	if propFormat == "" && resolvedProp != nil {
+		propFormat = resolvedProp.Format
+	}
+	if isSensitiveStringParam(ParamSpec{Name: segment.key, GoType: "string", Format: propFormat}) {
 		return true
 	}
 	if segment.idx >= 0 {
-		return sensitiveSchemaItems(property, path[1:])
+		return sensitiveSchemaItemsVisited(property, defs, path[1:], map[string]bool{})
 	}
-	return sensitiveSchemaPath(property, path[1:])
+	return sensitiveSchemaPathVisited(property, defs, path[1:], map[string]bool{})
 }
 
-func sensitiveSchemaItems(schema *SchemaSpec, path []pathSegment) bool {
+func sensitiveSchemaItemsVisited(schema *SchemaSpec, defs map[string]*SchemaSpec, path []pathSegment, seen map[string]bool) bool {
 	if schema == nil {
 		return false
+	}
+	if len(schema.Defs) > 0 && len(defs) == 0 {
+		defs = schema.Defs
+	}
+	if schema.Ref != "" {
+		if name := SchemaDefName(schema.Ref); name != "" {
+			if seen[name] {
+				return false
+			}
+			if target := defs[name]; target != nil {
+				next := cloneSeenMap(seen)
+				next[name] = true
+				return sensitiveSchemaItemsVisited(target, defs, path, next)
+			}
+		}
 	}
 	if strings.EqualFold(schema.Format, "password") {
 		return true
 	}
 	for _, alternatives := range [][]*SchemaSpec{schema.AnyOf, schema.OneOf, schema.AllOf} {
 		for _, branch := range alternatives {
-			if sensitiveSchemaItems(branch, path) {
+			if sensitiveSchemaItemsVisited(branch, defs, path, seen) {
 				return true
 			}
 		}
 	}
-	return sensitiveSchemaPath(schema.Items, path)
+	return sensitiveSchemaPathVisited(schema.Items, defs, path, map[string]bool{})
+}
+
+func cloneSeenMap(in map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(in)+1)
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }

@@ -20,6 +20,12 @@ func applyRawOutputHints(spec *runtime.CommandSpec, hints *rawir.RawOutputHints)
 	if hints.ListPath != "" {
 		spec.Output.ListPath = hints.ListPath
 	}
+	if hints.ResultPath != "" {
+		spec.Output.ResultPath = hints.ResultPath
+	}
+	if hints.ErrorPath != "" {
+		spec.Output.ErrorPath = hints.ErrorPath
+	}
 	if len(hints.DefaultColumns) > 0 {
 		spec.Output.DefaultColumns = append([]string(nil), hints.DefaultColumns...)
 	}
@@ -463,8 +469,6 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 	if len(responses) == 0 {
 		return nil
 	}
-	var schema *rawir.RawSchema
-	var normalized *runtime.SchemaSpec
 	for _, response := range responses {
 		if response == nil || response.Schema == nil {
 			return nil
@@ -474,17 +478,25 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 				return nil
 			}
 		}
-		current := runtimeSchema(response.Schema, defs, map[string]bool{}, false)
-		if schema == nil {
-			schema = response.Schema
-			normalized = current
+	}
+	if len(responses) == 1 {
+		return responseShape(responses[0].Schema, defs)
+	}
+	var first *runtime.SchemaSpec
+	var firstDefs map[string]*runtime.SchemaSpec
+	for i, response := range responses {
+		builder := newSchemaGraphBuilder(defs, false)
+		current := builder.compile(response.Schema)
+		if i == 0 {
+			first = current
+			firstDefs = builder.defs
 			continue
 		}
-		if !reflect.DeepEqual(normalized, current) {
+		if !reflect.DeepEqual(first, current) || !reflect.DeepEqual(firstDefs, builder.defs) {
 			return nil
 		}
 	}
-	return responseShape(schema, defs)
+	return responseShape(responses[0].Schema, defs)
 }
 
 func isJSONMediaType(mediaType string) bool {

@@ -83,20 +83,32 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 	disambiguateUse(merged)
 	for i := range merged {
 		applyBulkDefaults(&merged[i], mod.Defaults, matchedLegacyUses[i])
+		effective := effectiveCommandDefaults(merged[i], mod.Defaults, matchedLegacyUses[i])
 		if matched[i] {
-			if err := validateMutationOverride(overrides[i]); err != nil {
-				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
-			}
-			if err := applyBodyFlags(&merged[i], overrides[i]); err != nil {
-				return nil, fmt.Errorf("command %q body.flags: %w", merged[i].Use, err)
-			}
+			effective = mergeCommandOverrideWithDefaults(effective, overrides[i])
+		}
+		if err := validateMutationOverride(effective); err != nil {
+			return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
+		}
+		if effective.Mutation != "" {
+			merged[i].Mutation = effective.Mutation
+		}
+		explicitFlags := matched[i] && overrides[i].Body != nil && overrides[i].Body.Flags.Set
+		if err := applyBodyFlags(&merged[i], effective, explicitFlags); err != nil {
+			return nil, fmt.Errorf("command %q body.flags: %w", merged[i].Use, err)
+		}
+		if matched[i] {
 			if err := validateArguments(merged[i], overrides[i].Params); err != nil {
 				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
 			}
-			if err := applyCommandOverride(&merged[i], overrides[i]); err != nil {
+			if err := applyCommandOverride(&merged[i], overrides[i], mod.Formats); err != nil {
 				return nil, fmt.Errorf("command %q: %w", merged[i].Use, err)
 			}
-			preserveExistingFlags(&merged[i], overrides[i])
+			preserveExistingFlags(&merged[i], effective, overrides[i])
+		}
+		explicitEmpty := matched[i] && overrides[i].Body != nil && overrides[i].Body.EmptyObject != nil
+		if err := applyBodyEmptyObject(&merged[i], effective, explicitEmpty); err != nil {
+			return nil, fmt.Errorf("command %q body.empty_object: %w", merged[i].Use, err)
 		}
 	}
 	for _, spec := range merged {
@@ -276,12 +288,79 @@ func matchesAny(patterns []string, value string) bool {
 	return false
 }
 
-func applyBodyFlags(spec *runtime.CommandSpec, override overlay.Override) error {
-	if override.Body == nil || !override.Body.Flags {
+func effectiveCommandDefaults(spec runtime.CommandSpec, defaults overlay.Defaults, legacyUse string) overlay.Override {
+	var out overlay.Override
+	for _, rule := range defaults.Commands {
+		if !commandMatchesPatterns(spec, legacyUse, rule.MatchCommands) {
+			continue
+		}
+		if rule.Mutation != "" {
+			out.Mutation = rule.Mutation
+		}
+		if rule.Body != nil {
+			if out.Body == nil {
+				out.Body = &overlay.BodyOverride{}
+			}
+			if rule.Body.Flags.Set {
+				out.Body.Flags = rule.Body.Flags
+			}
+			if rule.Body.EmptyObject != nil {
+				v := *rule.Body.EmptyObject
+				out.Body.EmptyObject = &v
+			}
+		}
+	}
+	return out
+}
+
+func mergeCommandOverrideWithDefaults(base, override overlay.Override) overlay.Override {
+	out := base
+	if override.Mutation != "" {
+		out.Mutation = override.Mutation
+	}
+	if override.Body != nil {
+		if out.Body == nil {
+			out.Body = &overlay.BodyOverride{}
+		}
+		if override.Body.Flags.Set {
+			out.Body.Flags = override.Body.Flags
+		}
+		if override.Body.EmptyObject != nil {
+			v := *override.Body.EmptyObject
+			out.Body.EmptyObject = &v
+		}
+		if override.Body.RuntimeSchema != nil {
+			out.Body.RuntimeSchema = override.Body.RuntimeSchema
+		}
+	}
+	return out
+}
+
+func commandMatchesPatterns(spec runtime.CommandSpec, legacyUse string, patterns []string) bool {
+	if matchesAny(patterns, spec.Use) || matchesAny(patterns, legacyUse) {
+		return true
+	}
+	if spec.OperationID != "" && matchesAny(patterns, spec.OperationID) {
+		return true
+	}
+	segs := append(spec.GroupSegments(), spec.Use)
+	if len(segs) > 1 {
+		if matchesAny(patterns, strings.Join(segs, "/")) || matchesAny(patterns, strings.Join(segs, " ")) {
+			return true
+		}
+	}
+	return false
+}
+
+func applyBodyFlags(spec *runtime.CommandSpec, override overlay.Override, explicit bool) error {
+	if override.Body == nil || !override.Body.Flags.Enabled {
 		return nil
 	}
-	params, setOnly, err := normalize.ExpandJSONBodyFlags(*spec)
+	params, setOnly, err := normalize.ExpandJSONBodyFlagsWithPaths(*spec, override.Body.Flags.Paths)
 	if err != nil {
+		if !explicit && len(override.Body.Flags.Paths) == 0 {
+			return nil
+		}
 		return err
 	}
 	spec.Params = append(spec.Params, params...)
@@ -289,8 +368,22 @@ func applyBodyFlags(spec *runtime.CommandSpec, override overlay.Override) error 
 	return nil
 }
 
-func preserveExistingFlags(spec *runtime.CommandSpec, override overlay.Override) {
-	if override.Body == nil || !override.Body.Flags || runtime.ValidateParamFlags(spec.Params) == nil {
+func applyBodyEmptyObject(spec *runtime.CommandSpec, override overlay.Override, explicit bool) error {
+	if override.Body == nil || override.Body.EmptyObject == nil || !*override.Body.EmptyObject {
+		return nil
+	}
+	if err := validateBodyEmptyObject(*spec); err != nil {
+		if !explicit {
+			return nil
+		}
+		return err
+	}
+	spec.RequestBody.EmptyObject = true
+	return nil
+}
+
+func preserveExistingFlags(spec *runtime.CommandSpec, effective, override overlay.Override) {
+	if effective.Body == nil || !effective.Body.Flags.Enabled || runtime.ValidateParamFlags(spec.Params) == nil {
 		return
 	}
 	var fixed, nested []runtime.ParamSpec
@@ -323,7 +416,7 @@ func setString(dst *string, value string) {
 	}
 }
 
-func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) error {
+func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override, formats map[string]overlay.ColumnFormatOverride) error {
 	setString(&spec.Use, override.Use)
 	setString(&spec.Short, override.Short)
 	setString(&spec.Long, override.Long)
@@ -412,7 +505,11 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override) 
 	if override.Output != nil && len(override.Output.ColumnFormats) > 0 {
 		spec.Output.ColumnFormats = make(map[string]runtime.ColumnFormat, len(override.Output.ColumnFormats))
 		for path, format := range override.Output.ColumnFormats {
-			spec.Output.ColumnFormats[path] = runtime.ColumnFormat(format)
+			compiled, err := resolveColumnFormatOverride(format, formats, map[string]bool{})
+			if err != nil {
+				return fmt.Errorf("output: column format %q: %w", path, err)
+			}
+			spec.Output.ColumnFormats[path] = compiled
 		}
 	}
 	if override.Output != nil && len(override.Output.ColumnAlignments) > 0 {

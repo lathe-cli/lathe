@@ -3,6 +3,7 @@ package openapi3
 import (
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/testutil"
+	"github.com/lathe-cli/lathe/pkg/runtime"
 	"strings"
 	"testing"
 )
@@ -61,7 +62,8 @@ func TestParse_OpenAPI31SchemaFidelity(t *testing.T) {
     }
   }
 }`
-	schema := parseNormalized(t, input)[0].RequestBody.Schema
+	body := parseNormalized(t, input)[0].RequestBody
+	schema := body.Schema
 	if nickname := schema.Properties["nickname"]; nickname.Type != "string" || !nickname.Nullable {
 		t.Fatalf("nickname = %#v, want nullable string", nickname)
 	}
@@ -79,12 +81,17 @@ func TestParse_OpenAPI31SchemaFidelity(t *testing.T) {
 	if closed := schema.Properties["closed"].AdditionalProperties; closed == nil || closed.Allowed || closed.Schema != nil {
 		t.Fatalf("closed additionalProperties = %#v, want false", closed)
 	}
-	if related := schema.Properties["related"]; !related.Nullable || related.Properties["id"] == nil || related.Properties["id"].Type != "string" {
+	defs := body.Defs
+	if related := runtime.ResolveSchema(schema.Properties["related"], defs); related == nil || !related.Nullable || related.Properties["id"] == nil || related.Properties["id"].Type != "string" {
 		t.Fatalf("related = %#v, want expanded nullable Base", related)
 	}
 	extended := schema.Properties["extended"]
-	testutil.Require(t, extended != nil && len(extended.AllOf) == 2 && extended.AllOf[0] != nil && extended.AllOf[1] != nil && extended.AllOf[0].Properties["id"] != nil && !extended.AllOf[0].Properties["id"].Nullable && extended.AllOf[1].Properties["id"] != nil && extended.AllOf[1].Properties["id"].Nullable, "extended = %#v, want referenced and sibling constraints", extended)
-	if composed := schema.Properties["composed"]; len(composed.AllOf) != 2 || composed.AllOf[0].Properties["id"].Type != "string" || composed.AllOf[1].Properties["name"].Type != "string" {
+	ext0 := runtime.ResolveSchema(extended.AllOf[0], defs)
+	ext1 := runtime.ResolveSchema(extended.AllOf[1], defs)
+	testutil.Require(t, extended != nil && len(extended.AllOf) == 2 && ext0 != nil && ext1 != nil && ext0.Properties["id"] != nil && !ext0.Properties["id"].Nullable && ext1.Properties["id"] != nil && ext1.Properties["id"].Nullable, "extended = %#v, want referenced and sibling constraints", extended)
+	c0 := runtime.ResolveSchema(schema.Properties["composed"].AllOf[0], defs)
+	c1 := runtime.ResolveSchema(schema.Properties["composed"].AllOf[1], defs)
+	if composed := schema.Properties["composed"]; len(composed.AllOf) != 2 || c0 == nil || c0.Properties["id"].Type != "string" || c1 == nil || c1.Properties["name"].Type != "string" {
 		t.Fatalf("composed = %#v, want both allOf branches", composed)
 	}
 }

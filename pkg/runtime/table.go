@@ -17,6 +17,7 @@ var preferredColumns = []string{
 	"metadata.name", "name",
 	"metadata.namespace", "namespace",
 	"status.phase", "phase",
+	"status", "state",
 	"status.ready",
 	"kind", "type",
 	"spec.provider", "spec.region",
@@ -37,7 +38,7 @@ func renderTable(data []byte, w io.Writer, hints OutputHints) error {
 		_, werr := io.WriteString(w, sanitizeCell(string(data)))
 		return werr
 	}
-	rows := extractRows(v, hints.ListPath)
+	rows := extractRowsWithResultPath(v, hints.ListPath, hints.ResultPath)
 	if len(rows) == 0 {
 		if emptyList(data, hints.ListPath) {
 			if len(hints.DefaultColumns) > 0 {
@@ -78,7 +79,7 @@ func chooseColumns(rows []map[string]any, hints OutputHints) []string {
 	var picked []string
 	for _, c := range hints.DefaultColumns {
 		for _, r := range rows {
-			if _, ok := tableValue(r, c, hints.ColumnFormats[c]); ok {
+			if _, ok := tableValue(r, c, hints.ColumnFormats[c], true); ok {
 				picked = append(picked, c)
 				break
 			}
@@ -90,10 +91,7 @@ func chooseColumns(rows []map[string]any, hints OutputHints) []string {
 	return picked
 }
 
-// extractRows normalizes a JSON response into a list of row objects.
-// listPath (when non-empty) is the codegen-identified key holding the array;
-// falls back to {items:[...]} and top-level arrays.
-func extractRows(v any, listPath string) []map[string]any {
+func extractRowsWithResultPath(v any, listPath, resultPath string) []map[string]any {
 	switch m := v.(type) {
 	case map[string]any:
 		if listPath != "" {
@@ -103,6 +101,15 @@ func extractRows(v any, listPath string) []map[string]any {
 					return nil
 				}
 				return itemsToRows(arr)
+			}
+			return nil
+		}
+		if resultPath != "" {
+			if raw, ok := getNestedPath(m, resultPath); ok {
+				if obj, ok := raw.(map[string]any); ok {
+					return []map[string]any{obj}
+				}
+				return nil
 			}
 			return nil
 		}
@@ -198,8 +205,8 @@ func collectPaths(v any, prefix string, maxDepth int, out map[string]struct{}) {
 	}
 }
 
-func lookupPath(row map[string]any, path string, formats map[string]ColumnFormat) string {
-	v, ok := tableValue(row, path, formats[path])
+func lookupPath(row map[string]any, path string, formats map[string]ColumnFormat, explicit bool) string {
+	v, ok := tableValue(row, path, formats[path], explicit)
 	if !ok {
 		return ""
 	}
@@ -211,17 +218,10 @@ func lookupPath(row map[string]any, path string, formats map[string]ColumnFormat
 	return stringify(v)
 }
 
-func tableValue(row map[string]any, path string, format ColumnFormat) (any, bool) {
-	var v any = row
-	for _, part := range strings.Split(path, ".") {
-		m, ok := v.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		v, ok = m[part]
-		if !ok {
-			return nil, false
-		}
+func tableValue(row map[string]any, path string, format ColumnFormat, allowScalarArray bool) (any, bool) {
+	v, ok := getNestedPath(row, path)
+	if !ok {
+		return nil, false
 	}
 	if format.Kind == "count" {
 		items, ok := v.([]any)
@@ -233,9 +233,26 @@ func tableValue(row map[string]any, path string, format ColumnFormat) (any, bool
 	if v == nil {
 		return nil, false
 	}
-	switch v.(type) {
-	case map[string]any, []any:
+	switch arr := v.(type) {
+	case map[string]any:
 		return nil, false
+	case []any:
+		if !allowScalarArray || len(arr) == 0 {
+			return nil, false
+		}
+		parts := make([]string, 0, len(arr))
+		for _, item := range arr {
+			if item == nil {
+				return nil, false
+			}
+			switch item.(type) {
+			case map[string]any, []any:
+				return nil, false
+			default:
+				parts = append(parts, stringify(item))
+			}
+		}
+		return strings.Join(parts, ", "), true
 	default:
 		return v, true
 	}
@@ -279,10 +296,11 @@ func writeTable(cols []string, rows []map[string]any, hints OutputHints, w io.Wr
 		header[col] = cell{text: text, width: width}
 		widths[col] = max(widths[col], width)
 	}
+	explicitCols := len(hints.DefaultColumns) > 0
 	for row := range rows {
 		rowCells := make([]cell, len(cols))
 		for col, path := range cols {
-			text := sanitizeCell(lookupPath(rows[row], path, hints.ColumnFormats))
+			text := sanitizeCell(lookupPath(rows[row], path, hints.ColumnFormats, explicitCols))
 			width := uniseg.StringWidth(text)
 			rowCells[col] = cell{text: text, width: width}
 			widths[col] = max(widths[col], width)
@@ -322,8 +340,14 @@ func columnAlignment(path string, alignments map[string]string, formats map[stri
 	case "left", "right":
 		return alignments[path]
 	}
-	if format, ok := formats[path]; ok && (format.Kind == "currency" || format.Kind == "count") {
-		return "right"
+	if format, ok := formats[path]; ok {
+		if resolved, valid := resolveColumnFormat(format); valid {
+			format = resolved
+		}
+		switch format.Kind {
+		case "currency", "count", "number", "scaled_number":
+			return "right"
+		}
 	}
 	return "left"
 }

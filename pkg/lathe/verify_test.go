@@ -320,11 +320,12 @@ func TestVerifyBodyControlCollision(t *testing.T) {
 	root := NewApp(testManifest())
 	spec := runtime.CommandSpec{Group: "Items", Use: "create", Method: "POST", PathTpl: "/items", RequestBody: &runtime.RequestBody{Required: true}, Params: []runtime.ParamSpec{{Name: "file", Flag: "file", In: runtime.InQuery, GoType: "string"}, {Name: "set", Flag: "set", In: runtime.InQuery, GoType: "string"}, {Name: "set-str", Flag: "set-str", In: runtime.InQuery, GoType: "string"}}}
 	testutil.NoError(t, runtime.Build(root, "demo", []runtime.CommandSpec{spec}))
-	entry := runtime.BuildCatalog(root, runtime.CatalogOptions{}).Commands[0]
-	testutil.NoError(t, verifyCatalogEntry(root, testManifest(), entry))
+	cat := runtime.BuildCatalog(root, runtime.CatalogOptions{})
+	entry := cat.Commands[0]
+	testutil.NoError(t, verifyCatalogEntry(root, testManifest(), entry, cat.Defs))
 	cmd := findCommand(root, entry.Path)
 	cmd.Flags().Lookup("lathe-file").Annotations = nil
-	if err := verifyCatalogEntry(root, testManifest(), entry); err == nil {
+	if err := verifyCatalogEntry(root, testManifest(), entry, cat.Defs); err == nil {
 		t.Fatal("verify accepted an unbound body control masked by a business --file")
 	}
 }

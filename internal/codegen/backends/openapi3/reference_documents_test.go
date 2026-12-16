@@ -9,6 +9,7 @@ import (
 
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
+	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
 func TestComponentReferencesStayWithinDocument(t *testing.T) {
@@ -30,7 +31,8 @@ func TestComponentReferencesStayWithinDocument(t *testing.T) {
 		t.Fatalf("operations = %+v", mod.Operations)
 	}
 	for _, spec := range normalize.Normalize(mod) {
-		if spec.RequestBody.Schema.Properties[spec.OperationID] == nil {
+		resolved := runtime.ResolveSchema(spec.RequestBody.Schema, spec.RequestBody.Defs)
+		if resolved == nil || resolved.Properties[spec.OperationID] == nil {
 			t.Fatalf("%s inherited another document's schema: %+v", spec.OperationID, spec)
 		}
 	}
@@ -70,8 +72,9 @@ func TestSchemaPointerEscapesAndRecursiveSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := normalize.Normalize(mod)[0].RequestBody.Schema
-	if got.Properties["name"] == nil || got.Properties["child"] == nil {
+	body := normalize.Normalize(mod)[0].RequestBody
+	got := runtime.ResolveSchema(body.Schema, body.Defs)
+	if got == nil || got.Properties["name"] == nil || got.Properties["child"] == nil {
 		t.Fatalf("escaped or recursive schema lost: %+v", got)
 	}
 }

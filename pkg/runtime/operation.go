@@ -97,7 +97,7 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		if maxPages == 0 {
 			maxPages = DefaultMaxPages
 		}
-		data, err = PaginateAll(ctx, opts.Hostname, s.Method, path, body, clientOpts, *s.Output.Pagination, s.Output.ListPath, maxPages)
+		data, err = paginateAll(ctx, opts.Hostname, s.Method, path, body, clientOpts, *s.Output.Pagination, s.Output.ListPath, s.Output.ErrorPath, maxPages)
 	} else if opts.Wait {
 		var r *RawResult
 		r, err = DoRawFull(ctx, opts.Hostname, s.Method, path, body, clientOpts)
@@ -129,12 +129,51 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 	if err != nil {
 		return OperationResult{}, err
 	}
+	if output.raw == nil && output.live == nil && s.Output.ErrorPath != "" {
+		if err := checkResponseErrorPath(data, s.Output.ErrorPath); err != nil {
+			return OperationResult{}, err
+		}
+	}
 	if outcome == OperationOutcomeCompleted {
 		if err := persistOperationContext(ctx, s, input, opts.Hostname); err != nil {
 			return OperationResult{}, err
 		}
 	}
 	return OperationResult{Data: data, Outcome: outcome}, nil
+}
+
+func checkResponseErrorPath(data []byte, errorPath string) error {
+	if errorPath == "" || len(data) == 0 {
+		return nil
+	}
+	doc, err := decodeNumberPreserving(data)
+	if err != nil {
+		return nil
+	}
+	raw, ok := getNestedPath(doc, errorPath)
+	if !ok || raw == nil {
+		return nil
+	}
+	errs, ok := raw.([]any)
+	if !ok || len(errs) == 0 {
+		return nil
+	}
+	var detail string
+	switch first := errs[0].(type) {
+	case string:
+		detail = sanitizeErrorDetail(first)
+	case map[string]any:
+		if msg, ok := first["message"].(string); ok {
+			detail = sanitizeErrorDetail(msg)
+		}
+	}
+	if detail == "" {
+		detail = fmt.Sprintf("response reported %d error(s) at %s", len(errs), errorPath)
+	}
+	le := NewError(CodeAPIError, ExitAPIError, "API request failed", "inspect the API error detail and request inputs", fmt.Errorf("%s", detail))
+	le.HTTP = &ErrorHTTPContext{Status: 200}
+	le.Detail = detail
+	return le
 }
 
 func validateOperationInput(s CommandSpec, input OperationInput) error {

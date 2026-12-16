@@ -413,11 +413,12 @@ type App { id: ID! }
 	}
 	schema := create.RequestBody.Schema
 	testutil.Require(t, schema != nil && schema.Properties["input"] != nil, "body schema = %+v, want input object", schema)
-	input := schema.Properties["input"]
-	testutil.Require(t, reflect.DeepEqual(input.Required, []string{"name", "members"}), "input required = %#v", input.Required)
+	input := rawir.Resolve(schema.Properties["input"], mod.Schemas)
+	testutil.Require(t, input != nil && reflect.DeepEqual(input.Required, []string{"name", "members"}), "input required = %#v", input)
 	members := input.Properties["members"]
 	testutil.Require(t, members != nil && len(members.AnyOf) == 2 && members.AnyOf[0].Type == "array" && members.AnyOf[0].Items != nil, "members schema = %+v, want array item schema", members)
-	testutil.Require(t, reflect.DeepEqual(members.AnyOf[0].Items.Required, []string{"email"}), "member required = %#v", members.AnyOf[0].Items.Required)
+	member := rawir.Resolve(members.AnyOf[0].Items, mod.Schemas)
+	testutil.Require(t, member != nil && reflect.DeepEqual(member.Required, []string{"email"}), "member required = %#v", member)
 }
 
 func TestParse_FailsClosedOnQueryMutationNameCollision(t *testing.T) {

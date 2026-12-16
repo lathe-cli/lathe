@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"mime"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,6 +13,12 @@ import (
 )
 
 var errNestedObjectProperty = errors.New("nested objects are not supported")
+
+const (
+	maxAutoBodyFlagRefDepth    = 2
+	maxAutoBodyFlagObjectProps = 64
+	maxAutoBodyFlags           = 64
+)
 
 var reservedBodyFlagNames = map[string]bool{
 	"all":         true,
@@ -27,6 +34,10 @@ var reservedBodyFlagNames = map[string]bool{
 }
 
 func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []string, error) {
+	return ExpandJSONBodyFlagsWithPaths(spec, nil)
+}
+
+func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []string) ([]runtime.ParamSpec, []string, error) {
 	if spec.RequestBody == nil {
 		return nil, nil, fmt.Errorf("command has no request body")
 	}
@@ -46,11 +57,17 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 	if !runtimeJSONBodyMediaType(mediaType) {
 		return nil, nil, fmt.Errorf("request body media type %q cannot enable body flags", spec.RequestBody.MediaType)
 	}
-	schema := spec.RequestBody.Schema
-	if schema == nil {
+	if spec.RequestBody.Schema == nil {
 		return nil, nil, fmt.Errorf("request body schema is required")
 	}
-	if err := rejectUnsupportedJSONBodySchema(schema, true); err != nil {
+	for _, pat := range allowedPaths {
+		if _, err := path.Match(strings.ReplaceAll(pat, ".", "/"), ""); err != nil {
+			return nil, nil, fmt.Errorf("invalid body.flags pattern %q: %w", pat, err)
+		}
+	}
+	defs := spec.RequestBody.Defs
+	schema := runtime.ResolveSchema(spec.RequestBody.Schema, defs)
+	if err := rejectUnsupportedJSONBodySchema(schema, defs, true); err != nil {
 		return nil, nil, err
 	}
 	existing := map[string]bool{}
@@ -63,59 +80,167 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 	}
 	topFlags := map[string]bool{}
 	for key, field := range schema.Properties {
-		if _, err := jsonBodyFlagGoType(field); err == nil {
+		if _, err := jsonBodyFlagGoType(field, defs); err == nil {
 			topFlags[camelToKebab(key)] = true
 		}
 	}
 	var out []runtime.ParamSpec
 	var setOnly []string
+	setOnlySeen := map[string]bool{}
+	addSetOnly := func(name string) {
+		if name == "" || setOnlySeen[name] {
+			return
+		}
+		setOnlySeen[name] = true
+		setOnly = append(setOnly, name)
+	}
 	seenFlags := map[string]string{}
-	var collect func(*runtime.SchemaSpec, string, bool) error
-	collect = func(object *runtime.SchemaSpec, prefix string, parentRequired bool) error {
+	matchedPatterns := make(map[string]bool, len(allowedPaths))
+	onStack := map[string]bool{}
+	if rootRef := runtime.SchemaDefName(spec.RequestBody.Schema.Ref); rootRef != "" {
+		onStack[rootRef] = true
+	}
+	var firstTopErr error
+	var collect func(*runtime.SchemaSpec, string, bool, int) (bool, error)
+	collect = func(object *runtime.SchemaSpec, prefix string, parentRequired bool, refDepth int) (bool, error) {
+		skippedAny := false
 		for _, key := range slices.Sorted(maps.Keys(object.Properties)) {
-			property := object.Properties[key]
+			rawProperty := object.Properties[key]
+			property := runtime.ResolveSchema(rawProperty, defs)
 			name := prefix + key
 			required := parentRequired && slices.Contains(object.Required, key)
-			goType, err := jsonBodyFlagGoType(property)
-			if prefix != "" && (key == "" || strings.ContainsAny(key, ".[]=")) {
-				setOnly = append(setOnly, name)
+			if len(allowedPaths) > 0 {
+				exactMatch := matchesBodyFlagPatterns(allowedPaths, name)
+				canDescend := canDescendBodyFlagPatterns(allowedPaths, name)
+				if !exactMatch && !canDescend {
+					skippedAny = true
+					if prefix == "" {
+						addSetOnly(name)
+					}
+					continue
+				}
+				if canDescend && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
+					refName := ""
+					if rawProperty != nil {
+						refName = runtime.SchemaDefName(rawProperty.Ref)
+					}
+					if refName != "" {
+						if onStack[refName] {
+							skippedAny = true
+							if prefix == "" {
+								addSetOnly(name)
+							}
+							continue
+						}
+						onStack[refName] = true
+					}
+					childSkipped, err := collect(property, name+".", required && !property.Nullable, refDepth)
+					if refName != "" {
+						delete(onStack, refName)
+					}
+					if err != nil {
+						return false, err
+					}
+					if childSkipped {
+						skippedAny = true
+						if prefix == "" {
+							addSetOnly(name)
+						}
+					}
+					continue
+				}
+				if !exactMatch {
+					skippedAny = true
+					if prefix == "" {
+						addSetOnly(name)
+					}
+					continue
+				}
+			}
+			if len(allowedPaths) == 0 && len(out) >= maxAutoBodyFlags {
+				addSetOnly(name)
 				continue
 			}
-			if errors.Is(err, errNestedObjectProperty) && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
-				if err := collect(property, name+".", required && !property.Nullable); err != nil {
-					return err
+			goType, err := jsonBodyFlagGoType(property, defs)
+			if prefix != "" && (key == "" || strings.ContainsAny(key, ".[]=")) {
+				addSetOnly(name)
+				continue
+			}
+			if errors.Is(err, errNestedObjectProperty) && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
+				if len(allowedPaths) > 0 {
+					skippedAny = true
+					if prefix == "" {
+						addSetOnly(name)
+					}
+					continue
+				}
+				refName := ""
+				if rawProperty != nil {
+					refName = runtime.SchemaDefName(rawProperty.Ref)
+				}
+				nextRefDepth := refDepth
+				if refName != "" {
+					nextRefDepth++
+				}
+				if (refName != "" && onStack[refName]) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps {
+					addSetOnly(name)
+					continue
+				}
+				if refName != "" {
+					onStack[refName] = true
+				}
+				_, cerr := collect(property, name+".", required && !property.Nullable, nextRefDepth)
+				if refName != "" {
+					delete(onStack, refName)
+				}
+				if cerr != nil {
+					return false, cerr
 				}
 				continue
 			}
 			if errors.Is(err, errNestedObjectProperty) || prefix != "" && err != nil {
-				setOnly = append(setOnly, name)
+				if len(allowedPaths) > 0 && prefix != "" {
+					skippedAny = true
+				} else {
+					addSetOnly(name)
+				}
 				continue
 			}
 			if err != nil {
-				return fmt.Errorf("property %q: %w", name, err)
+				if len(allowedPaths) > 0 {
+					return false, fmt.Errorf("property %q: %w", name, err)
+				}
+				if firstTopErr == nil {
+					firstTopErr = fmt.Errorf("property %q: %w", name, err)
+				}
+				addSetOnly(name)
+				continue
 			}
 			flag := camelToKebab(name)
 			if prefix != "" {
 				flag = shellFlagName(strings.ReplaceAll(flag, ".", "-"))
 				_, literal := schema.Properties[name]
 				if literal || flag == "" || topFlags[flag] || seenFlags[flag] != "" || existing[flag] || existing[name] || reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] {
-					setOnly = append(setOnly, name)
+					addSetOnly(name)
 					continue
 				}
 			}
 			if flag == "" {
-				return fmt.Errorf("property %q does not produce a flag name", name)
+				return false, fmt.Errorf("property %q does not produce a flag name", name)
 			}
 			if reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] {
-				return fmt.Errorf("property %q flag %q conflicts with a reserved flag", name, flag)
+				return false, fmt.Errorf("property %q flag %q conflicts with a reserved flag", name, flag)
 			}
 			if existing[flag] || existing[name] {
-				return fmt.Errorf("property %q flag %q conflicts with an existing parameter", name, flag)
+				return false, fmt.Errorf("property %q flag %q conflicts with an existing parameter", name, flag)
 			}
 			if prior, ok := seenFlags[flag]; ok {
-				return fmt.Errorf("properties %q and %q produce the same flag %q", prior, name, flag)
+				return false, fmt.Errorf("properties %q and %q produce the same flag %q", prior, name, flag)
 			}
 			seenFlags[flag] = name
+			if len(allowedPaths) > 0 {
+				markMatchedBodyFlagPatterns(allowedPaths, name, matchedPatterns)
+			}
 			out = append(out, runtime.ParamSpec{
 				Name:       name,
 				NestedBody: prefix != "",
@@ -125,19 +250,68 @@ func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []strin
 				Help:       jsonBodyFlagHelp(name, property, required),
 				Required:   required,
 				Enum:       append([]string(nil), property.Enum...),
-				ItemEnum:   jsonBodyItemEnum(property),
+				ItemEnum:   jsonBodyItemEnum(property, defs),
 				Format:     property.Format,
 			})
 		}
-		return nil
+		return skippedAny, nil
 	}
-	if err := collect(schema, "", true); err != nil {
+	if _, err := collect(schema, "", true, 0); err != nil {
 		return nil, nil, err
 	}
+	for _, pat := range allowedPaths {
+		if !matchedPatterns[pat] {
+			return nil, nil, fmt.Errorf("body.flags pattern %q matched no supported body properties", pat)
+		}
+	}
 	if len(out) == 0 {
+		if firstTopErr != nil {
+			return nil, nil, firstTopErr
+		}
 		return nil, nil, fmt.Errorf("no body properties support typed flags (nested object fields: %s); use --set, --set-str, or --file", strings.Join(setOnly, ", "))
 	}
 	return out, setOnly, nil
+}
+
+func matchesBodyFlagPatterns(patterns []string, fieldPath string) bool {
+	target := strings.ReplaceAll(fieldPath, ".", "/")
+	for _, pat := range patterns {
+		if m, err := path.Match(strings.ReplaceAll(pat, ".", "/"), target); err == nil && m {
+			return true
+		}
+	}
+	return false
+}
+
+func markMatchedBodyFlagPatterns(patterns []string, fieldPath string, matched map[string]bool) {
+	target := strings.ReplaceAll(fieldPath, ".", "/")
+	for _, pat := range patterns {
+		if m, err := path.Match(strings.ReplaceAll(pat, ".", "/"), target); err == nil && m {
+			matched[pat] = true
+		}
+	}
+}
+
+func canDescendBodyFlagPatterns(patterns []string, prefix string) bool {
+	prefixSegs := strings.Split(prefix, ".")
+	for _, pat := range patterns {
+		patSegs := strings.Split(pat, ".")
+		if len(patSegs) <= len(prefixSegs) {
+			continue
+		}
+		allMatch := true
+		for i := range prefixSegs {
+			m, err := path.Match(patSegs[i], prefixSegs[i])
+			if err != nil || !m {
+				allMatch = false
+				break
+			}
+		}
+		if allMatch {
+			return true
+		}
+	}
+	return false
 }
 
 func ValidateJSONBodyFlagParams(spec runtime.CommandSpec) error {
@@ -168,19 +342,28 @@ func ValidateJSONBodyFlagParams(spec runtime.CommandSpec) error {
 	return nil
 }
 
-func jsonBodyFlagGoType(schema *runtime.SchemaSpec) (string, error) {
+func jsonBodyFlagGoType(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) (string, error) {
+	schema = runtime.ResolveSchema(schema, defs)
 	if schema == nil {
 		return "", fmt.Errorf("schema is required")
 	}
 	if schema.Type == "" && len(schema.AnyOf) == 2 && len(schema.OneOf) == 0 && len(schema.AllOf) == 0 {
-		first, second := schema.AnyOf[0], schema.AnyOf[1]
-		if first != nil && second != nil &&
-			(first.Type == "string" && second.Type == "integer" ||
-				second.Type == "string" && (first.Type == "integer" || first.Type == "number")) {
-			return jsonBodyFlagGoType(first)
+		first := runtime.ResolveSchema(schema.AnyOf[0], defs)
+		second := runtime.ResolveSchema(schema.AnyOf[1], defs)
+		if first != nil && second != nil {
+			if second.Type == "null" {
+				return jsonBodyFlagGoType(first, defs)
+			}
+			if first.Type == "null" {
+				return jsonBodyFlagGoType(second, defs)
+			}
+			if first.Type == "string" && second.Type == "integer" ||
+				second.Type == "string" && (first.Type == "integer" || first.Type == "number") {
+				return jsonBodyFlagGoType(first, defs)
+			}
 		}
 	}
-	if err := rejectUnsupportedJSONBodySchema(schema, false); err != nil {
+	if err := rejectUnsupportedJSONBodySchema(schema, defs, false); err != nil {
 		return "", err
 	}
 	switch schema.Type {
@@ -196,7 +379,7 @@ func jsonBodyFlagGoType(schema *runtime.SchemaSpec) (string, error) {
 		if schema.Items == nil {
 			return "", fmt.Errorf("array items are required")
 		}
-		itemType, err := jsonBodyFlagGoType(schema.Items)
+		itemType, err := jsonBodyFlagGoType(schema.Items, defs)
 		if err != nil {
 			return "", err
 		}
@@ -209,7 +392,8 @@ func jsonBodyFlagGoType(schema *runtime.SchemaSpec) (string, error) {
 	}
 }
 
-func rejectUnsupportedJSONBodySchema(schema *runtime.SchemaSpec, root bool) error {
+func rejectUnsupportedJSONBodySchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, root bool) error {
+	schema = runtime.ResolveSchema(schema, defs)
 	if schema == nil {
 		return fmt.Errorf("schema is required")
 	}
@@ -249,31 +433,42 @@ func jsonBodyFlagHelp(name string, schema *runtime.SchemaSpec, required bool) st
 	if schema != nil && schema.Format != "" {
 		parts = append(parts, schema.Format)
 	}
-	if schema != nil && len(schema.Enum) > 0 {
-		parts = append(parts, "one of: "+strings.Join(schema.Enum, "|"))
-	}
-	if items := jsonBodyItemEnum(schema); len(items) > 0 {
-		parts = append(parts, "items one of: "+strings.Join(items, "|"))
-	}
 	return fmt.Sprintf("%s (%s)", base, strings.Join(parts, ", "))
 }
 
-func jsonBodyItemEnum(schema *runtime.SchemaSpec) []string {
+func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	schema = runtime.ResolveSchema(schema, defs)
+	if schema == nil {
+		return nil
+	}
+	if schema.Type == "" && len(schema.AnyOf) == 2 {
+		first := runtime.ResolveSchema(schema.AnyOf[0], defs)
+		second := runtime.ResolveSchema(schema.AnyOf[1], defs)
+		if first != nil && second != nil {
+			if second.Type == "null" {
+				schema = first
+			} else if first.Type == "null" {
+				schema = second
+			}
+		}
+	}
 	if schema == nil || schema.Type != "array" || schema.Items == nil {
 		return nil
 	}
-	return append([]string(nil), schema.Items.Enum...)
+	items := runtime.ResolveSchema(schema.Items, defs)
+	if items == nil {
+		return nil
+	}
+	return append([]string(nil), items.Enum...)
 }
 
 func runtimeJSONBodyMediaType(mediaType string) bool {
-	mt, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mediaType)), ";")
-	mt = strings.TrimSpace(mt)
-	return mt == "" || mt == "application/json" || strings.HasSuffix(mt, "+json")
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	return mediaType == "" || mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
 }
 
 func isMultipartMediaType(mediaType string) bool {
-	mt, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mediaType)), ";")
-	return strings.TrimSpace(mt) == "multipart/form-data"
+	return strings.EqualFold(strings.TrimSpace(mediaType), "multipart/form-data")
 }
 
 func hasFormDataParams(params []runtime.ParamSpec) bool {

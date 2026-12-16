@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 27
+const SchemaVersion = 28
 
 type CommandSpec struct {
 	Group             string
@@ -103,9 +103,11 @@ const (
 type RequestBody struct {
 	Preset        json.RawMessage `json:",omitempty"`
 	Required      bool
-	MediaType     string             `json:",omitempty"`
-	Schema        *SchemaSpec        `json:",omitempty"`
-	RuntimeSchema *RuntimeSchemaSpec `json:",omitempty"`
+	EmptyObject   bool                   `json:",omitempty"`
+	MediaType     string                 `json:",omitempty"`
+	Schema        *SchemaSpec            `json:",omitempty"`
+	Defs          map[string]*SchemaSpec `json:"-"`
+	RuntimeSchema *RuntimeSchemaSpec     `json:",omitempty"`
 
 	Template          string   `json:",omitempty"`
 	MergePath         string   `json:",omitempty"`
@@ -120,7 +122,8 @@ type RuntimeSchemaSpec struct {
 }
 
 type SchemaSpec struct {
-	Ref                  string                    `json:"ref,omitempty"`
+	Ref                  string                    `json:"$ref,omitempty"`
+	Defs                 map[string]*SchemaSpec    `json:"$defs,omitempty"`
 	Type                 string                    `json:"type,omitempty"`
 	Description          string                    `json:"description,omitempty"`
 	Format               string                    `json:"format,omitempty"`
@@ -167,6 +170,8 @@ func (s *AdditionalPropertiesSpec) UnmarshalJSON(data []byte) error {
 
 type OutputHints struct {
 	ListPath          string
+	ResultPath        string `json:",omitempty"`
+	ErrorPath         string `json:",omitempty"`
 	DefaultColumns    []string
 	ColumnLabels      map[string]string       `json:",omitempty"`
 	ColumnFormats     map[string]ColumnFormat `json:",omitempty"`
@@ -178,12 +183,15 @@ type OutputHints struct {
 }
 
 type ColumnFormat struct {
-	Kind              string `json:"kind"`
-	Currency          string `json:"currency,omitempty"`
-	SourceScale       int    `json:"source_scale,omitempty"`
-	Grouping          bool   `json:"grouping,omitempty"`
-	MinFractionDigits int    `json:"min_fraction_digits,omitempty"`
-	MaxFractionDigits int    `json:"max_fraction_digits,omitempty"`
+	Kind              string   `json:"kind"`
+	Currency          string   `json:"currency,omitempty"`
+	Unit              string   `json:"unit,omitempty"`
+	Units             []string `json:"units,omitempty"`
+	Base              int      `json:"base,omitempty"`
+	SourceScale       int      `json:"source_scale,omitempty"`
+	Grouping          bool     `json:"grouping,omitempty"`
+	MinFractionDigits int      `json:"min_fraction_digits,omitempty"`
+	MaxFractionDigits int      `json:"max_fraction_digits,omitempty"`
 }
 
 type PaginationHint struct {

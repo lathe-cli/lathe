@@ -18,7 +18,7 @@ func parameter(p rawir.RawParameter) runtime.ParamSpec {
 	spec := runtime.ParamSpec{
 		Name: p.Name, Flag: camelToKebab(p.Name), In: p.In, GoType: "string", Help: helpText(p),
 		PathPattern: p.PathPattern,
-		Required:    p.Required, Default: p.Default, Enum: p.Enum, Format: p.Format, Deprecated: p.Deprecated,
+		Required:    p.Required, Default: p.Default, Enum: append([]string(nil), p.Enum...), ItemEnum: append([]string(nil), p.ItemEnum...), Format: p.Format, Deprecated: p.Deprecated,
 	}
 	switch p.In {
 	case runtime.InPath:

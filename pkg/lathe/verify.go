@@ -129,11 +129,12 @@ func verifyGenerated(root *cobra.Command, m *config.Manifest) verifyReport {
 		report.add("custom_commands", err)
 	}
 	for _, entry := range catalog.Commands {
-		report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry))
+		report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry, catalog.Defs))
 	}
-	for _, entry := range runtime.BuildCatalog(root, catalogOptions(m, true)).Commands {
+	hiddenCatalog := runtime.BuildCatalog(root, catalogOptions(m, true))
+	for _, entry := range hiddenCatalog.Commands {
 		if entry.Hidden {
-			report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry))
+			report.add("commands_show:"+strings.Join(entry.Path, " "), verifyCatalogEntry(root, m, entry, hiddenCatalog.Defs))
 		}
 	}
 	report.add("auth_status_unauthenticated", verifyAuthStatusUnauthenticated(m))
@@ -283,7 +284,7 @@ func verifyCatalogNonempty(catalog runtime.Catalog) error {
 	return nil
 }
 
-func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.CatalogCommand) error {
+func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.CatalogCommand, catalogDefs map[string]*runtime.SchemaSpec) error {
 	path := strings.Join(entry.Path, " ")
 	if len(entry.Path) == 0 {
 		return errors.New("catalog entry path is empty")
@@ -296,7 +297,24 @@ func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.C
 	if !ok {
 		return fmt.Errorf("commands show cannot find %q", path)
 	}
-	if !reflect.DeepEqual(found, entry) {
+	comparableFound := found
+	comparableEntry := entry
+	var foundSchema, entrySchema *runtime.SchemaSpec
+	var foundDefs map[string]*runtime.SchemaSpec
+	if comparableFound.Body != nil && comparableFound.Body.Schema != nil {
+		foundSchema = comparableFound.Body.Schema
+		foundDefs = foundSchema.Defs
+		bodyCopy := *comparableFound.Body
+		bodyCopy.Schema = nil
+		comparableFound.Body = &bodyCopy
+	}
+	if comparableEntry.Body != nil && comparableEntry.Body.Schema != nil {
+		entrySchema = comparableEntry.Body.Schema
+		bodyCopy := *comparableEntry.Body
+		bodyCopy.Schema = nil
+		comparableEntry.Body = &bodyCopy
+	}
+	if !reflect.DeepEqual(comparableFound, comparableEntry) || !runtime.EqualSchemaGraphs(entrySchema, catalogDefs, foundSchema, foundDefs) {
 		return fmt.Errorf("commands show mismatch for %q", path)
 	}
 	for _, shortcut := range entry.Shortcuts {

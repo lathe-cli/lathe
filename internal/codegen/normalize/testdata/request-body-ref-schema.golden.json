@@ -15,12 +15,7 @@
     "RequestBody": {
       "Required": true,
       "Schema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
+        "$ref": "#/$defs/Pet"
       }
     },
     "Output": {

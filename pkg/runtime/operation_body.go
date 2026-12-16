@@ -36,7 +36,13 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 		return nil, nil
 	}
 	if s.RequestBody.Template != "" {
-		return buildEnvelopeBody(s, s.RequestBody.Template, s.RequestBody.MergePath, vars, input.BodySets, input.BodyStringSets, input.FileBody, input.HasFile, input.bodyValues...)
+		var varFlags []ParamSpec
+		for _, p := range s.Params {
+			if p.In == InVariable && operationChanged(input, p) {
+				varFlags = append(varFlags, p)
+			}
+		}
+		return buildEnvelopeBody(s, s.RequestBody.Template, s.RequestBody.MergePath, vars, varFlags, input.BodySets, input.BodyStringSets, input.FileBody, input.HasFile, input.bodyValues...)
 	}
 	hasSets := len(input.BodySets) > 0 || len(input.BodyStringSets) > 0 || len(input.bodyValues) > 0
 	flagBody, flagFields, err := jsonBodyFromFlags(s, input)
@@ -84,6 +90,9 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 	case input.HasFile:
 		return input.FileBody, nil
 	case s.RequestBody.Required:
+		if s.RequestBody.EmptyObject && supportsJSONBodyBuilder(s.RequestBody.MediaType) {
+			return []byte("{}"), nil
+		}
 		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s", s.RequestBody.MediaType)
 		}
@@ -196,12 +205,16 @@ func requiredSetOnlyFields(s CommandSpec) []string {
 	if s.RequestBody == nil || len(s.RequestBody.SetOnlyFields) == 0 || s.RequestBody.Schema == nil {
 		return nil
 	}
+	schema := resolveSchema(s.RequestBody.Schema, s.RequestBody.Defs)
+	if schema == nil {
+		return nil
+	}
 	setOnly := make(map[string]bool, len(s.RequestBody.SetOnlyFields))
 	for _, name := range s.RequestBody.SetOnlyFields {
 		setOnly[name] = true
 	}
 	out := make([]string, 0)
-	for _, name := range s.RequestBody.Schema.Required {
+	for _, name := range schema.Required {
 		if setOnly[name] {
 			out = append(out, name)
 		}
