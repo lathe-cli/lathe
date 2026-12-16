@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"path"
 	"strconv"
 	"strings"
 
@@ -81,9 +80,19 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 		matchedLegacyUses = append(matchedLegacyUses, legacyUses[i])
 	}
 	disambiguateUse(merged)
+	ruleMatchedCommands := make([]int, len(mod.Defaults.Commands))
+	rulePatternHits := make([]map[string]bool, len(mod.Defaults.Commands))
+	for rIdx := range mod.Defaults.Commands {
+		rulePatternHits[rIdx] = map[string]bool{}
+	}
 	for i := range merged {
 		applyBulkDefaults(&merged[i], mod.Defaults, matchedLegacyUses[i])
-		effective := effectiveCommandDefaults(merged[i], mod.Defaults, matchedLegacyUses[i])
+		for rIdx, rule := range mod.Defaults.Commands {
+			if commandMatchesPatterns(merged[i], matchedLegacyUses[i], rule.MatchCommands) {
+				ruleMatchedCommands[rIdx]++
+			}
+		}
+		effective, flagsRuleIdx := effectiveCommandDefaults(merged[i], mod.Defaults, matchedLegacyUses[i])
 		if matched[i] {
 			effective = mergeCommandOverrideWithDefaults(effective, overrides[i])
 		}
@@ -94,6 +103,9 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 			merged[i].Mutation = effective.Mutation
 		}
 		explicitFlags := matched[i] && overrides[i].Body != nil && overrides[i].Body.Flags.Set
+		if explicitFlags {
+			flagsRuleIdx = -1
+		}
 		if err := applyBodyFlags(&merged[i], effective, explicitFlags); err != nil {
 			return nil, fmt.Errorf("command %q body.flags: %w", merged[i].Use, err)
 		}
@@ -106,9 +118,35 @@ func mergeOverlaySpecs(specs []runtime.CommandSpec, mod overlay.Module) ([]runti
 			}
 			preserveExistingFlags(&merged[i], effective, overrides[i])
 		}
+		if flagsRuleIdx >= 0 && effective.Body != nil && effective.Body.Flags.Enabled && len(effective.Body.Flags.Paths) > 0 {
+			for _, p := range merged[i].Params {
+				if p.In != runtime.InBody {
+					continue
+				}
+				for _, pat := range effective.Body.Flags.Paths {
+					if normalize.MatchesBodyFlagPattern(pat, p.Name) {
+						rulePatternHits[flagsRuleIdx][pat] = true
+					}
+				}
+			}
+		}
 		explicitEmpty := matched[i] && overrides[i].Body != nil && overrides[i].Body.EmptyObject != nil
 		if err := applyBodyEmptyObject(&merged[i], effective, explicitEmpty); err != nil {
 			return nil, fmt.Errorf("command %q body.empty_object: %w", merged[i].Use, err)
+		}
+	}
+	if len(merged) > 0 {
+		for rIdx, rule := range mod.Defaults.Commands {
+			if ruleMatchedCommands[rIdx] == 0 {
+				return nil, fmt.Errorf("defaults.commands[%d]: match_commands matched no operations", rIdx)
+			}
+			if rule.Body != nil && rule.Body.Flags.Enabled && len(rule.Body.Flags.Paths) > 0 {
+				for _, pat := range rule.Body.Flags.Paths {
+					if !rulePatternHits[rIdx][pat] {
+						return nil, fmt.Errorf("defaults.commands[%d] body.flags: pattern %q matched no supported body properties on any matched command", rIdx, pat)
+					}
+				}
+			}
 		}
 	}
 	for _, spec := range merged {
@@ -259,155 +297,6 @@ func cloneCommandSpec(spec runtime.CommandSpec) runtime.CommandSpec {
 		cloned.Output.Streaming = &streaming
 	}
 	return cloned
-}
-
-func applyBulkDefaults(spec *runtime.CommandSpec, defaults overlay.Defaults, legacyUse string) {
-	if defaults.Pagination == nil || !matchesAny(defaults.Pagination.MatchCommands, spec.Use) && !matchesAny(defaults.Pagination.MatchCommands, legacyUse) {
-		return
-	}
-	for i := range spec.Params {
-		if spec.Params[i].Default != "" {
-			continue
-		}
-		if value, ok := defaults.Pagination.Params[spec.Params[i].Name]; ok {
-			spec.Params[i].Default = value
-		}
-	}
-}
-
-func matchesAny(patterns []string, value string) bool {
-	for _, pattern := range patterns {
-		if pattern == "" {
-			continue
-		}
-		matched, err := path.Match(pattern, value)
-		if err == nil && matched {
-			return true
-		}
-	}
-	return false
-}
-
-func effectiveCommandDefaults(spec runtime.CommandSpec, defaults overlay.Defaults, legacyUse string) overlay.Override {
-	var out overlay.Override
-	for _, rule := range defaults.Commands {
-		if !commandMatchesPatterns(spec, legacyUse, rule.MatchCommands) {
-			continue
-		}
-		if rule.Mutation != "" {
-			out.Mutation = rule.Mutation
-		}
-		if rule.Body != nil {
-			if out.Body == nil {
-				out.Body = &overlay.BodyOverride{}
-			}
-			if rule.Body.Flags.Set {
-				out.Body.Flags = rule.Body.Flags
-			}
-			if rule.Body.EmptyObject != nil {
-				v := *rule.Body.EmptyObject
-				out.Body.EmptyObject = &v
-			}
-		}
-	}
-	return out
-}
-
-func mergeCommandOverrideWithDefaults(base, override overlay.Override) overlay.Override {
-	out := base
-	if override.Mutation != "" {
-		out.Mutation = override.Mutation
-	}
-	if override.Body != nil {
-		if out.Body == nil {
-			out.Body = &overlay.BodyOverride{}
-		}
-		if override.Body.Flags.Set {
-			out.Body.Flags = override.Body.Flags
-		}
-		if override.Body.EmptyObject != nil {
-			v := *override.Body.EmptyObject
-			out.Body.EmptyObject = &v
-		}
-		if override.Body.RuntimeSchema != nil {
-			out.Body.RuntimeSchema = override.Body.RuntimeSchema
-		}
-	}
-	return out
-}
-
-func commandMatchesPatterns(spec runtime.CommandSpec, legacyUse string, patterns []string) bool {
-	if matchesAny(patterns, spec.Use) || matchesAny(patterns, legacyUse) {
-		return true
-	}
-	if spec.OperationID != "" && matchesAny(patterns, spec.OperationID) {
-		return true
-	}
-	segs := append(spec.GroupSegments(), spec.Use)
-	if len(segs) > 1 {
-		if matchesAny(patterns, strings.Join(segs, "/")) || matchesAny(patterns, strings.Join(segs, " ")) {
-			return true
-		}
-	}
-	return false
-}
-
-func applyBodyFlags(spec *runtime.CommandSpec, override overlay.Override, explicit bool) error {
-	if override.Body == nil || !override.Body.Flags.Enabled {
-		return nil
-	}
-	params, setOnly, err := normalize.ExpandJSONBodyFlagsWithPaths(*spec, override.Body.Flags.Paths)
-	if err != nil {
-		if !explicit && len(override.Body.Flags.Paths) == 0 {
-			return nil
-		}
-		return err
-	}
-	spec.Params = append(spec.Params, params...)
-	spec.RequestBody.SetOnlyFields = setOnly
-	return nil
-}
-
-func applyBodyEmptyObject(spec *runtime.CommandSpec, override overlay.Override, explicit bool) error {
-	if override.Body == nil || override.Body.EmptyObject == nil || !*override.Body.EmptyObject {
-		return nil
-	}
-	if err := validateBodyEmptyObject(*spec); err != nil {
-		if !explicit {
-			return nil
-		}
-		return err
-	}
-	spec.RequestBody.EmptyObject = true
-	return nil
-}
-
-func preserveExistingFlags(spec *runtime.CommandSpec, effective, override overlay.Override) {
-	if effective.Body == nil || !effective.Body.Flags.Enabled || runtime.ValidateParamFlags(spec.Params) == nil {
-		return
-	}
-	var fixed, nested []runtime.ParamSpec
-	for _, p := range spec.Params {
-		_, byName := override.Params[p.Name]
-		_, byKey := override.Params[p.Key()]
-		_, byFlag := override.Params[p.Flag]
-		if p.NestedBody && !byName && !byKey && !byFlag {
-			nested = append(nested, p)
-		} else {
-			fixed = append(fixed, p)
-		}
-	}
-	if runtime.ValidateParamFlags(fixed) != nil {
-		return
-	}
-	for _, p := range nested {
-		if runtime.ValidateParamFlags(append(fixed, p)) != nil {
-			spec.RequestBody.SetOnlyFields = append(spec.RequestBody.SetOnlyFields, p.Name)
-			continue
-		}
-		fixed = append(fixed, p)
-	}
-	spec.Params = fixed
 }
 
 func setString(dst *string, value string) {

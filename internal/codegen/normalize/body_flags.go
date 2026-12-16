@@ -34,40 +34,73 @@ var reservedBodyFlagNames = map[string]bool{
 }
 
 func ExpandJSONBodyFlags(spec runtime.CommandSpec) ([]runtime.ParamSpec, []string, error) {
-	return ExpandJSONBodyFlagsWithPaths(spec, nil)
+	return expandJSONBodyFlags(spec, nil, false)
 }
 
 func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []string) ([]runtime.ParamSpec, []string, error) {
+	return expandJSONBodyFlags(spec, allowedPaths, false)
+}
+
+func ExpandJSONBodyFlagsSubset(spec runtime.CommandSpec, allowedPaths []string) ([]runtime.ParamSpec, []string, error) {
+	return expandJSONBodyFlags(spec, allowedPaths, true)
+}
+
+func MatchesBodyFlagPattern(pattern, fieldPath string) bool {
+	return matchesBodyFlagPatterns([]string{pattern}, fieldPath)
+}
+
+func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset bool) ([]runtime.ParamSpec, []string, error) {
+	for _, pat := range allowedPaths {
+		if _, err := path.Match(strings.ReplaceAll(pat, ".", "/"), ""); err != nil {
+			return nil, nil, fmt.Errorf("invalid body.flags pattern %q: %w", pat, err)
+		}
+	}
 	if spec.RequestBody == nil {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, fmt.Errorf("command has no request body")
 	}
 	if spec.RequestBody.Template != "" {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, fmt.Errorf("GraphQL request templates cannot enable body flags")
 	}
 	mediaType, _, err := mime.ParseMediaType(spec.RequestBody.MediaType)
 	if spec.RequestBody.MediaType != "" && err != nil {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, fmt.Errorf("request body media type: %w", err)
 	}
 	if mediaType == "" {
 		mediaType = spec.RequestBody.MediaType
 	}
 	if isMultipartMediaType(mediaType) || hasFormDataParams(spec.Params) {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, fmt.Errorf("multipart request bodies cannot enable body flags")
 	}
 	if !runtimeJSONBodyMediaType(mediaType) {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, fmt.Errorf("request body media type %q cannot enable body flags", spec.RequestBody.MediaType)
 	}
 	if spec.RequestBody.Schema == nil {
-		return nil, nil, fmt.Errorf("request body schema is required")
-	}
-	for _, pat := range allowedPaths {
-		if _, err := path.Match(strings.ReplaceAll(pat, ".", "/"), ""); err != nil {
-			return nil, nil, fmt.Errorf("invalid body.flags pattern %q: %w", pat, err)
+		if subset {
+			return nil, nil, nil
 		}
+		return nil, nil, fmt.Errorf("request body schema is required")
 	}
 	defs := spec.RequestBody.Defs
 	schema := runtime.ResolveSchema(spec.RequestBody.Schema, defs)
 	if err := rejectUnsupportedJSONBodySchema(schema, defs, true); err != nil {
+		if subset {
+			return nil, nil, nil
+		}
 		return nil, nil, err
 	}
 	existing := map[string]bool{}
@@ -158,7 +191,7 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 					continue
 				}
 			}
-			if len(allowedPaths) == 0 && prefix != "" && nestedFlags >= maxAutoBodyFlags {
+			if (len(allowedPaths) == 0 || subset) && prefix != "" && nestedFlags >= maxAutoBodyFlags {
 				addSetOnly(name)
 				continue
 			}
@@ -208,7 +241,7 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 				continue
 			}
 			if err != nil {
-				if len(allowedPaths) > 0 {
+				if len(allowedPaths) > 0 && !subset {
 					return false, fmt.Errorf("property %q: %w", name, err)
 				}
 				if firstTopErr == nil {
@@ -225,6 +258,10 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 					addSetOnly(name)
 					continue
 				}
+			}
+			if subset && (flag == "" || reservedBodyFlagNames[flag] || reservedParamFlagNames[flag] || existing[flag] || existing[name] || seenFlags[flag] != "") {
+				addSetOnly(name)
+				continue
 			}
 			if flag == "" {
 				return false, fmt.Errorf("property %q does not produce a flag name", name)
@@ -262,6 +299,12 @@ func ExpandJSONBodyFlagsWithPaths(spec runtime.CommandSpec, allowedPaths []strin
 	}
 	if _, err := collect(schema, "", true, 0); err != nil {
 		return nil, nil, err
+	}
+	if subset {
+		if len(out) == 0 {
+			return nil, nil, nil
+		}
+		return out, setOnly, nil
 	}
 	for _, pat := range allowedPaths {
 		if !matchedPatterns[pat] {

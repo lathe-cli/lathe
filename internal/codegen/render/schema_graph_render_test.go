@@ -246,3 +246,122 @@ func TestCollectWorkflowSchemaDefs_WrapperCollisionPreservesStepA(t *testing.T) 
 	testutil.Check(t, runtime.EqualSchemaGraphs(stepA.Operation.RequestBody.Schema, stepA.Operation.RequestBody.Defs, wfs[0].Steps[0].Operation.RequestBody.Schema, defs), "step A schema graph corrupted")
 	testutil.Check(t, runtime.EqualSchemaGraphs(stepB.Operation.RequestBody.Schema, stepB.Operation.RequestBody.Defs, wfs[0].Steps[1].Operation.RequestBody.Schema, defs), "step B schema graph corrupted")
 }
+
+func TestOverlayDefaultsCommands_BodyFlagsSubsetAndZeroMatchValidation(t *testing.T) {
+	specs := []runtime.CommandSpec{
+		{
+			Group: "VM", Use: "get-vms", Method: "POST", PathTpl: "/get-vms",
+			RequestBody: &runtime.RequestBody{
+				Required:  true,
+				MediaType: "application/json",
+				Schema: &runtime.SchemaSpec{
+					Type: "object",
+					Properties: map[string]*runtime.SchemaSpec{
+						"first": {Type: "integer"},
+						"where": {
+							Type: "object",
+							Properties: map[string]*runtime.SchemaSpec{
+								"id":   {Type: "string"},
+								"name": {Type: "string"},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			Group: "Storage", Use: "get-luns", Method: "POST", PathTpl: "/get-luns",
+			RequestBody: &runtime.RequestBody{
+				Required:  true,
+				MediaType: "application/json",
+				Schema: &runtime.SchemaSpec{
+					Type: "object",
+					Properties: map[string]*runtime.SchemaSpec{
+						"first": {Type: "integer"},
+						"where": {
+							Type: "object",
+							Properties: map[string]*runtime.SchemaSpec{
+								"id": {Type: "string"},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			Group: "VM", Use: "get-detail", Method: "POST", PathTpl: "/get-detail",
+			RequestBody: &runtime.RequestBody{
+				Required:  true,
+				MediaType: "application/json",
+				Schema: &runtime.SchemaSpec{
+					Type:       "object",
+					Properties: map[string]*runtime.SchemaSpec{"id": {Type: "string"}},
+				},
+			},
+		},
+	}
+
+	mod := overlay.Module{
+		Defaults: overlay.Defaults{
+			Commands: []overlay.CommandDefaultsOverride{{
+				MatchCommands: []string{"get-*"},
+				Mutation:      "read",
+				Body:          &overlay.BodyOverride{Flags: overlay.BodyFlagsPaths("first", "where.id", "where.name")},
+			}},
+		},
+	}
+	testutil.NoError(t, ValidateOverlayModule(specs, mod))
+	merged, err := MergeOverlayModule(specs, mod)
+	testutil.NoError(t, err)
+	testutil.Check(t, len(merged[0].Params) == 3, "get-vms params = %+v, want 3", merged[0].Params)
+	testutil.Check(t, len(merged[1].Params) == 2, "get-luns params = %+v, want 2", merged[1].Params)
+	testutil.Check(t, len(merged[2].Params) == 0, "get-detail params = %+v, want 0", merged[2].Params)
+
+	typoMod := overlay.Module{
+		Defaults: overlay.Defaults{
+			Commands: []overlay.CommandDefaultsOverride{{
+				MatchCommands: []string{"get-*"},
+				Body:          &overlay.BodyOverride{Flags: overlay.BodyFlagsPaths("first", "where.nmae")},
+			}},
+		},
+	}
+	err = ValidateOverlayModule(specs, typoMod)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "defaults.commands[0]") && strings.Contains(err.Error(), "where.nmae"), "typo defaults err = %v", err)
+
+	noMatchMod := overlay.Module{
+		Defaults: overlay.Defaults{
+			Commands: []overlay.CommandDefaultsOverride{{
+				MatchCommands: []string{"gte-*"},
+				Mutation:      "read",
+			}},
+		},
+	}
+	err = ValidateOverlayModule(specs, noMatchMod)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "match_commands matched no operations"), "no-match defaults err = %v", err)
+
+	demoteMod := overlay.Module{
+		Defaults: overlay.Defaults{
+			Commands: []overlay.CommandDefaultsOverride{{
+				MatchCommands: []string{"get-*"},
+				Body:          &overlay.BodyOverride{Flags: overlay.BodyFlagsPaths("first", "where.name")},
+			}},
+		},
+		Commands: map[string]overlay.Override{
+			"get-vms": {
+				Params: map[string]overlay.ParamOverride{
+					"first": {Flag: "where-name"},
+				},
+			},
+		},
+	}
+	err = ValidateOverlayModule(specs, demoteMod)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "where.name"), "demoted-only-match defaults err = %v", err)
+
+	strictCmdMod := overlay.Module{
+		Commands: map[string]overlay.Override{
+			"get-luns": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsPaths("first", "where.name")}},
+		},
+	}
+	err = ValidateOverlayModule(specs, strictCmdMod)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "where.name"), "strict per-command err = %v", err)
+}

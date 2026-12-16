@@ -1056,9 +1056,13 @@ Read `dry_run.flag` and other output control fields from the same command detail
 
 Opt in per command or through `defaults.commands` to turn a JSON object body into
 typed flags, or list exact dot-separated path patterns to promote only selected
-fields. For POST read-query endpoints with no required body fields, set
-`mutation: read` and `body.empty_object: true` so bare invocations send `{}` and
-omit `--wait`:
+fields. In `defaults.commands`, a path list promotes the matching subset that
+exists on each matched command (capped at 64 nested flags per command) and fails
+codegen only if a pattern matches no matched command across the rule. A
+per-command `commands.<name>.body.flags` list replaces any default list and
+requires every pattern to match on that command. For POST read-query endpoints
+with no required body fields, set `mutation: read` and `body.empty_object: true`
+so bare invocations send `{}` and omit `--wait`:
 
 ```yaml
 defaults:
@@ -1067,6 +1071,7 @@ defaults:
       mutation: read
       body:
         empty_object: true
+        flags: [first, skip, where.id, where.name]
 
 commands:
   get-vms:

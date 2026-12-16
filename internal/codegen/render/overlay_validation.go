@@ -46,7 +46,7 @@ func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) erro
 				return fmt.Errorf("command %q stream policy: %w", spec.Use, err)
 			}
 		}
-		effective := effectiveCommandDefaults(spec, mod.Defaults, legacyUses[i])
+		effective, _ := effectiveCommandDefaults(spec, mod.Defaults, legacyUses[i])
 		if ok {
 			if override.Ignore {
 				continue
@@ -54,7 +54,7 @@ func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) erro
 			effective = mergeCommandOverrideWithDefaults(effective, override)
 		}
 		explicitFlags := ok && override.Body != nil && override.Body.Flags.Set
-		if effective.Body != nil && effective.Body.Flags.Enabled && (explicitFlags || len(effective.Body.Flags.Paths) > 0) {
+		if explicitFlags && effective.Body != nil && effective.Body.Flags.Enabled {
 			if _, _, err := normalize.ExpandJSONBodyFlagsWithPaths(spec, effective.Body.Flags.Paths); err != nil {
 				return fmt.Errorf("command %q body.flags: %w", spec.Use, err)
 			}
@@ -216,6 +216,13 @@ func validateCommandDefaults(rules []overlay.CommandDefaultsOverride) error {
 		}
 		if rule.Body != nil && rule.Body.RuntimeSchema != nil {
 			return fmt.Errorf("defaults.commands[%d]: body.runtime_schema is only supported on individual commands", i)
+		}
+		if rule.Body != nil && rule.Body.Flags.Enabled {
+			for j, pat := range rule.Body.Flags.Paths {
+				if _, err := path.Match(strings.ReplaceAll(pat, ".", "/"), ""); err != nil {
+					return fmt.Errorf("defaults.commands[%d].body.flags[%d] %q: %w", i, j, pat, err)
+				}
+			}
 		}
 		if rule.Mutation == runtime.MutationWrite && rule.Body != nil && rule.Body.EmptyObject != nil && *rule.Body.EmptyObject {
 			return fmt.Errorf("defaults.commands[%d]: body.empty_object requires mutation: read", i)
