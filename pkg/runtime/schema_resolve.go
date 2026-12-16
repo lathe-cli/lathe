@@ -206,46 +206,62 @@ func attachInstanceDefs(root *SchemaSpec, defs map[string]*SchemaSpec, instance 
 		return root
 	}
 	active := map[string]*SchemaSpec{}
-	var walk func(node *SchemaSpec, val any, seenHere map[*SchemaSpec]bool)
-	walk = func(node *SchemaSpec, val any, seenHere map[*SchemaSpec]bool) {
-		if node == nil || seenHere[node] {
-			return
-		}
-		seenHere[node] = true
-		if node.Ref != "" {
-			if name := SchemaDefName(node.Ref); name != "" {
-				if target := merged[name]; target != nil {
-					active[name] = target
-					walk(target, val, seenHere)
+	var walk func(seeds []*SchemaSpec, val any)
+	walk = func(seeds []*SchemaSpec, val any) {
+		seenHere := map[*SchemaSpec]bool{}
+		expanded := make([]*SchemaSpec, 0, len(seeds))
+		queue := append([]*SchemaSpec(nil), seeds...)
+		for i := 0; i < len(queue); i++ {
+			node := queue[i]
+			if node == nil || seenHere[node] {
+				continue
+			}
+			seenHere[node] = true
+			expanded = append(expanded, node)
+			if node.Ref != "" {
+				if name := SchemaDefName(node.Ref); name != "" {
+					if target := merged[name]; target != nil {
+						active[name] = target
+						queue = append(queue, target)
+					}
 				}
 			}
-		}
-		for _, branch := range node.AnyOf {
-			walk(branch, val, seenHere)
-		}
-		for _, branch := range node.OneOf {
-			walk(branch, val, seenHere)
-		}
-		for _, branch := range node.AllOf {
-			walk(branch, val, seenHere)
+			queue = append(queue, node.AnyOf...)
+			queue = append(queue, node.OneOf...)
+			queue = append(queue, node.AllOf...)
 		}
 		if m, ok := val.(map[string]any); ok {
 			for k, childVal := range m {
-				if prop, hasProp := node.Properties[k]; hasProp {
-					walk(prop, childVal, map[*SchemaSpec]bool{})
+				var childSeeds []*SchemaSpec
+				for _, n := range expanded {
+					if prop, hasProp := n.Properties[k]; hasProp {
+						if prop != nil {
+							childSeeds = append(childSeeds, prop)
+						}
+					} else if n.AdditionalProperties != nil && n.AdditionalProperties.Schema != nil {
+						childSeeds = append(childSeeds, n.AdditionalProperties.Schema)
+					}
 				}
-				if node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil {
-					walk(node.AdditionalProperties.Schema, childVal, map[*SchemaSpec]bool{})
+				if len(childSeeds) > 0 {
+					walk(childSeeds, childVal)
 				}
 			}
 		}
-		if arr, ok := val.([]any); ok && node.Items != nil {
-			for _, elemVal := range arr {
-				walk(node.Items, elemVal, map[*SchemaSpec]bool{})
+		if arr, ok := val.([]any); ok && len(arr) > 0 {
+			var itemSeeds []*SchemaSpec
+			for _, n := range expanded {
+				if n.Items != nil {
+					itemSeeds = append(itemSeeds, n.Items)
+				}
+			}
+			if len(itemSeeds) > 0 {
+				for _, elemVal := range arr {
+					walk(itemSeeds, elemVal)
+				}
 			}
 		}
 	}
-	walk(root, instance, map[*SchemaSpec]bool{})
+	walk([]*SchemaSpec{root}, instance)
 	if len(active) == 0 {
 		if len(root.Defs) == 0 {
 			return root

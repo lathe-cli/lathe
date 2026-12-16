@@ -134,4 +134,90 @@ func TestValidateStaticBodySchema_InstanceScopedDefsFastColdValidation(t *testin
 	})
 	testutil.Require(t, err != nil, "expected type mismatch error on nested ref_1.ref_2.id")
 	testutil.Check(t, strings.Contains(err.Error(), "#/where/ref_1/ref_2/id"), "err = %v", err)
+
+	branchDefs := map[string]*SchemaSpec{
+		"Node": {
+			AnyOf: []*SchemaSpec{
+				{
+					Type: "object",
+					Properties: map[string]*SchemaSpec{
+						"next": {Ref: SchemaDefRef("Node")},
+						"leaf": {Type: "string"},
+					},
+					AdditionalProperties: &AdditionalPropertiesSpec{Allowed: true, Schema: &SchemaSpec{Ref: SchemaDefRef("Node")}},
+				},
+				{
+					Type: "object",
+					Properties: map[string]*SchemaSpec{
+						"next": {Ref: SchemaDefRef("Node")},
+						"leaf": {Type: "string"},
+					},
+				},
+			},
+		},
+	}
+	branchSpec := CommandSpec{
+		Group:       "Tree",
+		OperationID: "Walk",
+		Use:         "walk",
+		Method:      "POST",
+		PathTpl:     "/walk",
+		RequestBody: &RequestBody{
+			MediaType: "application/json",
+			Schema:    &SchemaSpec{Ref: SchemaDefRef("Node")},
+			Defs:      branchDefs,
+		},
+	}
+	nested := map[string]any{"leaf": 123}
+	for range 50 {
+		nested = map[string]any{"next": nested}
+	}
+	staticSchemaCache = sync.Map{}
+	attachStart := time.Now()
+	pruned := attachInstanceDefs(branchSpec.RequestBody.Schema, branchSpec.RequestBody.Defs, nested)
+	attachElapsed := time.Since(attachStart)
+	testutil.Check(t, attachElapsed < 50*time.Millisecond, "branching 50-level attachInstanceDefs took %v", attachElapsed)
+	testutil.Require(t, pruned != nil && pruned.Defs["Node"] != nil, "expected Node in pruned defs")
+
+	shallowNested := map[string]any{"leaf": 123}
+	for range 6 {
+		shallowNested = map[string]any{"next": shallowNested}
+	}
+	allOfDefs := map[string]*SchemaSpec{
+		"Node": {
+			AllOf: []*SchemaSpec{
+				{
+					Type: "object",
+					Properties: map[string]*SchemaSpec{
+						"next": {Ref: SchemaDefRef("Node")},
+						"leaf": {Type: "string"},
+					},
+				},
+				{
+					Type: "object",
+					Properties: map[string]*SchemaSpec{
+						"next": {Ref: SchemaDefRef("Node")},
+					},
+					AdditionalProperties: &AdditionalPropertiesSpec{Allowed: true, Schema: &SchemaSpec{Ref: SchemaDefRef("Node")}},
+				},
+			},
+		},
+	}
+	allOfSpec := CommandSpec{
+		Group:       "Tree",
+		OperationID: "WalkAllOf",
+		Use:         "walk-allof",
+		Method:      "POST",
+		PathTpl:     "/walk-allof",
+		RequestBody: &RequestBody{
+			MediaType: "application/json",
+			Schema:    &SchemaSpec{Ref: SchemaDefRef("Node")},
+			Defs:      allOfDefs,
+		},
+	}
+	branchStart := time.Now()
+	err = validateStaticBodySchema(allOfSpec, shallowNested)
+	branchElapsed := time.Since(branchStart)
+	testutil.Check(t, branchElapsed < 200*time.Millisecond, "branching allOf validation took %v", branchElapsed)
+	testutil.Require(t, err != nil, "expected leaf type error at depth 6")
 }
