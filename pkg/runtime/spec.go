@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const SchemaVersion = 28
+const SchemaVersion = 29
 
 type CommandSpec struct {
 	Group             string
@@ -130,6 +130,8 @@ type SchemaSpec struct {
 	Nullable             bool                      `json:"nullable,omitempty"`
 	Enum                 []string                  `json:"enum,omitempty"`
 	Properties           map[string]*SchemaSpec    `json:"properties,omitempty"`
+	PatternProperties    map[string]*SchemaSpec    `json:"patternProperties,omitempty"`
+	Not                  *SchemaSpec               `json:"not,omitempty"`
 	Required             []string                  `json:"required,omitempty"`
 	Items                *SchemaSpec               `json:"items,omitempty"`
 	AnyOf                []*SchemaSpec             `json:"anyOf,omitempty"`
@@ -266,17 +268,18 @@ type KnownError struct {
 }
 
 type WorkflowSpec struct {
-	Use        string
-	Aliases    []string
-	Short      string
-	Long       string
-	Example    string
-	Hidden     bool
-	Deprecated bool
-	Params     []ParamSpec
-	Steps      []WorkflowStepSpec
-	OutputFrom string
-	Output     OutputHints
+	Use         string
+	Aliases     []string
+	Short       string
+	Long        string
+	Example     string
+	Hidden      bool
+	Deprecated  bool
+	Params      []ParamSpec
+	Steps       []WorkflowStepSpec
+	OutputFrom  string
+	OutputSteps []string
+	Output      OutputHints
 }
 
 type WorkflowStepSpec struct {

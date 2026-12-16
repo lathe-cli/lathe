@@ -163,6 +163,7 @@ func TestBuildWorkflows_StopsOnFailedStep(t *testing.T) {
 			{ID: "second", Operation: publicGetSpec("second", "/second")},
 			{ID: "third", Operation: publicGetSpec("third", "/third")},
 		},
+		OutputSteps: []string{"first", "second"},
 	}}))
 	root.SetArgs([]string{"--hostname", srv.URL, "doctor"})
 	err := root.Execute()
@@ -210,6 +211,7 @@ func TestBuildWorkflows_StopsOnPausedStream(t *testing.T) {
 			{ID: "wait", Operation: CommandSpec{Method: "GET", PathTpl: "/pause", Security: &SecurityHint{Public: true}, Output: OutputHints{Streaming: streaming}}},
 			{ID: "after", Operation: publicGetSpec("after", "/after")},
 		},
+		OutputSteps: []string{"wait", "after"},
 	}}))
 	root.SetArgs([]string{"--hostname", srv.URL, "deploy"})
 	testutil.NoError(t, root.Execute())
@@ -298,4 +300,64 @@ func TestBuildWorkflowsAcceptsInputAlias(t *testing.T) {
 	if strings.TrimSpace(out.String()) != `"hello"` {
 		t.Fatalf("output = %q", out.String())
 	}
+}
+
+func TestWorkflowOutputSteps(t *testing.T) {
+	isolateRuntime(t)
+	responses := map[string]string{
+		"/count":    "9007199254740993",
+		"/items":    `[true,"ok"]`,
+		"/info":     `{"ready":true}`,
+		"/none":     "null",
+		"/internal": `{"internal":true}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/empty" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		body, ok := responses[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	spec := WorkflowSpec{Use: "report", OutputSteps: []string{"items", "empty", "none", "skipped", "count", "info"}}
+	for _, id := range []string{"internal", "count", "items", "info", "none", "empty"} {
+		spec.Steps = append(spec.Steps, WorkflowStepSpec{ID: id, Operation: publicGetSpec(id, "/"+id)})
+	}
+	spec.Steps = append(spec.Steps, WorkflowStepSpec{
+		ID: "skipped", Operation: publicGetSpec("skipped", "/skipped"),
+		When: []WorkflowCondition{{Value: "no", Operator: "in", Values: []string{"yes"}}},
+	})
+	var stdout bytes.Buffer
+	root := newWorkflowRoot(&stdout)
+	testutil.NoError(t, BuildWorkflows(root, []WorkflowSpec{spec}))
+	entry, found := FindCatalogCommand(root, []string{"report"}, CatalogOptions{})
+	testutil.Require(t, found && entry.Workflow != nil, "workflow is missing from the catalog")
+	data, err := json.Marshal(entry.Workflow)
+	testutil.NoError(t, err)
+	var catalog struct {
+		OutputSteps []string `json:"output_steps"`
+	}
+	testutil.NoError(t, json.Unmarshal(data, &catalog))
+	testutil.Require(t, reflect.DeepEqual(catalog.OutputSteps, spec.OutputSteps), "workflow = %s", data)
+	root.SetArgs([]string{"--hostname", srv.URL, "report", "--output", "json"})
+	testutil.NoError(t, root.Execute())
+	var got map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	decoder.UseNumber()
+	testutil.NoError(t, decoder.Decode(&got))
+	want := map[string]any{
+		"items": []any{true, "ok"},
+		"count": json.Number("9007199254740993"),
+		"info":  map[string]any{"ready": true},
+		"empty": nil,
+		"none":  nil,
+	}
+	testutil.Require(t, reflect.DeepEqual(got, want), "output = %s", stdout.String())
 }

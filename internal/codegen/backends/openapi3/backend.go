@@ -26,6 +26,7 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 			allowedOperationIDs[operationID] = true
 		}
 	}
+	documents := newSchemaDocuments(syncDir, src.OpenAPI3.SchemaRefs)
 	var diags, deferred diagnostic.Collection
 	for index, rel := range src.OpenAPI3.Files {
 		p := filepath.Join(syncDir, rel)
@@ -38,7 +39,7 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 		if len(readDiags) != 0 {
 			continue
 		}
-		doc, parseDiags, skipped := parseDocument(root, src.OpenAPI3.Expose)
+		doc, parseDiags, skipped := parseDocument(root, src.OpenAPI3.Expose, documents)
 		diags = append(diags, parseDiags...)
 		deferred = append(deferred, skipped...)
 		if len(parseDiags) != 0 {

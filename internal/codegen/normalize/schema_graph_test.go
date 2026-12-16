@@ -138,3 +138,22 @@ func TestExpandJSONBodyFlags_NeverCapsTopLevelScalars(t *testing.T) {
 	testutil.Check(t, topCount == 70, "top-level scalar count = %d, want 70", topCount)
 	testutil.Check(t, nestedCount == 60, "nested count = %d, want 60", nestedCount)
 }
+
+func TestCompilePatternAndNotGraph(t *testing.T) {
+	ref := func(name string) *rawir.RawSchema { return &rawir.RawSchema{Ref: rawir.RefPrefix + name} }
+	defs := map[string]*rawir.RawSchema{
+		"Root": {PatternProperties: map[string]*rawir.RawSchema{"^/": ref("Path")}},
+		"Path": {Not: ref("Root")},
+		"Base": {Type: "object"},
+	}
+	for _, request := range []bool{true, false} {
+		builder := newSchemaGraphBuilder(defs, request)
+		for _, sibling := range []*rawir.RawSchema{defs["Root"], defs["Path"]} {
+			s := *sibling
+			s.Ref = rawir.RefPrefix + "Base"
+			compiled := builder.compile(&s)
+			testutil.Require(t, len(compiled.AllOf) == 2 && schemaUsesDefs(compiled.AllOf[1]), "lost a reference sibling: %+v", compiled)
+		}
+		testutil.Require(t, len(builder.defs) == 3 && builder.defs["Root"].PatternProperties["^/"].Ref == runtime.SchemaDefRef("Path") && builder.defs["Path"].Not.Ref == runtime.SchemaDefRef("Root"), "incomplete graph: %+v", builder.defs)
+	}
+}

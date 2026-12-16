@@ -14,8 +14,9 @@ import (
 type referenceResolver struct {
 	root      *document.Node
 	diags     diagnostic.Collection
-	reachable map[string]bool
-	visited   map[*document.Node]bool
+	documents *schemaDocuments
+	names     map[schemaTarget]string
+	reachable map[string]*document.Node
 }
 
 func referenceName(ref, kind string) (string, error) {
@@ -27,7 +28,10 @@ func referenceName(ref, kind string) (string, error) {
 	if len(parts) != 4 || parts[0] != "" || parts[1] != "components" || parts[2] != kind || parts[3] == "" {
 		return "", fmt.Errorf("unsupported %s reference: use a local #/components/%s/... reference", kind, kind)
 	}
-	name := parts[3]
+	return pointerName(parts[3], kind)
+}
+
+func pointerName(name, kind string) (string, error) {
 	for i := 0; i < len(name); i++ {
 		if name[i] == '~' {
 			if i+1 == len(name) || name[i+1] != '0' && name[i+1] != '1' {
@@ -140,7 +144,9 @@ func (r *referenceResolver) parameters(n *document.Node) *document.Node {
 				}
 				r.diags.Add(position, "parameter requires a header, query, path, or cookie location")
 			}
-			r.schema(resolved.Get("schema"), map[string]bool{})
+			if schema := resolved.Get("schema"); schema != nil {
+				resolved.Fields()["schema"] = r.schema(schema, "", nil)
+			}
 		}
 		items[i] = resolved
 	}
@@ -148,7 +154,18 @@ func (r *referenceResolver) parameters(n *document.Node) *document.Node {
 }
 
 func (r *referenceResolver) content(n *document.Node) {
-	for _, name := range slices.Sorted(maps.Keys(n.Get("content").Fields())) {
-		r.schema(n.Get("content", name, "schema"), map[string]bool{})
+	content := n.Get("content")
+	if content.Fields() == nil {
+		return
 	}
+	media := maps.Clone(content.Fields())
+	for _, name := range slices.Sorted(maps.Keys(media)) {
+		item := media[name]
+		if schema := item.Get("schema"); schema != nil {
+			fields := maps.Clone(item.Fields())
+			fields["schema"] = r.schema(schema, "", nil)
+			media[name] = item.WithFields(fields)
+		}
+	}
+	n.Fields()["content"] = content.WithFields(media)
 }

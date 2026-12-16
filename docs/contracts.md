@@ -10,7 +10,7 @@ internals. The defining constants and structs in code remain authoritative.
 `runtime.CommandSpec` literals to the runtime that executes them.
 `runtime.AssertSchema` checks the version when generated modules mount and
 fails with a regeneration instruction on mismatch. The check requires exact equality,
-not a minimum version. The current generated schema is 28.
+not a minimum version. The current generated schema is 29.
 
 Across `v1.x`, `pkg/**` follows SemVer 2.0.0. Generated mount code is pinned
 to `runtime.SchemaVersion`. After a schema bump, run `lathe codegen` and rebuild
@@ -22,6 +22,22 @@ Bump it when a generated command or mount contract changes in a way that
 requires regeneration. Reserved parameter flag renames change flag values in
 existing fields. They do not change the generated code schema or the catalog
 schema. Regenerate and rebuild generated CLIs to use the new flag names.
+
+## Mapped schemas and workflow output
+
+SchemaVersion 29 adds `SchemaSpec.PatternProperties`, `SchemaSpec.Not`, and
+`WorkflowSpec.OutputSteps`. Regenerate all modules and workflows before you
+build the CLI. Codegen resolves mapped OpenAPI 3 schemas into local definitions.
+
+CatalogSchemaVersion 36 preserves `patternProperties` and `not` in body schemas.
+Their references use the same `#/$defs/<Name>` form as other schema references.
+Static body validation still excludes `oneOf`, `patternProperties`, and `not`.
+Path checks for `--set` and `--set-str` follow matching patterns separately.
+
+For workflows, `workflow.output_steps` lists the selected step IDs in declaration
+order within `output.steps`. Each ID must name an existing step and appear only
+once. A workflow cannot declare both `output_steps` and `output_from`.
+The `workflow_contract` check in `__lathe verify` enforces these rules.
 
 ## Shared schema graphs and query ergonomics
 
@@ -164,7 +180,7 @@ reference filenames or subdirectories.
 ## Capability contract
 
 The runtime catalog is the agent-facing capability contract. Its version is
-`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 35.
+`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 36.
 The `error` and `__lathe verify` JSON envelopes are versioned independently.
 They are not catalog surfaces, and a catalog version does not version them.
 Agents must read
@@ -479,6 +495,8 @@ It adds no `null`, `{}`, or newline. Stream collection also skips an HTTP 204 bo
 Nonempty JSON values such as `null`, `{}`, and `[]` retain their normal rendering.
 A workflow does not print individual step responses. Its completion summary remains available.
 An explicit `output_from` that selects an empty step retains the JSON `null` value.
+After all steps finish, `output_steps` returns one object keyed by the selected IDs.
+An empty response produces `null`. Skipped steps and unselected steps have no key.
 
 ## Structured errors
 
@@ -631,11 +649,12 @@ chains resolve within each input document before documents are merged.
 Referenced objects produce the same command metadata as inline declarations.
 Inline Path Item fields replace fields from a referenced Path Item, and
 operation parameters override inherited path-level parameters by name and
-location. Missing or invalid targets, cycles, and external references fail
-generation for exposed operations with source file, line, and column diagnostics
-when source nodes are available. Excluded operations and unused components do
-not trigger reference resolution. An overlay `ignore` cannot suppress an
-unresolved reference. Exclude the operation through `expose`.
+location. Only schema references can target files in `openapi3.schema_refs`.
+Codegen reads each mapped root or `#/definitions/<name>` from the sync cache.
+Missing or invalid targets, unmapped references, and alias cycles stop generation
+for exposed operations. Diagnostics include the file, line, and column when available.
+Excluded operations and unused components do not trigger reference resolution.
+An overlay `ignore` cannot suppress an unresolved reference. Exclude the operation through `expose`.
 
 OpenAPI 3 tag exposure and group mapping are codegen-only policies. Exposure
 matches any original operation tag and takes the union with explicit operation

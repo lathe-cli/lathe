@@ -20,6 +20,8 @@ type schemaNode struct {
 	Nullable             bool                        `json:"nullable,omitempty" yaml:"nullable,omitempty"`
 	ReadOnly             bool                        `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
 	Properties           map[string]*schemaNode      `json:"properties,omitempty" yaml:"properties,omitempty"`
+	PatternProperties    map[string]*schemaNode      `json:"patternProperties,omitempty" yaml:"patternProperties,omitempty"`
+	Not                  *schemaNode                 `json:"not,omitempty" yaml:"not,omitempty"`
 	Required             []string                    `json:"required,omitempty" yaml:"required,omitempty"`
 	Items                *schemaNode                 `json:"items,omitempty" yaml:"items,omitempty"`
 	AnyOf                []*schemaNode               `json:"anyOf,omitempty" yaml:"anyOf,omitempty"`
@@ -151,6 +153,13 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 			out.Properties[k] = convertSchema(v)
 		}
 	}
+	if len(s.PatternProperties) > 0 {
+		out.PatternProperties = make(map[string]*rawir.RawSchema, len(s.PatternProperties))
+		for pattern, child := range s.PatternProperties {
+			out.PatternProperties[pattern] = convertSchema(child)
+		}
+	}
+	out.Not = convertSchema(s.Not)
 	if len(s.Required) > 0 {
 		out.Required = append([]string(nil), s.Required...)
 	}
@@ -170,7 +179,7 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 }
 
 func nullableAlternative(schema *schemaNode, options []*schemaNode) (*schemaNode, bool) {
-	if len(options) != 2 || schema.Ref != "" || schema.Type.Value != "" || schema.Format != "" || len(schema.Properties) > 0 || len(schema.Required) > 0 || schema.Items != nil || schema.AdditionalProperties != nil {
+	if len(options) != 2 || schema.Ref != "" || schema.Type.Value != "" || schema.Format != "" || len(schema.Properties) > 0 || len(schema.PatternProperties) > 0 || schema.Not != nil || len(schema.Required) > 0 || schema.Items != nil || schema.AdditionalProperties != nil {
 		return nil, false
 	}
 	if isNullSchema(options[0]) {

@@ -70,9 +70,10 @@ type ProtoDependency struct {
 }
 
 type OpenAPI3Config struct {
-	Files     []string          `yaml:"files"`
-	Expose    *OpenAPIExpose    `yaml:"expose,omitempty"`
-	TagGroups map[string]string `yaml:"tag_groups,omitempty"`
+	Files      []string          `yaml:"files"`
+	SchemaRefs map[string]string `yaml:"schema_refs,omitempty"`
+	Expose     *OpenAPIExpose    `yaml:"expose,omitempty"`
+	TagGroups  map[string]string `yaml:"tag_groups,omitempty"`
 }
 
 type OpenAPIExpose struct {
@@ -104,7 +105,8 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s declares no sources", path)
 	}
 	baseDir := filepath.Dir(path)
-	for name, src := range cfg.Sources {
+	for _, name := range slices.Sorted(maps.Keys(cfg.Sources)) {
+		src := cfg.Sources[name]
 		if err := validateSourceID(name); err != nil {
 			return nil, err
 		}

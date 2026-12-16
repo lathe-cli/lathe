@@ -4,62 +4,74 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/backends/document"
 )
 
-func (r *referenceResolver) schema(n *document.Node, chain map[string]bool) {
+func (r *referenceResolver) schema(n *document.Node, file string, aliases map[string]bool) *document.Node {
 	if n.Null() {
-		return
+		return n
 	}
 	if n.Fields() == nil {
 		r.diags.Add(n.Position, "schema requires an object")
-		return
+		return n
 	}
-	ref := n.Get("$ref")
-	if !ref.Null() {
-		name, err := referenceName(ref.Text(), "schemas")
-		if err != nil {
+	if file != "" && n != r.documents.roots[file] && (n.Get("id") != nil || n.Get("$id") != nil) {
+		r.diags.Add(n.Position, "mapped schemas cannot change the base URI with a nested id or $id")
+	}
+	fields := maps.Clone(n.Fields())
+	if ref := n.Get("$ref"); ref != nil {
+		value, ok := ref.Value.(string)
+		if !ok {
+			r.diags.Add(ref.Position, "schema reference must be a string")
+		} else if name, target, origin, err := r.schemaTarget(value, file); err != nil {
 			r.diags.Add(ref.Position, "%v", err)
-		} else if chain[name] {
-			r.diags.Add(ref.Position, "cyclic schema reference %q", ref.Text())
-			return
+		} else if aliases[name] {
+			r.diags.Add(ref.Position, "cyclic schema reference")
 		} else {
-			target := r.root.Get("components", "schemas", name)
-			if target.Null() || target.Fields() == nil {
-				r.diags.Add(ref.Position, "schema reference %q has no valid object target", ref.Text())
-			} else {
-				if r.visited[n] {
-					return
+			fields["$ref"] = &document.Node{Position: ref.Position, Value: schemaReference(name)}
+			if r.reachable[name] == nil {
+				r.reachable[name] = target
+				if aliases == nil {
+					aliases = map[string]bool{}
 				}
-				r.visited[n] = true
-				r.reachable[name] = true
-				next := maps.Clone(chain)
-				next[name] = true
-				r.schema(target, next)
+				aliases[name] = true
+				r.reachable[name] = r.schema(target, origin, aliases)
 			}
 		}
-	} else {
-		if r.visited[n] {
-			return
+	}
+	for _, key := range []string{"properties", "patternProperties"} {
+		if children := n.Get(key); children.Fields() != nil {
+			props := maps.Clone(children.Fields())
+			for _, name := range slices.Sorted(maps.Keys(props)) {
+				if key == "patternProperties" {
+					if _, err := regexp.Compile(name); err != nil {
+						r.diags.Add(children.Position, "patternProperties requires valid Go regular expressions")
+					}
+				}
+				props[name] = r.schema(props[name], file, nil)
+			}
+			fields[key] = children.WithFields(props)
 		}
-		r.visited[n] = true
 	}
-	for _, name := range slices.Sorted(maps.Keys(n.Get("properties").Fields())) {
-		r.schema(n.Get("properties", name), map[string]bool{})
-	}
-	r.schema(n.Get("items"), map[string]bool{})
-	additional := n.Get("additionalProperties")
-	if additional.Fields() != nil {
-		r.schema(additional, map[string]bool{})
+	for _, key := range []string{"items", "not", "additionalProperties"} {
+		if child := n.Get(key); child != nil && (key != "additionalProperties" || child.Fields() != nil) {
+			fields[key] = r.schema(child, file, nil)
+		}
 	}
 	for _, key := range []string{"allOf", "anyOf", "oneOf"} {
-		for _, child := range n.Get(key).Items() {
-			r.schema(child, chain)
+		if children := n.Get(key); children.Items() != nil {
+			items := slices.Clone(children.Items())
+			for i, child := range items {
+				items[i] = r.schema(child, file, nil)
+			}
+			fields[key] = &document.Node{Position: children.Position, Value: items}
 		}
 	}
+	return n.WithFields(fields)
 }
 
 func schemaReference(name string) string {
@@ -138,6 +150,10 @@ func walkSchema(s *schemaNode, visit func(*schemaNode)) {
 	for _, child := range s.Properties {
 		walkSchema(child, visit)
 	}
+	for _, child := range s.PatternProperties {
+		walkSchema(child, visit)
+	}
+	walkSchema(s.Not, visit)
 	walkSchema(s.Items, visit)
 	if s.AdditionalProperties != nil {
 		walkSchema(s.AdditionalProperties.Schema, visit)

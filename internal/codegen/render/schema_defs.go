@@ -79,7 +79,12 @@ func schemaReferencesDefs(node *runtime.SchemaSpec) bool {
 			return true
 		}
 	}
-	if schemaReferencesDefs(node.Items) {
+	for _, prop := range node.PatternProperties {
+		if schemaReferencesDefs(prop) {
+			return true
+		}
+	}
+	if schemaReferencesDefs(node.Not) || schemaReferencesDefs(node.Items) {
 		return true
 	}
 	for _, b := range node.AnyOf {

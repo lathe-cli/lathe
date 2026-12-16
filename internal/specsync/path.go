@@ -9,6 +9,21 @@ import (
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 )
 
+func RegularFilePath(root, rel string) (string, error) {
+	full, err := safeJoin(root, rel)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(full)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("source is not a regular file: %s", full)
+	}
+	return full, nil
+}
+
 func safeJoin(root, rel string) (string, error) {
 	if err := sourceconfig.ValidateRelPath("source path", rel); err != nil {
 		return "", err

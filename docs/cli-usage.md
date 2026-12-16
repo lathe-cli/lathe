@@ -471,8 +471,9 @@ unless `--yes` is passed.
 ### Workflows
 
 `workflow.commands` compiles API-only multi-step commands into the generated
-binary. Its DSL, failure model, conditional execution, and limits are owned by
-[Workflow commands](workflow.md).
+binary. Use `output.from` to return one value or `output.steps` to return an
+object keyed by step ID. See [Workflow commands](workflow.md) for examples,
+conditions, and error handling.
 
 ## `specs/sources.yaml`
 
@@ -484,6 +485,8 @@ sources:
     backend: openapi3
     openapi3:
       files: [openapi.yaml]
+      schema_refs:
+        https://schemas.example.org/users.json: schemas/users.json
       expose:
         operation_ids: [Users_List, Users_Get, Users_Create]
 
@@ -524,12 +527,29 @@ sources:
 | `base_path` | Optional source-level path override for `swagger` and `openapi3`. |
 | `swagger.files` | Swagger 2.0 JSON files. |
 | `openapi3.files` | OpenAPI 3.x JSON or YAML files. |
+| `openapi3.schema_refs` | Optional map from exact HTTPS URLs to schema files in the same source. |
 | `openapi3.expose.operation_ids` | Optional exact allowlist; every configured ID must match exactly once. |
 | `openapi3.expose.tags` | Optional exact tag allowlist; every configured tag must match at least one operation. |
 | `openapi3.tag_groups` | Optional mapping from original first tags to CLI group names, applied after command names are derived. |
 | `proto.entries` | Entry files whose annotated RPCs may become commands. Imported dependencies never add commands. |
 | `proto.dependencies` | Explicitly staged immutable Buf, Go module, or Git dependencies. |
 | `graphql.expose` | Required query/mutation allow policy; GraphQL has no implicit expose-all mode. |
+
+In the example above, `lathe specsync` copies `schemas/users.json` and
+`openapi.yaml` from the same revision. Several URLs can name the same file.
+Lathe copies it once. Only files in `openapi3.files` supply operations.
+
+Use an absolute HTTPS URL without user information, a query, or a fragment.
+Use a relative path with forward slashes and no empty, `.`, or `..` segments.
+Keep schema files separate from `openapi3.files` and `sync-state.yaml`.
+Lathe rejects symlinks. After you change the map, run `lathe bootstrap`.
+
+A schema can reference `https://schemas.example.org/users.json` or
+`https://schemas.example.org/users.json#/definitions/User`. Inside that file,
+`#` selects the root and `#/definitions/User` selects the draft-04 definition.
+Use JSON Pointer escapes `~0` for `~` and `~1` for `/` in names.
+Codegen reads these schemas only from the sync cache. It rejects relative file
+references, unmapped URLs, and nested `id` or `$id` declarations.
 
 OpenAPI 3 exposure takes the union of `tags` and `operation_ids`. A tag matches
 any tag on an operation, with case-sensitive comparison. Each operation is
@@ -1015,9 +1035,10 @@ fields from the referenced Path Item. Operation-level parameters override
 path-level parameters with the same name and location.
 Each input document resolves references against its own components before
 documents are merged. Reference chains and JSON Pointer escapes are supported.
-Missing targets, cycles, invalid targets, and external references fail generation
-for exposed operations. Unused components and excluded operations are not resolved.
-Reference resolution does not fetch remote documents or read other files.
+Only schema references can use `openapi3.schema_refs`. The other references
+above must stay local. Missing or invalid targets and alias cycles stop
+generation for exposed operations. Recursive schemas can reference themselves
+through child schemas. Lathe skips unused components and excluded operations.
 If a Path Item reference fails and none of its available operations match the
 selectors, generation omits that path. Failed selectors include the deferred
 reference errors.
@@ -1137,10 +1158,13 @@ This is structural validation of the compiled subset, not full JSON Schema or
 OpenAPI validation. Compiled `$defs`/`$ref` graphs (including recursive graphs)
 and structural `anyOf` unions are validated locally. For `--set` and `--set-str`
 assignments on commands with a compiled static schema (without `runtime_schema`),
-Lathe also verifies that each path segment exists in the compiled schema graph
-unless the enclosing object is open (`additionalProperties: true`, a map schema,
-or an object with no declared properties). Use `--file` when a REST API adds a
-field before you regenerate the CLI. On templated GraphQL commands, compiled
+Lathe follows named properties and keys that match `patternProperties`.
+For example, `^/` matches `/pets` in `--set-str 'paths./pets.summary=Pets'`.
+Use Go regular expressions for these patterns. The same keys work with
+`commands show` and `--body-path`. For other keys, Lathe follows the
+`additionalProperties` schema or accepts any path if the object is open.
+Use `--file` when a REST API adds a field before you regenerate the CLI.
+On templated GraphQL commands, compiled
 `variables` roots and `InputObject` types reject unknown fields across both
 `--set` and `--file`, while custom GraphQL scalars remain unconstrained. Enum,
 format, `oneOf`, REST `--file` `additionalProperties`, and unresolved references

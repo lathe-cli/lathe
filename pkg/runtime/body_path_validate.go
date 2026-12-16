@@ -10,6 +10,7 @@ import (
 type setSchemaBranch struct {
 	open             bool
 	props            map[string]*SchemaSpec
+	patterns         []map[string]*SchemaSpec
 	additionalSchema *SchemaSpec
 	items            *SchemaSpec
 }
@@ -85,12 +86,16 @@ func validateSchemaSegments(spec CommandSpec, segments []pathSegment, rawPath st
 		hasArray := false
 		known := map[string]bool{}
 		for _, b := range branches {
-			if b.open {
+			before := len(next)
+			for _, patterns := range b.patterns {
+				next = appendMatchingPatterns(next, patterns, seg.key)
+			}
+			if b.open && len(next) == before {
 				return nil
 			}
 			if prop := b.props[seg.key]; prop != nil {
 				next = append(next, prop)
-			} else if b.additionalSchema != nil {
+			} else if len(next) == before && b.additionalSchema != nil {
 				next = append(next, b.additionalSchema)
 			}
 			for k := range b.props {
@@ -224,6 +229,10 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 				}
 			}
 		}
+		if len(s.PatternProperties) > 0 {
+			hasConstraint = true
+			merged.patterns = append(merged.patterns, s.PatternProperties)
+		}
 		if s.AdditionalProperties != nil {
 			if s.AdditionalProperties.Schema != nil {
 				hasConstraint = true
@@ -254,23 +263,20 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 }
 
 func leafSetBranch(s *SchemaSpec) setSchemaBranch {
+	branch := setSchemaBranch{props: s.Properties}
+	if len(s.PatternProperties) > 0 {
+		branch.patterns = []map[string]*SchemaSpec{s.PatternProperties}
+	}
 	if s.AdditionalProperties != nil {
-		if s.AdditionalProperties.Schema != nil {
-			return setSchemaBranch{
-				props:            s.Properties,
-				additionalSchema: s.AdditionalProperties.Schema,
-			}
-		}
-		if s.AdditionalProperties.Allowed {
-			return setSchemaBranch{open: true}
-		}
-		return setSchemaBranch{props: s.Properties}
+		branch.additionalSchema = s.AdditionalProperties.Schema
+		branch.open = s.AdditionalProperties.Allowed && branch.additionalSchema == nil
+		return branch
 	}
 	if s.Type == "array" && s.Items != nil {
 		return setSchemaBranch{items: s.Items}
 	}
-	if len(s.Properties) > 0 {
-		return setSchemaBranch{props: s.Properties}
+	if len(s.Properties) > 0 || len(s.PatternProperties) > 0 {
+		return branch
 	}
 	if s.Type == "" || s.Type == "object" {
 		return setSchemaBranch{open: true}

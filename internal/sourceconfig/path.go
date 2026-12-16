@@ -4,9 +4,24 @@ import (
 	"fmt"
 	"go/token"
 	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
+
+const SyncStateFile = "sync-state.yaml"
+
+func validateSchemaPath(value string) error {
+	if ValidateRelPath("openapi3.schema_refs", value) != nil || path.Clean(value) != value || value == "." ||
+		strings.ContainsAny(value, `\:`) || strings.ContainsFunc(value, unicode.IsControl) {
+		return fmt.Errorf("openapi3.schema_refs requires canonical relative file paths with forward slashes")
+	}
+	if first, _, _ := strings.Cut(value, "/"); strings.EqualFold(first, SyncStateFile) {
+		return fmt.Errorf("openapi3.schema_refs uses a reserved path for the sync state")
+	}
+	return nil
+}
 
 func validateSourceID(name string) error {
 	if err := ValidateRelPath("source ID", name); err != nil {

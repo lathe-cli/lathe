@@ -92,25 +92,28 @@ func sensitiveSchemaPathVisited(schema *SchemaSpec, defs map[string]*SchemaSpec,
 	if segment.key == "" && segment.idx >= 0 {
 		return sensitiveSchemaItemsVisited(schema, defs, path[1:], map[string]bool{})
 	}
-	property := schema.Properties[segment.key]
-	if property == nil && schema.AdditionalProperties != nil {
-		property = schema.AdditionalProperties.Schema
+	properties := matchingSchemaProperties(schema, segment.key)
+	if len(properties) == 0 && schema.AdditionalProperties != nil && schema.AdditionalProperties.Schema != nil {
+		properties = append(properties, schema.AdditionalProperties.Schema)
 	}
-	if property == nil {
-		return false
+	for _, property := range properties {
+		resolvedProp := resolveSchema(property, defs)
+		propFormat := property.Format
+		if propFormat == "" && resolvedProp != nil {
+			propFormat = resolvedProp.Format
+		}
+		if isSensitiveStringParam(ParamSpec{Name: segment.key, GoType: "string", Format: propFormat}) {
+			return true
+		}
+		if segment.idx >= 0 {
+			if sensitiveSchemaItemsVisited(property, defs, path[1:], map[string]bool{}) {
+				return true
+			}
+		} else if sensitiveSchemaPathVisited(property, defs, path[1:], map[string]bool{}) {
+			return true
+		}
 	}
-	resolvedProp := resolveSchema(property, defs)
-	propFormat := property.Format
-	if propFormat == "" && resolvedProp != nil {
-		propFormat = resolvedProp.Format
-	}
-	if isSensitiveStringParam(ParamSpec{Name: segment.key, GoType: "string", Format: propFormat}) {
-		return true
-	}
-	if segment.idx >= 0 {
-		return sensitiveSchemaItemsVisited(property, defs, path[1:], map[string]bool{})
-	}
-	return sensitiveSchemaPathVisited(property, defs, path[1:], map[string]bool{})
+	return false
 }
 
 func sensitiveSchemaItemsVisited(schema *SchemaSpec, defs map[string]*SchemaSpec, path []pathSegment, seen map[string]bool) bool {
