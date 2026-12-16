@@ -1,7 +1,7 @@
 [English](README.md) | [中文](README_zh.md)
 
 <p align="center">
-  <img src="docs/images/lathe-logo.png" alt="Lathe logo" width="180">
+  <img src="docs/images/lathe-logo.svg" alt="Lathe logo" width="180">
 </p>
 
 # lathe
