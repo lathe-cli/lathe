@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const StateFile = "sync-state.yaml"
+const StateFile = sourceconfig.SyncStateFile
 
 const (
 	SourceKindGit   = "git"
@@ -83,6 +83,13 @@ func VerifyState(syncDir string, src *sourceconfig.Source) error {
 	}
 	if wantKind == SourceKindGit && s.ResolvedSHA == "" {
 		return fmt.Errorf("source %q: sync-state missing resolved_sha (re-run `lathe specsync`)", src.Name)
+	}
+	if src.Backend == sourceconfig.BackendOpenAPI3 && src.OpenAPI3 != nil {
+		for _, rel := range schemaRefFiles(src.OpenAPI3) {
+			if _, err := RegularFilePath(syncDir, rel); err != nil {
+				return fmt.Errorf("source %q: invalid openapi3.schema_refs file (re-run `lathe specsync`): %w", src.Name, err)
+			}
+		}
 	}
 	return nil
 }

@@ -329,3 +329,24 @@ func TestVerifyBodyControlCollision(t *testing.T) {
 		t.Fatal("verify accepted an unbound body control masked by a business --file")
 	}
 }
+
+func TestVerifyWorkflowOutputSteps(t *testing.T) {
+	wf := &runtime.CatalogWorkflow{
+		DSL:         "lathe.workflow.v1",
+		Steps:       []runtime.CatalogWorkflowStep{{ID: "check", HTTP: runtime.CatalogHTTP{Method: "GET", PathTemplate: "/check"}}},
+		OutputSteps: []string{"check"},
+	}
+	catalog := runtime.Catalog{Commands: []runtime.CatalogCommand{{Kind: "workflow", Path: []string{"report"}, Workflow: wf}}}
+	testutil.NoError(t, verifyWorkflowContract(catalog))
+	for _, ids := range [][]string{{""}, {"unknown"}, {"check", "check"}} {
+		wf.OutputSteps = ids
+		if err := verifyWorkflowContract(catalog); err == nil {
+			t.Errorf("accepted output_steps %q", ids)
+		}
+	}
+	wf.OutputSteps = []string{"check"}
+	wf.OutputFrom = "${steps.check}"
+	if err := verifyWorkflowContract(catalog); err == nil {
+		t.Fatal("accepted both output_steps and output_from")
+	}
+}

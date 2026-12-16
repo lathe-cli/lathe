@@ -126,9 +126,10 @@ func catalogWorkflowCommand(spec WorkflowSpec, path []string) CatalogCommand {
 		Example:     spec.Example,
 		HTTP:        CatalogHTTP{},
 		Workflow: &CatalogWorkflow{
-			DSL:        "lathe.workflow.v1",
-			OutputFrom: spec.OutputFrom,
-			Steps:      steps,
+			DSL:         "lathe.workflow.v1",
+			OutputFrom:  spec.OutputFrom,
+			OutputSteps: slices.Clone(spec.OutputSteps),
+			Steps:       steps,
 		},
 		Auth:       auth,
 		Mutation:   catalogWorkflowMutation(spec),

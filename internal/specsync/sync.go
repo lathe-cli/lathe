@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 )
@@ -135,12 +137,17 @@ func repoWorkDir(workRoot, repoURL, ref string) string {
 	return filepath.Join(workRoot, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
 }
 
+func schemaRefFiles(cfg *sourceconfig.OpenAPI3Config) []string {
+	return slices.Compact(slices.Sorted(maps.Values(cfg.SchemaRefs)))
+}
+
 func syncSource(src *sourceconfig.Source, sourceDir, syncDir, workRoot string) error {
 	switch src.Backend {
 	case sourceconfig.BackendSwagger:
 		return syncFiles(src, src.Swagger.Files, sourceDir, syncDir)
 	case sourceconfig.BackendOpenAPI3:
-		return syncFiles(src, src.OpenAPI3.Files, sourceDir, syncDir)
+		files := slices.Concat(src.OpenAPI3.Files, schemaRefFiles(src.OpenAPI3))
+		return syncFiles(src, files, sourceDir, syncDir)
 	case sourceconfig.BackendGraphQL:
 		return syncFiles(src, []string{src.GraphQL.Schema}, sourceDir, syncDir)
 	case sourceconfig.BackendProto:

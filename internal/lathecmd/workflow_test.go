@@ -141,3 +141,34 @@ func TestWorkflowQualifiedParameterBindings(t *testing.T) {
 		t.Fatal("ambiguous workflow parameter accepted")
 	}
 }
+
+func TestWorkflowOutputSteps(t *testing.T) {
+	const manifest = `cli:
+  name: console
+workflow:
+  commands:
+    - use: report
+      steps:
+        - {id: first, uses: console.Apps_Get}
+        - {id: second, uses: console.Apps_Get}
+      output: `
+	m, err := config.Load([]byte(manifest + `{steps: [second, " first "]}`))
+	testutil.NoError(t, err)
+	specs, err := buildWorkflowSpecs(m, conditionTestModules(), nil)
+	testutil.NoError(t, err)
+	testutil.Require(t, len(specs) == 1 && strings.Join(specs[0].OutputSteps, ",") == "second,first", "specs = %+v", specs)
+	for _, invalid := range []string{
+		`{steps: [" "]}`,
+		`{steps: [first, " first "]}`,
+		`{steps: [unknown]}`,
+		`{steps: [first], from: "${steps.second}"}`,
+	} {
+		if _, err := config.Load([]byte(manifest + invalid)); err == nil {
+			t.Errorf("accepted output %s", invalid)
+		}
+	}
+	m.Workflow.Commands[0].Output.Steps = []string{"missing"}
+	if _, err := buildWorkflowSpecs(m, conditionTestModules(), nil); err == nil {
+		t.Fatal("compiled an unknown output step")
+	}
+}

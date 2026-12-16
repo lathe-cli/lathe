@@ -97,7 +97,9 @@ type RawSchema struct {
 	ReadOnly             bool     `json:",omitempty"`
 	Enum                 []string `json:",omitempty"`
 	Properties           map[string]*RawSchema
-	Required             []string `json:",omitempty"`
+	PatternProperties    map[string]*RawSchema `json:",omitempty"`
+	Not                  *RawSchema            `json:",omitempty"`
+	Required             []string              `json:",omitempty"`
 	Items                *RawSchema
 	AnyOf                []*RawSchema             `json:",omitempty"`
 	OneOf                []*RawSchema             `json:",omitempty"`

@@ -203,15 +203,21 @@ func executeWorkflow(cmd *cobra.Command, spec WorkflowSpec, vals map[string]any)
 		}
 		result.Steps = append(result.Steps, stepResult)
 	}
-	if strings.TrimSpace(spec.OutputFrom) == "" {
-		return result, nil, nil
-	}
-	value, err := evalWorkflowValue(spec.OutputFrom, state, workflowOutput)
-	if err != nil {
+	var value any
+	switch {
+	case len(spec.OutputSteps) > 0:
+		value = state.selectedSteps(spec.OutputSteps)
+	case strings.TrimSpace(spec.OutputFrom) != "":
+		var err error
+		value, err = evalWorkflowValue(spec.OutputFrom, state, workflowOutput)
 		if errors.Is(err, errStepSkipped) {
 			return result, nil, nil
 		}
-		return result, nil, NewOperationalError(StageRemoteSucceeded, "cannot resolve the workflow output", "", err)
+		if err != nil {
+			return result, nil, NewOperationalError(StageRemoteSucceeded, "cannot resolve the workflow output", "", err)
+		}
+	default:
+		return result, nil, nil
 	}
 	data, err := json.Marshal(value)
 	if err != nil {

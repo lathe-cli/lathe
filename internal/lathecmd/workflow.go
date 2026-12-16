@@ -35,15 +35,16 @@ func buildWorkflowSpecs(manifest *config.Manifest, modules []app.Module, shortcu
 		inputNames := workflowInputNames(command.Inputs)
 		seenSteps := map[string]bool{}
 		workflow := runtime.WorkflowSpec{
-			Use:        command.Use,
-			Aliases:    append([]string(nil), command.Aliases...),
-			Short:      command.Short,
-			Long:       command.Long,
-			Example:    command.Example,
-			Hidden:     command.Hidden,
-			Deprecated: command.Deprecated,
-			Params:     workflowInputs(command.Inputs),
-			OutputFrom: command.Output.From,
+			Use:         command.Use,
+			Aliases:     append([]string(nil), command.Aliases...),
+			Short:       command.Short,
+			Long:        command.Long,
+			Example:     command.Example,
+			Hidden:      command.Hidden,
+			Deprecated:  command.Deprecated,
+			Params:      workflowInputs(command.Inputs),
+			OutputFrom:  command.Output.From,
+			OutputSteps: append([]string(nil), command.Output.Steps...),
 			Output: runtime.OutputHints{
 				ListPath:          command.Output.ListPath,
 				DefaultColumns:    append([]string(nil), command.Output.DefaultColumns...),
@@ -76,6 +77,9 @@ func buildWorkflowSpecs(manifest *config.Manifest, modules []app.Module, shortcu
 				BodyStringSets: workflowValues(step.SetStr),
 			})
 			seenSteps[step.ID] = true
+		}
+		if err := command.Output.ValidateSteps(seenSteps); err != nil {
+			return nil, fmt.Errorf("workflow command %q output.steps: %w", command.Use, err)
 		}
 		if err := validateWorkflowRefs(command.Output.From, inputNames, seenSteps); err != nil {
 			return nil, fmt.Errorf("workflow command %q output.from: %w", command.Use, err)

@@ -98,6 +98,16 @@ func evalWorkflowAssignments(values []WorkflowValue, state workflowState, flag s
 	return out, nil
 }
 
+func (s workflowState) selectedSteps(ids []string) map[string]any {
+	out := make(map[string]any, len(ids))
+	for _, id := range ids {
+		if value, executed := s.steps[id]; executed {
+			out[id] = value
+		}
+	}
+	return out
+}
+
 func workflowStepValue(data []byte) any {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil

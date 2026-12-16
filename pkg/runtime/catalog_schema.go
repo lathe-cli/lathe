@@ -2,7 +2,7 @@ package runtime
 
 import "encoding/json"
 
-const CatalogSchemaVersion = 35
+const CatalogSchemaVersion = 36
 
 const DefaultSearchLimit = 20
 
@@ -94,9 +94,10 @@ type CatalogCommand struct {
 }
 
 type CatalogWorkflow struct {
-	DSL        string                `json:"dsl"`
-	OutputFrom string                `json:"output_from,omitempty"`
-	Steps      []CatalogWorkflowStep `json:"steps"`
+	DSL         string                `json:"dsl"`
+	OutputFrom  string                `json:"output_from,omitempty"`
+	OutputSteps []string              `json:"output_steps,omitempty"`
+	Steps       []CatalogWorkflowStep `json:"steps"`
 }
 
 type CatalogWorkflowStep struct {

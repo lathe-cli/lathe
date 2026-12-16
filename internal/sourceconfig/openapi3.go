@@ -3,11 +3,42 @@ package sourceconfig
 import (
 	"fmt"
 	"maps"
+	"net/url"
+	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 func validateOpenAPI3Policy(cfg *OpenAPI3Config) error {
+	for _, key := range slices.Sorted(maps.Keys(cfg.SchemaRefs)) {
+		if strings.ContainsFunc(key, unicode.IsControl) || strings.ContainsFunc(key, unicode.IsSpace) {
+			return fmt.Errorf("openapi3.schema_refs keys must not contain whitespace or control characters")
+		}
+		u, err := url.Parse(key)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || strings.Contains(key, "\\") {
+			return fmt.Errorf("openapi3.schema_refs keys must be absolute HTTPS URLs with a host")
+		}
+		if u.User != nil {
+			return fmt.Errorf("openapi3.schema_refs keys must not contain user information")
+		}
+		if strings.Contains(key, "?") {
+			return fmt.Errorf("openapi3.schema_refs keys must not contain a query")
+		}
+		if strings.Contains(key, "#") {
+			return fmt.Errorf("openapi3.schema_refs keys must not contain a fragment")
+		}
+		rel := cfg.SchemaRefs[key]
+		if err := validateSchemaPath(rel); err != nil {
+			return err
+		}
+		for _, file := range cfg.Files {
+			primary := path.Clean(strings.ReplaceAll(file, "\\", "/"))
+			if rel == primary || strings.HasPrefix(rel, primary+"/") || strings.HasPrefix(primary, rel+"/") {
+				return fmt.Errorf("openapi3.schema_refs paths must not overlap openapi3.files")
+			}
+		}
+	}
 	if cfg.Expose != nil {
 		if len(cfg.Expose.OperationIDs) == 0 && len(cfg.Expose.Tags) == 0 {
 			return fmt.Errorf("openapi3.expose requires non-empty operation_ids or tags")

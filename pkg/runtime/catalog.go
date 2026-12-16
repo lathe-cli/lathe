@@ -295,6 +295,35 @@ func walkCatalogWithDefs(cmd *cobra.Command, path []string, opts CatalogOptions,
 	}
 }
 
+func catalogObjectSchema(root *SchemaSpec, defs map[string]*SchemaSpec) *SchemaSpec {
+	if root == nil || len(root.AllOf) == 0 {
+		return root
+	}
+	out := *root
+	out.Properties = map[string]*SchemaSpec{}
+	out.PatternProperties = map[string]*SchemaSpec{}
+	out.Required = nil
+	seen := map[*SchemaSpec]bool{}
+	var collect func(*SchemaSpec)
+	collect = func(node *SchemaSpec) {
+		if node == nil || seen[node] {
+			return
+		}
+		seen[node] = true
+		if name := SchemaDefName(node.Ref); name != "" {
+			collect(defs[name])
+		}
+		maps.Copy(out.Properties, node.Properties)
+		maps.Copy(out.PatternProperties, node.PatternProperties)
+		out.Required = append(out.Required, node.Required...)
+		for _, branch := range node.AllOf {
+			collect(branch)
+		}
+	}
+	collect(root)
+	return &out
+}
+
 func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, rawPath string) (CatalogBodyPath, error) {
 	if entry.Body == nil || entry.Body.Schema == nil {
 		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("command has no compiled request body schema"), "command has no compiled request body schema")
@@ -338,13 +367,15 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				}
 				resolved = resolveSchema(item, defs)
 			}
-			if resolved == nil || resolved.Properties == nil {
+			if resolved == nil {
 				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
 			}
-			prop := resolved.Properties[seg.key]
-			if prop == nil {
+			resolved = catalogObjectSchema(resolved, defs)
+			properties := matchingSchemaProperties(resolved, seg.key)
+			if len(properties) == 0 {
 				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
 			}
+			prop := properties[0]
 			canonicalPrefix = joinBodyPath(canonicalPrefix, seg.key)
 			currentRequired = chainRequired && slices.Contains(resolved.Required, seg.key)
 			propResolved := resolveSchema(prop, defs)
@@ -404,6 +435,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 		bodyFlags = *entry.Body.Flags
 	}
 
+	fieldOwner = catalogObjectSchema(fieldOwner, defs)
 	var fields []CatalogBodyPathField
 	if fieldOwner != nil && len(fieldOwner.Properties) > 0 {
 		for _, name := range slices.Sorted(maps.Keys(fieldOwner.Properties)) {
@@ -504,7 +536,7 @@ func schemaRefName(s *SchemaSpec) string {
 		if name := SchemaDefName(s.Ref); name != "" {
 			return name
 		}
-		if s.Type == "" && len(s.Properties) == 0 && s.Items == nil && len(s.AllOf) == 1 {
+		if s.Type == "" && len(s.Properties) == 0 && len(s.PatternProperties) == 0 && s.Not == nil && s.Items == nil && len(s.AllOf) == 1 {
 			s = s.AllOf[0]
 			continue
 		}

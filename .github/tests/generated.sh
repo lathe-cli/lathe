@@ -26,7 +26,7 @@ test "$status" = 1
 jq -e '.error.hint | contains("re-run code generation")' "$work/error.json"
 "$lathe" codegen -cache fixtures -overlay overlays
 go build -o "$work/updated" ./cmd/petstore
-"$work/updated" __lathe verify --json | jq -e '.ok and .provenance.schema_version > 25'
+"$work/updated" __lathe verify --json | jq -e '.ok and .provenance.schema_version == 29 and .provenance.catalog_schema_version == 36'
 
 cd "$work"
 cp -R "$repo/examples/petstore" proto

@@ -425,10 +425,12 @@ func verifyWorkflowContract(catalog runtime.Catalog) error {
 		if len(entry.Workflow.Steps) == 0 {
 			return fmt.Errorf("workflow command %q has no steps", strings.Join(entry.Path, " "))
 		}
+		declared := map[string]bool{}
 		for _, step := range entry.Workflow.Steps {
 			if step.ID == "" {
 				return fmt.Errorf("workflow command %q has a step with empty id", strings.Join(entry.Path, " "))
 			}
+			declared[step.ID] = true
 			if step.HTTP.Method == "" || step.HTTP.PathTemplate == "" {
 				return fmt.Errorf("workflow command %q step %q missing operation HTTP metadata", strings.Join(entry.Path, " "), step.ID)
 			}
@@ -443,6 +445,10 @@ func verifyWorkflowContract(catalog runtime.Catalog) error {
 					return fmt.Errorf("workflow command %q step %q condition %d has no values", strings.Join(entry.Path, " "), step.ID, i)
 				}
 			}
+		}
+		output := config.WorkflowOutput{From: entry.Workflow.OutputFrom, Steps: entry.Workflow.OutputSteps}
+		if err := output.ValidateSteps(declared); err != nil {
+			return fmt.Errorf("workflow command %q output_steps: %w", strings.Join(entry.Path, " "), err)
 		}
 	}
 	if count == 0 {

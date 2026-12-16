@@ -91,6 +91,13 @@ func (b *schemaGraphBuilder) compileNode(s *rawir.RawSchema) *runtime.SchemaSpec
 			out.Properties[k] = b.compile(v)
 		}
 	}
+	if len(s.PatternProperties) > 0 {
+		out.PatternProperties = make(map[string]*runtime.SchemaSpec, len(s.PatternProperties))
+		for pattern, child := range s.PatternProperties {
+			out.PatternProperties[pattern] = b.compile(child)
+		}
+	}
+	out.Not = b.compile(s.Not)
 	out.Required = append([]string(nil), s.Required...)
 	out.Items = b.compile(s.Items)
 	out.AnyOf = b.compileSlice(s.AnyOf)
@@ -133,7 +140,12 @@ func schemaUsesDefs(s *runtime.SchemaSpec) bool {
 			return true
 		}
 	}
-	if schemaUsesDefs(s.Items) {
+	for _, prop := range s.PatternProperties {
+		if schemaUsesDefs(prop) {
+			return true
+		}
+	}
+	if schemaUsesDefs(s.Not) || schemaUsesDefs(s.Items) {
 		return true
 	}
 	for _, child := range s.AnyOf {
@@ -173,7 +185,7 @@ func hasAnyRequired(s *runtime.SchemaSpec) bool {
 }
 
 func rawSchemaHasRefSiblings(s *rawir.RawSchema) bool {
-	return s.Type != "" || s.Format != "" || len(s.Enum) > 0 || len(s.Properties) > 0 || len(s.Required) > 0 || s.Items != nil || len(s.AnyOf) > 0 || len(s.OneOf) > 0 || len(s.AllOf) > 0 || s.AdditionalProperties != nil
+	return s.Type != "" || s.Format != "" || len(s.Enum) > 0 || len(s.Properties) > 0 || len(s.PatternProperties) > 0 || s.Not != nil || len(s.Required) > 0 || s.Items != nil || len(s.AnyOf) > 0 || len(s.OneOf) > 0 || len(s.AllOf) > 0 || s.AdditionalProperties != nil
 }
 
 func collectReadOnlyProperties(s *rawir.RawSchema, defs map[string]*rawir.RawSchema, visited map[string]bool, names map[string]bool) {

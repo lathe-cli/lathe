@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -65,7 +66,7 @@ func resolveSchema(s *SchemaSpec, defs map[string]*SchemaSpec) *SchemaSpec {
 			cur = target
 			continue
 		}
-		if cur.Type == "" && len(cur.Properties) == 0 && cur.Items == nil && len(cur.AllOf) == 1 {
+		if cur.Type == "" && len(cur.Properties) == 0 && len(cur.PatternProperties) == 0 && cur.Not == nil && cur.Items == nil && len(cur.AllOf) == 1 {
 			nullable = nullable || cur.Nullable
 			if description == "" {
 				description = cur.Description
@@ -87,6 +88,23 @@ func resolveSchema(s *SchemaSpec, defs map[string]*SchemaSpec) *SchemaSpec {
 		copied.Description = description
 	}
 	return &copied
+}
+
+func matchingSchemaProperties(s *SchemaSpec, key string) []*SchemaSpec {
+	var matches []*SchemaSpec
+	if prop := s.Properties[key]; prop != nil {
+		matches = append(matches, prop)
+	}
+	return appendMatchingPatterns(matches, s.PatternProperties, key)
+}
+
+func appendMatchingPatterns(matches []*SchemaSpec, patterns map[string]*SchemaSpec, key string) []*SchemaSpec {
+	for _, pattern := range slices.Sorted(maps.Keys(patterns)) {
+		if matched, _ := regexp.MatchString(pattern, key); matched && patterns[pattern] != nil {
+			matches = append(matches, patterns[pattern])
+		}
+	}
+	return matches
 }
 
 func resolveArraySchema(s *SchemaSpec, defs map[string]*SchemaSpec) (*SchemaSpec, bool) {
@@ -144,6 +162,10 @@ func reachableSchemaDefsFiltered(root *SchemaSpec, defs map[string]*SchemaSpec, 
 		for _, prop := range node.Properties {
 			walk(prop)
 		}
+		for _, prop := range node.PatternProperties {
+			walk(prop)
+		}
+		walk(node.Not)
 		walk(node.Items)
 		for _, branch := range node.AnyOf {
 			walk(branch)
@@ -287,13 +309,16 @@ func rewriteSchemaRefs(node *SchemaSpec, rename map[string]string) *SchemaSpec {
 			}
 		}
 	}
-	if len(copied.Properties) > 0 {
-		props := make(map[string]*SchemaSpec, len(copied.Properties))
-		for k, v := range copied.Properties {
+	rewriteProperties := func(src map[string]*SchemaSpec) map[string]*SchemaSpec {
+		props := maps.Clone(src)
+		for k, v := range src {
 			props[k] = rewriteSchemaRefs(v, rename)
 		}
-		copied.Properties = props
+		return props
 	}
+	copied.Properties = rewriteProperties(node.Properties)
+	copied.PatternProperties = rewriteProperties(node.PatternProperties)
+	copied.Not = rewriteSchemaRefs(node.Not, rename)
 	if copied.Items != nil {
 		copied.Items = rewriteSchemaRefs(copied.Items, rename)
 	}
@@ -489,16 +514,12 @@ func equalSchemaGraphNodesMemo(a *SchemaSpec, aDefs map[string]*SchemaSpec, b *S
 	if !slices.Equal(a.Enum, b.Enum) || !slices.Equal(a.Required, b.Required) {
 		return false
 	}
-	if len(a.Properties) != len(b.Properties) {
-		return false
+	equalChild := func(av, bv *SchemaSpec) bool {
+		return equalSchemaGraphNodesMemo(av, aDefs, bv, bDefs, seen, verified, directSame)
 	}
-	for k, av := range a.Properties {
-		bv, ok := b.Properties[k]
-		if !ok || !equalSchemaGraphNodesMemo(av, aDefs, bv, bDefs, seen, verified, directSame) {
-			return false
-		}
-	}
-	if !equalSchemaGraphNodesMemo(a.Items, aDefs, b.Items, bDefs, seen, verified, directSame) {
+	if !maps.EqualFunc(a.Properties, b.Properties, equalChild) ||
+		!maps.EqualFunc(a.PatternProperties, b.PatternProperties, equalChild) ||
+		!equalChild(a.Not, b.Not) || !equalChild(a.Items, b.Items) {
 		return false
 	}
 	if !equalSchemaGraphSlicesMemo(a.AnyOf, aDefs, b.AnyOf, bDefs, seen, verified, directSame) ||

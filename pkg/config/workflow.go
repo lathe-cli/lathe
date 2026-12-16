@@ -106,9 +106,30 @@ func normalizeWorkflowConditionValue(node *yaml.Node) string {
 
 type WorkflowOutput struct {
 	From              string   `yaml:"from,omitempty"`
+	Steps             []string `yaml:"steps,omitempty"`
 	ListPath          string   `yaml:"list_path,omitempty"`
 	DefaultColumns    []string `yaml:"default_columns,omitempty"`
 	ResponseMediaType string   `yaml:"response_media_type,omitempty"`
+}
+
+func (o WorkflowOutput) ValidateSteps(declared map[string]bool) error {
+	if len(o.Steps) != 0 && strings.TrimSpace(o.From) != "" {
+		return fmt.Errorf("choose either a source expression or a list of step IDs")
+	}
+	seen := map[string]bool{}
+	for i, id := range o.Steps {
+		if strings.TrimSpace(id) == "" {
+			return fmt.Errorf("step ID at index %d is empty", i)
+		}
+		if !declared[id] {
+			return fmt.Errorf("unknown step %q", id)
+		}
+		if seen[id] {
+			return fmt.Errorf("duplicate step %q", id)
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 func normalizeWorkflow(workflow *WorkflowInfo) error {
@@ -199,6 +220,12 @@ func normalizeWorkflow(workflow *WorkflowInfo) error {
 					return fmt.Errorf("workflow command %q step %q when[%d].values must not be empty", cmd.Use, step.ID, k)
 				}
 			}
+		}
+		for j, id := range cmd.Output.Steps {
+			cmd.Output.Steps[j] = strings.TrimSpace(id)
+		}
+		if err := cmd.Output.ValidateSteps(stepIDs); err != nil {
+			return fmt.Errorf("workflow command %q output.steps: %w", cmd.Use, err)
 		}
 	}
 	return nil

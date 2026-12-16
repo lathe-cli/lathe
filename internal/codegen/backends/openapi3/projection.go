@@ -12,7 +12,7 @@ import (
 
 var operationMethods = []string{"get", "post", "put", "delete", "patch", "head", "options", "trace"}
 
-func parseDocument(root *document.Node, expose *sourceconfig.OpenAPIExpose) (*oas3Doc, diagnostic.Collection, diagnostic.Collection) {
+func parseDocument(root *document.Node, expose *sourceconfig.OpenAPIExpose, documents *schemaDocuments) (*oas3Doc, diagnostic.Collection, diagnostic.Collection) {
 	var diags, deferred diagnostic.Collection
 	if root.Null() || root.Fields() == nil {
 		position := diagnostic.Position{}
@@ -22,7 +22,11 @@ func parseDocument(root *document.Node, expose *sourceconfig.OpenAPIExpose) (*oa
 		diags.Add(position, "OpenAPI document requires an object")
 		return nil, diags, nil
 	}
-	r := &referenceResolver{root: root, reachable: map[string]bool{}, visited: map[*document.Node]bool{}}
+	r := &referenceResolver{
+		root: root, documents: documents,
+		reachable: map[string]*document.Node{},
+		names:     map[schemaTarget]string{},
+	}
 	fields := maps.Clone(root.Fields())
 	paths := root.Get("paths")
 	if !paths.Null() && paths.Fields() == nil {
@@ -106,11 +110,14 @@ func parseDocument(root *document.Node, expose *sourceconfig.OpenAPIExpose) (*oa
 		doc.Components = &components{}
 	}
 	doc.Components.Schemas = map[string]*schemaNode{}
-	for _, name := range slices.Sorted(maps.Keys(root.Get("components", "schemas").Fields())) {
-		node := root.Get("components", "schemas", name)
+	schemas := map[string]*document.Node{}
+	maps.Copy(schemas, root.Get("components", "schemas").Fields())
+	maps.Copy(schemas, r.reachable)
+	for _, name := range slices.Sorted(maps.Keys(schemas)) {
+		node := schemas[name]
 		var schema *schemaNode
 		errors := document.Decode(node, &schema)
-		if r.reachable[name] {
+		if r.reachable[name] != nil {
 			diags = append(diags, errors...)
 		}
 		if len(errors) == 0 {

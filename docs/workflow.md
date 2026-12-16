@@ -139,14 +139,36 @@ Execution is fail-fast:
   step's collected data, and exits `0`; later steps do not run.
 - Any other successful step has status `ok`.
 
-Without `output.from`, Lathe returns a step summary:
+If you omit both `output.from` and `output.steps`, Lathe returns a step summary.
 
 ```json
 {"status":"ok","steps":[{"id":"app","status":"ok"},{"id":"deploy","status":"ok"}]}
 ```
 
-With `output.from`, it formats the referenced value with the workflow's normal
-`-o` output handling.
+Use `output.from` to return one value. To return both responses from the
+`deploy` workflow, replace its `output` block with this block.
+
+```yaml
+output:
+  steps: [app, deploy]
+```
+
+Each entry must be a unique, nonempty step ID from this workflow.
+Do not combine `output.steps` with `output.from`. An empty list selects no steps
+and leaves the default summary in place.
+
+After the workflow succeeds, `-o json` returns an object with one key per
+selected step that ran. For example, if `app` returns an object and `deploy`
+returns HTTP 204, the result looks like this.
+
+```json
+{"app":{"id":42,"regions":["us-east-1"]},"deploy":null}
+```
+
+JSON values keep their types. An empty response becomes `null`.
+Lathe omits skipped and unselected steps. If Lathe skips all selected steps,
+it returns `{}`. A failure or stream pause stops execution before Lathe
+builds this object. Both output modes use the normal `-o` formatting rules.
 
 ## Generated and agent-facing contracts
 
