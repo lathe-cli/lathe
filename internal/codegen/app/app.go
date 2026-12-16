@@ -176,27 +176,24 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 
 func multipartRequiredNames(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
 	seen := map[string]bool{}
-	visited := map[string]bool{}
+	visitedNodes := map[*runtime.SchemaSpec]bool{}
+	visitedRefs := map[string]bool{}
 	var walk func(*runtime.SchemaSpec)
 	walk = func(s *runtime.SchemaSpec) {
-		if s == nil {
+		if s == nil || visitedNodes[s] {
 			return
 		}
+		visitedNodes[s] = true
 		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
-			if visited[ref] {
-				return
+			if !visitedRefs[ref] {
+				visitedRefs[ref] = true
+				walk(defs[ref])
 			}
-			visited[ref] = true
-			defer delete(visited, ref)
 		}
-		resolved := runtime.ResolveSchema(s, defs)
-		if resolved == nil {
-			return
-		}
-		for _, name := range resolved.Required {
+		for _, name := range s.Required {
 			seen[name] = true
 		}
-		for _, child := range resolved.AllOf {
+		for _, child := range s.AllOf {
 			walk(child)
 		}
 	}
@@ -205,33 +202,51 @@ func multipartRequiredNames(schema *runtime.SchemaSpec, defs map[string]*runtime
 }
 
 func multipartObjectSchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) bool {
-	return multipartObjectSchemaWalk(schema, defs, map[string]bool{})
-}
-
-func multipartObjectSchemaWalk(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, visited map[string]bool) bool {
 	if schema == nil {
 		return false
 	}
-	if ref := runtime.SchemaDefName(schema.Ref); ref != "" {
-		if visited[ref] {
-			return true
-		}
-		visited[ref] = true
-		defer delete(visited, ref)
-	}
-	resolved := runtime.ResolveSchema(schema, defs)
-	if resolved == nil || len(resolved.OneOf) > 0 || len(resolved.AnyOf) > 0 || (resolved.Type != "" && resolved.Type != "object") {
-		return false
-	}
-	if len(resolved.AllOf) == 0 {
-		return resolved.Type == "object" || len(resolved.Properties) > 0 || resolved.AdditionalProperties != nil
-	}
-	for _, child := range resolved.AllOf {
-		if !multipartObjectSchemaWalk(child, defs, visited) {
+	visitedNodes := map[*runtime.SchemaSpec]bool{}
+	visitedRefs := map[string]bool{}
+	hasObject := false
+	var walk func(*runtime.SchemaSpec) bool
+	walk = func(s *runtime.SchemaSpec) bool {
+		if s == nil {
 			return false
 		}
+		if visitedNodes[s] {
+			return true
+		}
+		visitedNodes[s] = true
+		if len(s.OneOf) > 0 || len(s.AnyOf) > 0 || (s.Type != "" && s.Type != "object") {
+			return false
+		}
+		if s.Type == "object" || len(s.Properties) > 0 || s.AdditionalProperties != nil {
+			hasObject = true
+		}
+		ref := runtime.SchemaDefName(s.Ref)
+		if ref != "" {
+			target := defs[ref]
+			if target == nil {
+				return false
+			}
+			if !visitedRefs[ref] {
+				visitedRefs[ref] = true
+				if !walk(target) {
+					return false
+				}
+			}
+		}
+		if ref == "" && len(s.AllOf) == 0 {
+			return s.Type == "object" || len(s.Properties) > 0 || s.AdditionalProperties != nil
+		}
+		for _, child := range s.AllOf {
+			if !walk(child) {
+				return false
+			}
+		}
+		return true
 	}
-	return true
+	return walk(schema) && hasObject
 }
 
 func multipartHasFormData(params []runtime.ParamSpec) bool {

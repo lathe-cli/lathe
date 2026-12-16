@@ -2,11 +2,13 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/internal/testutil"
@@ -177,6 +179,37 @@ func TestOverlayDefaultsCommandsEmptyObjectAndFormats(t *testing.T) {
 	}
 	err = ValidateOverlayModule(allOfRequiredSpecs, badAllOf)
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "cluster_id"), "allOf required must reject empty_object, got %v", err)
+
+	diamondDefs := map[string]*runtime.SchemaSpec{
+		"S40": {Type: "object", Required: []string{"leaf_id"}, Properties: map[string]*runtime.SchemaSpec{"leaf_id": {Type: "string"}}},
+	}
+	for i := 39; i >= 0; i-- {
+		nextRef := fmt.Sprintf("#/$defs/S%d", i+1)
+		diamondDefs[fmt.Sprintf("S%d", i)] = &runtime.SchemaSpec{
+			AllOf: []*runtime.SchemaSpec{
+				{AllOf: []*runtime.SchemaSpec{{Ref: nextRef}}},
+				{AllOf: []*runtime.SchemaSpec{{Ref: nextRef}}},
+			},
+		}
+	}
+	diamondSpecs := []runtime.CommandSpec{{
+		Group: "VM", Use: "get-diamond", Method: "POST", PathTpl: "/get-diamond",
+		RequestBody: &runtime.RequestBody{
+			Required:  true,
+			MediaType: "application/json",
+			Schema:    &runtime.SchemaSpec{Type: "object", AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/S0"}}},
+			Defs:      diamondDefs,
+		},
+	}}
+	start := time.Now()
+	err = ValidateOverlayModule(diamondSpecs, overlay.Module{
+		Commands: map[string]overlay.Override{
+			"get-diamond": {Mutation: "read", Body: &overlay.BodyOverride{EmptyObject: &trueVal}},
+		},
+	})
+	elapsed := time.Since(start)
+	testutil.Check(t, elapsed < 500*time.Millisecond, "diamond allOf empty_object check took %v", elapsed)
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "leaf_id"), "diamond allOf required must reject empty_object, got %v", err)
 }
 
 func TestCollectWorkflowSchemaDefs_WrapperCollisionPreservesStepA(t *testing.T) {

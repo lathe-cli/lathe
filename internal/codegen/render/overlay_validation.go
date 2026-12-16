@@ -274,27 +274,24 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 
 func schemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
 	seen := map[string]bool{}
-	visited := map[string]bool{}
+	visitedNodes := map[*runtime.SchemaSpec]bool{}
+	visitedRefs := map[string]bool{}
 	var walk func(*runtime.SchemaSpec)
 	walk = func(s *runtime.SchemaSpec) {
-		if s == nil {
+		if s == nil || visitedNodes[s] {
 			return
 		}
+		visitedNodes[s] = true
 		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
-			if visited[ref] {
-				return
+			if !visitedRefs[ref] {
+				visitedRefs[ref] = true
+				walk(defs[ref])
 			}
-			visited[ref] = true
-			defer delete(visited, ref)
 		}
-		resolved := runtime.ResolveSchema(s, defs)
-		if resolved == nil {
-			return
-		}
-		for _, name := range resolved.Required {
+		for _, name := range s.Required {
 			seen[name] = true
 		}
-		for _, child := range resolved.AllOf {
+		for _, child := range s.AllOf {
 			walk(child)
 		}
 	}
