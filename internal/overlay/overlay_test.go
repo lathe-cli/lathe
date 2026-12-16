@@ -150,7 +150,7 @@ commands:
 	testutil.Check(t, cu.Mutation == "read", "mutation = %q, want read", cu.Mutation)
 	testutil.Check(t, len(cu.SearchTerms) == 2 && cu.SearchTerms[0] == "spend" && cu.SearchTerms[1] == "cost", "search terms = %#v", cu.SearchTerms)
 	testutil.Check(t, cu.Context != nil && cu.Context.SetOnSuccess != nil && cu.Context.SetOnSuccess.Name == "workspace" && cu.Context.SetOnSuccess.FromParam == "status", "context = %#v", cu.Context)
-	testutil.Check(t, cu.Body != nil && cu.Body.Flags && cu.Body.RuntimeSchema != nil && cu.Body.RuntimeSchema.OperationID == "describeUser" && cu.Body.RuntimeSchema.ResponsePath == "input_schema" && cu.Body.RuntimeSchema.Params["user_id"] == "${params.user_id}", "body override = %#v", cu.Body)
+	testutil.Check(t, cu.Body != nil && cu.Body.Flags.Enabled && cu.Body.RuntimeSchema != nil && cu.Body.RuntimeSchema.OperationID == "describeUser" && cu.Body.RuntimeSchema.ResponsePath == "input_schema" && cu.Body.RuntimeSchema.Params["user_id"] == "${params.user_id}", "body override = %#v", cu.Body)
 	testutil.Check(t, cu.Output != nil && len(cu.Output.DefaultColumns) == 3 && cu.Output.DefaultColumns[0] == "name" && cu.Output.DefaultColumns[1] == "spendMicro" && cu.Output.DefaultColumns[2] == "status.phase", "output = %#v", cu.Output)
 	testutil.Check(t, cu.Output.ColumnLabels["status.phase"] == "Status", "column labels = %#v", cu.Output.ColumnLabels)
 	format := cu.Output.ColumnFormats["spendMicro"]

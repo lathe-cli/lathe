@@ -31,7 +31,7 @@ func TestMergeOverlayModule_BodyFlags(t *testing.T) {
 	mod := overlay.Module{Commands: map[string]overlay.Override{
 		"update-limits": {
 			Use:  "replace-limits",
-			Body: &overlay.BodyOverride{Flags: true},
+			Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)},
 			Params: map[string]overlay.ParamOverride{
 				"maxBudgetUsd": {Help: "Budget in USD"},
 			},
@@ -73,7 +73,7 @@ func TestRenderModule_EmitsSetOnlyBodyFields(t *testing.T) {
 			},
 		},
 	}}
-	overrides := map[string]overlay.Override{"create-key": {Body: &overlay.BodyOverride{Flags: true}}}
+	overrides := map[string]overlay.Override{"create-key": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}}}
 	testutil.NoError(t, RenderModule("demo", "", specs, overrides))
 	flat := generatedModule(t, "demo")
 	testutil.Check(t, containsGo(flat, `SetOnlyFields: []string{"limits"}`), "output missing set-only fields literal:\n%s", flat)
@@ -95,7 +95,7 @@ func TestValidateOverlayModule_AcceptsNestedBodyFlags(t *testing.T) {
 		},
 	}}
 	err := ValidateOverlayModule(specs, overlay.Module{Commands: map[string]overlay.Override{
-		"create": {Body: &overlay.BodyOverride{Flags: true}},
+		"create": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}},
 	}})
 	testutil.NoError(t, err)
 }
@@ -113,7 +113,7 @@ func TestValidateOverlayModule_RejectsBodyFlagOverrideCollision(t *testing.T) {
 	}}
 	err := ValidateOverlayModule(specs, overlay.Module{Commands: map[string]overlay.Override{
 		"update": {
-			Body:   &overlay.BodyOverride{Flags: true},
+			Body:   &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)},
 			Params: map[string]overlay.ParamOverride{"name": {Flag: "id"}},
 		},
 	}})
@@ -121,7 +121,7 @@ func TestValidateOverlayModule_RejectsBodyFlagOverrideCollision(t *testing.T) {
 	specs[0].Params = []runtime.ParamSpec{{Name: "tokenEnv", Flag: "token-env", In: runtime.InQuery, GoType: "string"}}
 	specs[0].RequestBody.Schema.Properties = map[string]*runtime.SchemaSpec{"token": {Type: "string"}}
 	err = ValidateOverlayModule(specs, overlay.Module{Commands: map[string]overlay.Override{
-		"update": {Body: &overlay.BodyOverride{Flags: true}},
+		"update": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}},
 	}})
 	testutil.Require(t, err != nil, "expected sensitive input companion collision error")
 }
@@ -136,7 +136,7 @@ func TestMergeOverlayModule_ReturnsBodyFlagExpansionError(t *testing.T) {
 		}},
 	}}
 	_, err := MergeOverlayModule(specs, overlay.Module{Commands: map[string]overlay.Override{
-		"update": {Body: &overlay.BodyOverride{Flags: true}},
+		"update": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}},
 	}})
 	testutil.Require(t, err != nil, "expected body flag expansion error")
 }

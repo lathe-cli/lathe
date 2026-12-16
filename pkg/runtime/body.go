@@ -71,9 +71,52 @@ type bodyValue struct {
 }
 
 func buildBodyFromSet(sets []string, stringSets []string, values ...bodyValue) ([]byte, error) {
+	rootArray := false
+	rootObject := false
+	inspect := func(path string) error {
+		segs, err := parsePath(path)
+		if err != nil {
+			return err
+		}
+		if len(segs) > 0 && segs[0].key == "" && segs[0].idx >= 0 {
+			rootArray = true
+		} else {
+			rootObject = true
+		}
+		return nil
+	}
+	for _, kv := range sets {
+		path, _, err := parseSet(kv, "--set")
+		if err != nil {
+			return nil, err
+		}
+		if err := inspect(path); err != nil {
+			return nil, err
+		}
+	}
+	for _, kv := range stringSets {
+		path, _, err := parseSet(kv, "--set-str")
+		if err != nil {
+			return nil, err
+		}
+		if err := inspect(path); err != nil {
+			return nil, err
+		}
+	}
+	for _, field := range values {
+		if err := inspect(field.path); err != nil {
+			return nil, err
+		}
+	}
+	if rootArray && rootObject {
+		return nil, bodyUsageDetail("cannot combine top-level array index paths with object field paths")
+	}
 	out := map[string]any{}
 	if err := mergeJSONBodySets(out, nil, sets, stringSets, values...); err != nil {
 		return nil, err
+	}
+	if rootArray {
+		return json.Marshal(out[""])
 	}
 	return json.Marshal(out)
 }
@@ -148,7 +191,7 @@ func mergeJSONBodySets(out map[string]any, flagFields []ParamSpec, sets, stringS
 
 func rejectBodyFlagSetConflict(path string, flagFields []ParamSpec, setFlag string) error {
 	for _, param := range flagFields {
-		if !param.NestedBody && strings.ContainsAny(param.Name, ".[]") {
+		if param.In == InBody && !param.NestedBody && strings.ContainsAny(param.Name, ".[]") {
 			continue
 		}
 		if !bodyPathContains(param.Name, path) && !bodyPathContains(path, param.Name) {
@@ -167,9 +210,13 @@ func bodyPathContains(parent, child string) bool {
 	return parent == child || strings.HasPrefix(child, parent+".") || strings.HasPrefix(child, parent+"[")
 }
 
-func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[string]any, sets, stringSets []string, fileData []byte, hasFile bool, values ...bodyValue) ([]byte, error) {
+func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[string]any, varFlags []ParamSpec, sets, stringSets []string, fileData []byte, hasFile bool, values ...bodyValue) ([]byte, error) {
 	if err := validateSensitiveBodySets(spec, sets, stringSets); err != nil {
 		return nil, err
+	}
+	hasSets := len(sets) > 0 || len(stringSets) > 0 || len(values) > 0
+	if hasFile && (hasSets || len(varFlags) > 0) {
+		return nil, bodyUsageDetail("--%[1]s cannot be combined with --%[2]s, --%[3]s, or body flags")
 	}
 	decoded, err := decodeNumberPreserving([]byte(template))
 	if err != nil {
@@ -205,6 +252,9 @@ func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[st
 		if err != nil {
 			return nil, err
 		}
+		if err := rejectBodyFlagSetConflict(path, varFlags, "--set"); err != nil {
+			return nil, err
+		}
 		if err := setNestedPath(envelope, joinBodyPath(mergePath, path), inferValue(value)); err != nil {
 			return nil, err
 		}
@@ -214,11 +264,17 @@ func buildEnvelopeBody(spec CommandSpec, template, mergePath string, vars map[st
 		if err != nil {
 			return nil, err
 		}
+		if err := rejectBodyFlagSetConflict(path, varFlags, "--set-str"); err != nil {
+			return nil, err
+		}
 		if err := setNestedPath(envelope, joinBodyPath(mergePath, path), value); err != nil {
 			return nil, err
 		}
 	}
 	for _, field := range values {
+		if err := rejectBodyFlagSetConflict(field.path, varFlags, field.flag); err != nil {
+			return nil, err
+		}
 		if err := setNestedPath(envelope, joinBodyPath(mergePath, field.path), field.value); err != nil {
 			return nil, err
 		}

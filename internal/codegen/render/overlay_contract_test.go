@@ -30,7 +30,7 @@ func TestOverlayRejectsUnmatchedAndAmbiguousInputs(t *testing.T) {
 
 func TestOverlayExpandsBodyBeforeArgumentValidation(t *testing.T) {
 	specs := []runtime.CommandSpec{{Use: "create", RequestBody: &runtime.RequestBody{MediaType: "application/json", Schema: &runtime.SchemaSpec{Type: "object", Properties: map[string]*runtime.SchemaSpec{"name": {Type: "string"}}}}}}
-	mod := overlay.Module{Commands: map[string]overlay.Override{"create": {Body: &overlay.BodyOverride{Flags: true}, Params: map[string]overlay.ParamOverride{"body:name": {Argument: "name"}}}}}
+	mod := overlay.Module{Commands: map[string]overlay.Override{"create": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}, Params: map[string]overlay.ParamOverride{"body:name": {Argument: "name"}}}}}
 	if err := ValidateOverlayModule(specs, mod); err != nil {
 		t.Fatal(err)
 	}

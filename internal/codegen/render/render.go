@@ -30,6 +30,7 @@ type moduleCtx struct {
 	CLIName       string
 	RuntimePkg    string
 	SchemaVersion int
+	Defs          map[string]*runtime.SchemaSpec
 	Ops           []runtime.CommandSpec
 }
 
@@ -51,6 +52,7 @@ type SkillBundleMount struct {
 type workflowCtx struct {
 	SchemaVersion int
 	RuntimePkg    string
+	Defs          map[string]*runtime.SchemaSpec
 	Specs         []runtime.WorkflowSpec
 }
 
@@ -178,7 +180,8 @@ func (o *Output) Module(name, cliName string, specs []runtime.CommandSpec) error
 		cliName = name
 	}
 	path := filepath.Join(GeneratedRoot, name, name+"_gen.go")
-	if err := o.goFile(path, moduleTmpl, moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Ops: specs}); err != nil {
+	ops, defs := collectCommandSchemaDefs(specs)
+	if err := o.goFile(path, moduleTmpl, moduleCtx{Module: name, CLIName: cliName, RuntimePkg: RuntimePkg, SchemaVersion: runtime.SchemaVersion, Defs: defs, Ops: ops}); err != nil {
 		return err
 	}
 	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d commands", path, len(specs)))
@@ -214,7 +217,8 @@ func (o *Output) Workflows(specs []runtime.WorkflowSpec) error {
 
 func (o *Output) workflows(specs []runtime.WorkflowSpec) error {
 	path := filepath.Join(WorkflowsDir, "workflows_gen.go")
-	if err := o.goFile(path, workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Specs: specs, SchemaVersion: runtime.SchemaVersion}); err != nil {
+	wfSpecs, defs := collectWorkflowSchemaDefs(specs)
+	if err := o.goFile(path, workflowsTmpl, workflowCtx{RuntimePkg: RuntimePkg, Defs: defs, Specs: wfSpecs, SchemaVersion: runtime.SchemaVersion}); err != nil {
 		return err
 	}
 	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d workflows", path, len(specs)))

@@ -249,9 +249,9 @@ func TestDryRun_RedactsNestedSchemaAndJSONMediaTypes(t *testing.T) {
 				if schema.Properties["profile"] != nil && schema.Properties["profile"].Type == "array" {
 					body = []byte(`{"profile":[{"opaque":"synthetic-private"}],"id":9007199254740993}`)
 				}
-				sensitive := sensitiveBodyFields(CommandSpec{RequestBody: &RequestBody{Schema: schema}})
-				debug := redactDebugBody(mediaType, body, sensitive)
-				preview := redactedDryRunBody(mediaType, body, sensitive)
+				spec := CommandSpec{RequestBody: &RequestBody{Schema: schema}}
+				debug := redactDebugBodyForSpec(spec, mediaType, body)
+				preview := redactedDryRunBodyForSpec(spec, mediaType, body)
 				_, isObject := preview.(map[string]any)
 				if !isObject {
 					t.Errorf("preview body is %T, want JSON object", preview)

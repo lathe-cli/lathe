@@ -2,7 +2,7 @@ package runtime
 
 import "encoding/json"
 
-const CatalogSchemaVersion = 34
+const CatalogSchemaVersion = 35
 
 const DefaultSearchLimit = 20
 
@@ -41,10 +41,11 @@ type SearchOptions struct {
 }
 
 type Catalog struct {
-	CatalogSchemaVersion int                  `json:"catalog_schema_version"`
-	CLI                  CatalogCLI           `json:"cli"`
-	Output               CatalogOutputFormats `json:"output"`
-	Commands             []CatalogCommand     `json:"commands"`
+	CatalogSchemaVersion int                    `json:"catalog_schema_version"`
+	CLI                  CatalogCLI             `json:"cli"`
+	Output               CatalogOutputFormats   `json:"output"`
+	Defs                 map[string]*SchemaSpec `json:"$defs,omitempty"`
+	Commands             []CatalogCommand       `json:"commands"`
 }
 
 type CatalogCLI struct {
@@ -166,6 +167,7 @@ type CatalogBody struct {
 	Preset            json.RawMessage       `json:"preset,omitempty"`
 	Flags             *CatalogBodyFlags     `json:"flags,omitempty"`
 	Required          bool                  `json:"required"`
+	EmptyObject       bool                  `json:"empty_object,omitempty"`
 	MediaType         string                `json:"media_type,omitempty"`
 	Schema            *SchemaSpec           `json:"schema,omitempty"`
 	RuntimeSchema     *CatalogRuntimeSchema `json:"runtime_schema,omitempty"`
@@ -173,6 +175,31 @@ type CatalogBody struct {
 	MergePath         string                `json:"merge_path,omitempty"`
 	SetOnlyFields     []string              `json:"set_only_fields,omitempty"`
 	UnsupportedFields []string              `json:"unsupported_fields,omitempty"`
+}
+
+type CatalogBodyPath struct {
+	Command  []string               `json:"command"`
+	BodyPath string                 `json:"body_path"`
+	Type     string                 `json:"type"`
+	Ref      string                 `json:"ref,omitempty"`
+	Required bool                   `json:"required,omitempty"`
+	Nullable bool                   `json:"nullable,omitempty"`
+	Enum     []string               `json:"enum,omitempty"`
+	Fields   []CatalogBodyPathField `json:"fields,omitempty"`
+}
+
+type CatalogBodyPathField struct {
+	Name      string   `json:"name"`
+	Path      string   `json:"path"`
+	Type      string   `json:"type"`
+	Ref       string   `json:"ref,omitempty"`
+	Required  bool     `json:"required,omitempty"`
+	Nullable  bool     `json:"nullable,omitempty"`
+	Enum      []string `json:"enum,omitempty"`
+	Flag      string   `json:"flag,omitempty"`
+	Setter    string   `json:"setter,omitempty"`
+	Sensitive bool     `json:"sensitive,omitempty"`
+	HasFields bool     `json:"has_fields,omitempty"`
 }
 
 type CatalogRuntimeSchema struct {
@@ -224,6 +251,8 @@ type CatalogContextSet struct {
 type CatalogOutput struct {
 	Formats           []string                `json:"formats,omitempty"`
 	ListPath          string                  `json:"list_path,omitempty"`
+	ResultPath        string                  `json:"result_path,omitempty"`
+	ErrorPath         string                  `json:"error_path,omitempty"`
 	DefaultColumns    []string                `json:"default_columns,omitempty"`
 	ColumnLabels      map[string]string       `json:"column_labels,omitempty"`
 	ColumnFormats     map[string]ColumnFormat `json:"column_formats,omitempty"`

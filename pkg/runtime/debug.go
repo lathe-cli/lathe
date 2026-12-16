@@ -130,13 +130,29 @@ func isSensitiveDebugName(name string) bool {
 }
 
 func redactDebugBody(contentType string, body []byte, sensitive map[string]bool) []byte {
+	return redactDebugBodyWithSchema(contentType, body, sensitive, nil, nil, "")
+}
+
+func redactDebugBodyForSpec(s CommandSpec, contentType string, body []byte) []byte {
+	var schema *SchemaSpec
+	var defs map[string]*SchemaSpec
+	mergePath := ""
+	if s.RequestBody != nil {
+		schema = s.RequestBody.Schema
+		defs = s.RequestBody.Defs
+		mergePath = s.RequestBody.MergePath
+	}
+	return redactDebugBodyWithSchema(contentType, body, sensitiveBodyFields(s), schema, defs, mergePath)
+}
+
+func redactDebugBodyWithSchema(contentType string, body []byte, sensitive map[string]bool, schema *SchemaSpec, defs map[string]*SchemaSpec, mergePath string) []byte {
 	if len(body) == 0 {
 		return body
 	}
 	mt, _, _ := mime.ParseMediaType(contentType)
 	if (mt == "application/json" || strings.HasSuffix(mt, "+json")) && json.Valid(body) {
 		if v, err := decodeNumberPreserving(body); err == nil {
-			if redactDebugJSON(v, sensitive) {
+			if redactDebugJSONAtWithSchema(v, nil, nil, sensitive, schema, defs, mergePath) {
 				redacted, err := json.Marshal(v)
 				if err == nil {
 					return redacted
@@ -147,17 +163,20 @@ func redactDebugBody(contentType string, body []byte, sensitive map[string]bool)
 	return []byte(redactDebugText(string(body)))
 }
 
-func redactDebugJSON(v any, sensitive map[string]bool) bool {
-	return redactDebugJSONAt(v, nil, sensitive)
-}
-
-func redactDebugJSONAt(v any, path []string, sensitive map[string]bool) bool {
+func redactDebugJSONAtWithSchema(v any, path []string, segs []pathSegment, sensitive map[string]bool, schema *SchemaSpec, defs map[string]*SchemaSpec, mergePath string) bool {
 	switch tv := v.(type) {
 	case map[string]any:
 		changed := false
 		envVarPair := isDebugEnvVarPair(path, tv)
 		for k, child := range tv {
-			if len(sensitive) > 0 && sensitive[strings.Join(append(path, k), ".")] {
+			childPath := append(path[:len(path):len(path)], k)
+			childSegs := append(segs[:len(segs):len(segs)], pathSegment{key: k, idx: -1})
+			if len(sensitive) > 0 && sensitive[strings.Join(childPath, ".")] {
+				tv[k] = "***"
+				changed = true
+				continue
+			}
+			if schema != nil && isSensitiveJSONLeaf(child, childSegs, schema, defs, mergePath) {
 				tv[k] = "***"
 				changed = true
 				continue
@@ -175,15 +194,27 @@ func redactDebugJSONAt(v any, path []string, sensitive map[string]bool) bool {
 				changed = true
 				continue
 			}
-			if redactDebugJSONAt(child, append(path, k), sensitive) {
+			if redactDebugJSONAtWithSchema(child, childPath, childSegs, sensitive, schema, defs, mergePath) {
 				changed = true
 			}
 		}
 		return changed
 	case []any:
 		changed := false
-		for _, child := range tv {
-			if redactDebugJSONAt(child, path, sensitive) {
+		for i, child := range tv {
+			var childSegs []pathSegment
+			if len(segs) == 0 || segs[len(segs)-1].idx >= 0 {
+				childSegs = append(segs[:len(segs):len(segs)], pathSegment{key: "", idx: i})
+			} else {
+				childSegs = append([]pathSegment(nil), segs...)
+				childSegs[len(childSegs)-1].idx = i
+			}
+			if schema != nil && isSensitiveJSONLeaf(child, childSegs, schema, defs, mergePath) {
+				tv[i] = "***"
+				changed = true
+				continue
+			}
+			if redactDebugJSONAtWithSchema(child, path, childSegs, sensitive, schema, defs, mergePath) {
 				changed = true
 			}
 		}
@@ -193,54 +224,99 @@ func redactDebugJSONAt(v any, path []string, sensitive map[string]bool) bool {
 	}
 }
 
+func isSensitiveJSONLeaf(child any, segs []pathSegment, schema *SchemaSpec, defs map[string]*SchemaSpec, mergePath string) bool {
+	if _, isMap := child.(map[string]any); isMap {
+		return false
+	}
+	if _, isArr := child.([]any); isArr {
+		return false
+	}
+	if sensitiveSchemaPathWithDefs(schema, defs, segs) {
+		return true
+	}
+	if mergePath != "" {
+		prefixSegs, err := parsePath(mergePath)
+		if err == nil && len(prefixSegs) > 0 && len(segs) >= len(prefixSegs) {
+			last := len(prefixSegs) - 1
+			match := true
+			for i := 0; i < last; i++ {
+				if segs[i] != prefixSegs[i] {
+					match = false
+					break
+				}
+			}
+			if match {
+				if segs[last] == prefixSegs[last] && len(segs) > len(prefixSegs) {
+					if sensitiveSchemaPathWithDefs(schema, defs, segs[len(prefixSegs):]) {
+						return true
+					}
+				} else if prefixSegs[last].idx == -1 && segs[last].key == prefixSegs[last].key && segs[last].idx >= 0 {
+					rel := make([]pathSegment, 0, len(segs)-last)
+					rel = append(rel, pathSegment{key: "", idx: segs[last].idx})
+					rel = append(rel, segs[len(prefixSegs):]...)
+					if sensitiveSchemaPathWithDefs(schema, defs, rel) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 func sensitiveBodyFields(s CommandSpec) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range s.Params {
-		if p.In == InBody && isSensitiveStringParam(p) {
+		if (p.In == InBody || p.In == InVariable) && isSensitiveStringParam(p) {
 			out[p.Name] = true
+			if p.In == InVariable && s.RequestBody != nil && s.RequestBody.MergePath != "" {
+				out[joinBodyPath(s.RequestBody.MergePath, p.Name)] = true
+			}
 		}
 	}
 	if s.RequestBody == nil || s.RequestBody.Schema == nil {
 		return out
 	}
-	collectSensitiveBodyFields(s.RequestBody.Schema, out, map[*SchemaSpec]bool{})
+	collectSensitiveBodyFields(s.RequestBody.Schema, s.RequestBody.Defs, out, map[*SchemaSpec]bool{})
 	return out
 }
 
-func collectSensitiveBodyFields(s *SchemaSpec, out map[string]bool, visited map[*SchemaSpec]bool) {
+func collectSensitiveBodyFields(s *SchemaSpec, defs map[string]*SchemaSpec, out map[string]bool, visited map[*SchemaSpec]bool) {
 	if s == nil || visited[s] {
 		return
 	}
 	visited[s] = true
-	collectSensitiveBodyFields(s.Items, out, visited)
+	if resolved := resolveSchema(s, defs); resolved != nil && resolved != s {
+		collectSensitiveBodyFields(resolved, defs, out, visited)
+		return
+	}
+	collectSensitiveBodyFields(s.Items, defs, out, visited)
 	for name, schema := range s.Properties {
-		if schemaUsesPasswordFormat(schema, map[*SchemaSpec]bool{}) {
+		if schemaUsesDirectPasswordFormat(schema, defs, map[*SchemaSpec]bool{}) {
 			out[name] = true
 		}
 	}
 	for _, variants := range [][]*SchemaSpec{s.AnyOf, s.OneOf, s.AllOf} {
 		for _, variant := range variants {
-			collectSensitiveBodyFields(variant, out, visited)
+			collectSensitiveBodyFields(variant, defs, out, visited)
 		}
 	}
 }
 
-func schemaUsesPasswordFormat(s *SchemaSpec, visited map[*SchemaSpec]bool) bool {
+func schemaUsesDirectPasswordFormat(s *SchemaSpec, defs map[string]*SchemaSpec, visited map[*SchemaSpec]bool) bool {
 	if s == nil || visited[s] {
 		return false
 	}
 	visited[s] = true
-	if strings.EqualFold(s.Format, "password") || schemaUsesPasswordFormat(s.Items, visited) {
-		return true
+	if resolved := resolveSchema(s, defs); resolved != nil && resolved != s {
+		return schemaUsesDirectPasswordFormat(resolved, defs, visited)
 	}
-	for _, property := range s.Properties {
-		if schemaUsesPasswordFormat(property, visited) {
-			return true
-		}
+	if strings.EqualFold(s.Format, "password") || schemaUsesDirectPasswordFormat(s.Items, defs, visited) {
+		return true
 	}
 	for _, variants := range [][]*SchemaSpec{s.AnyOf, s.OneOf, s.AllOf} {
 		for _, variant := range variants {
-			if schemaUsesPasswordFormat(variant, visited) {
+			if schemaUsesDirectPasswordFormat(variant, defs, visited) {
 				return true
 			}
 		}

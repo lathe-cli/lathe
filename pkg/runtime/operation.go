@@ -91,24 +91,27 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 	}
 
 	var data []byte
+	var redact func(string) string
 	outcome := OperationOutcomeCompleted
 	if opts.PaginateAll && s.Output.Pagination != nil {
 		maxPages := opts.MaxPages
 		if maxPages == 0 {
 			maxPages = DefaultMaxPages
 		}
-		data, err = PaginateAll(ctx, opts.Hostname, s.Method, path, body, clientOpts, *s.Output.Pagination, s.Output.ListPath, maxPages)
+		data, err = paginateAll(ctx, opts.Hostname, s.Method, path, body, clientOpts, *s.Output.Pagination, s.Output.ListPath, s.Output.ErrorPath, maxPages)
 	} else if opts.Wait {
 		var r *RawResult
 		r, err = DoRawFull(ctx, opts.Hostname, s.Method, path, body, clientOpts)
 		if err == nil && r.StatusCode == 202 {
 			if loc := r.Header.Get("Location"); loc != "" {
 				data, err = PollUntilDone(ctx, opts.Hostname, loc, clientOpts, DefaultPollTimeout, path)
+				redact = r.redactCredential
 			} else {
 				err = paginationError(fmt.Errorf("the API accepted the operation without a polling Location. Completion is unknown"))
 			}
 		} else if err == nil {
 			data = r.Body
+			redact = r.redactCredential
 		}
 	} else if output.raw != nil {
 		if s.Output.Binary {
@@ -122,12 +125,23 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		})
 		if err == nil {
 			data = result.Body
+			redact = result.redactCredential
 		}
 	} else {
-		data, err = DoRaw(ctx, opts.Hostname, s.Method, path, body, clientOpts)
+		var result *RawResult
+		result, err = DoRawFull(ctx, opts.Hostname, s.Method, path, body, clientOpts)
+		if err == nil {
+			data = result.Body
+			redact = result.redactCredential
+		}
 	}
 	if err != nil {
 		return OperationResult{}, err
+	}
+	if output.raw == nil && output.live == nil && s.Output.ErrorPath != "" {
+		if err := checkResponseErrorPath(data, s.Output.ErrorPath, redact); err != nil {
+			return OperationResult{}, err
+		}
 	}
 	if outcome == OperationOutcomeCompleted {
 		if err := persistOperationContext(ctx, s, input, opts.Hostname); err != nil {
@@ -135,6 +149,46 @@ func invokeOperation(ctx context.Context, s CommandSpec, input OperationInput, o
 		}
 	}
 	return OperationResult{Data: data, Outcome: outcome}, nil
+}
+
+func checkResponseErrorPath(data []byte, errorPath string, redact func(string) string) error {
+	if errorPath == "" || len(data) == 0 {
+		return nil
+	}
+	doc, err := decodeNumberPreserving(data)
+	if err != nil {
+		return nil
+	}
+	raw, ok := getNestedPath(doc, errorPath)
+	if !ok || raw == nil {
+		return nil
+	}
+	errs, ok := raw.([]any)
+	if !ok || len(errs) == 0 {
+		return nil
+	}
+	var detail string
+	switch first := errs[0].(type) {
+	case string:
+		detail = first
+	case map[string]any:
+		if msg, ok := first["message"].(string); ok {
+			detail = msg
+		}
+	}
+	if detail != "" {
+		if redact != nil {
+			detail = redact(detail)
+		}
+		detail = sanitizeErrorDetail(detail)
+	}
+	if detail == "" {
+		detail = fmt.Sprintf("response reported %d error(s) at %s", len(errs), errorPath)
+	}
+	le := NewError(CodeAPIError, ExitAPIError, "API request failed", "inspect the API error detail and request inputs", fmt.Errorf("%s", detail))
+	le.HTTP = &ErrorHTTPContext{Status: 200}
+	le.Detail = detail
+	return le
 }
 
 func validateOperationInput(s CommandSpec, input OperationInput) error {

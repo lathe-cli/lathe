@@ -165,7 +165,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		fileHelp := "path to JSON body file, or '-' for stdin"
 		setHelp := fmt.Sprintf("set body field, e.g. --%s spec.replicas=3; infer booleans, null, numbers, and []; use dotted paths, key[0]=value, or --%s for objects and non-empty arrays (repeatable)", controls.Body.Set, controls.Body.File)
 		setStrHelp := fmt.Sprintf("set body field as string, e.g. --%s spec.replicas=3 (repeatable; nested via dots)", controls.Body.SetStr)
-		if s.RequestBody.Required {
+		if s.RequestBody.Required && !s.RequestBody.EmptyObject && s.RequestBody.Template == "" {
 			suffix := fmt.Sprintf(" (use --%s, --%s, or --%s)", controls.Body.File, controls.Body.Set, controls.Body.SetStr)
 			fileHelp += suffix
 			setHelp += suffix
@@ -195,7 +195,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		cmd.Flags().BoolVar(&paginateAll, controls.All, false, "fetch all pages")
 		cmd.Flags().IntVar(&maxPages, controls.MaxPages, DefaultMaxPages, "maximum pages to fetch with --"+controls.All)
 	}
-	if !s.Output.Binary && (s.Method == "POST" || s.Method == "PUT" || s.Method == "DELETE" || s.Method == "PATCH") {
+	if !s.Output.Binary && catalogMutation(s) != MutationRead && (s.Method == "POST" || s.Method == "PUT" || s.Method == "DELETE" || s.Method == "PATCH") {
 		controls.Wait = controlFlagName(cmd, "wait", parent)
 		cmd.Flags().BoolVar(&waitPoll, controls.Wait, false, "poll until long-running operation completes")
 	}

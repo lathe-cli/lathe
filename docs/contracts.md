@@ -10,7 +10,7 @@ internals. The defining constants and structs in code remain authoritative.
 `runtime.CommandSpec` literals to the runtime that executes them.
 `runtime.AssertSchema` checks the version when generated modules mount and
 fails with a regeneration instruction on mismatch. The check requires exact equality,
-not a minimum version. The current generated schema is 27.
+not a minimum version. The current generated schema is 28.
 
 Across `v1.x`, `pkg/**` follows SemVer 2.0.0. Generated mount code is pinned
 to `runtime.SchemaVersion`. After a schema bump, run `lathe codegen` and rebuild
@@ -22,6 +22,35 @@ Bump it when a generated command or mount contract changes in a way that
 requires regeneration. Reserved parameter flag renames change flag values in
 existing fields. They do not change the generated code schema or the catalog
 schema. Regenerate and rebuild generated CLIs to use the new flag names.
+
+## Shared schema graphs and query ergonomics
+
+SchemaVersion 28 compiles named request-body schemas once into a shared
+module-level `$defs` map (`RequestBody.Defs`), adds `RequestBody.EmptyObject`,
+extends `OutputHints` with `ResultPath` and `ErrorPath`, and adds `Unit`,
+`Units`, and `Base` to `ColumnFormat`. Regenerate all modules and workflows
+before linking this runtime.
+
+CatalogSchemaVersion 35 adds the following contract fields and behaviors:
+
+- `commands --json` emits deduplicated shared definitions in top-level `$defs`
+  and references them via `#/$defs/<Name>`. `commands show <path...> --json`
+  attaches only the reachable definitions under `body.schema.$defs`.
+- `commands show <path...> --body-path <path>` (`--json` or table output)
+  inspects one nested or cyclic body field without expanding the entire schema.
+- `body.empty_object: true` marks a `mutation: read` JSON object operation that
+  sends `{}` when called with no body input. Operations with `mutation: read`
+  omit `--wait`.
+- `--set` and `--set-str` accept top-level JSON array indices such as
+  `[0].name=vm1`, and static body validation validates structural `anyOf`
+  unions and cyclic `#/$defs/` graphs.
+- `output.result_path` extracts a nested single object for table output
+  (for example `data.app` on GraphQL single-object queries).
+- `output.error_path` checks HTTP 200 JSON responses for non-empty error lists
+  (such as GraphQL `errors`) and returns `api_error` (exit `3`) with sanitized
+  error detail before writing stdout or advancing pagination.
+- `output.column_formats` adds `kind: number` and `kind: scaled_number`, both
+  right-aligned by default in table output.
 
 ## Fixed shortcut fields and name lookup
 
@@ -76,8 +105,9 @@ Workflow `set` and `set_str` resolve step data separately from command-line
 assignments. They accept sensitive values from workflow input references,
 including nested body fields and templated envelopes.
 
-Overlay YAML rejects unknown fields and extra YAML documents. Empty files and
-`{}` remain valid. Command selectors and parameter keys must match an operation
+Overlay YAML accepts top-level `x-*` extension keys and YAML anchors or merge
+keys (`<<:`), expands them before strict decoding, and rejects unknown
+non-extension fields and extra YAML documents. Empty files and `{}` remain valid. Command selectors and parameter keys must match an operation
 or parameter. Body flag expansion precedes parameter and argument validation.
 Command names and aliases must remain unique within each group after overrides.
 
@@ -134,7 +164,7 @@ reference filenames or subdirectories.
 ## Capability contract
 
 The runtime catalog is the agent-facing capability contract. Its version is
-`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 34.
+`runtime.CatalogSchemaVersion` in `pkg/runtime/catalog_schema.go`, currently 35.
 The `error` and `__lathe verify` JSON envelopes are versioned independently.
 They are not catalog surfaces, and a catalog version does not version them.
 Agents must read
@@ -148,7 +178,7 @@ the contract from the running CLI:
 ```
 
 `commands [<prefix...>]` filters the catalog by command path prefix. A quoted path and separate path tokens are both accepted.
-`commands show <path...> --json` returns one operation contract. Its human view shows parameters, controls, body requirements, and examples.
+`commands show <path...> --json` returns one operation contract. Add `--body-path <path>` to inspect one nested or cyclic body schema node. Its human view shows parameters, controls, body requirements, and examples.
 `commands schema` returns the catalog meta-schema. It does not accept an operation path.
 If a path follows `schema`, the error hint points to `commands show`.
 

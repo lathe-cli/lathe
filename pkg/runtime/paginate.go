@@ -13,6 +13,10 @@ const DefaultMaxPages = 100
 const PaginationStrategyPage = "page"
 
 func PaginateAll(ctx context.Context, hostname, method, basePath string, body any, opts ClientOptions, hint PaginationHint, listPath string, maxPages int) ([]byte, error) {
+	return paginateAll(ctx, hostname, method, basePath, body, opts, hint, listPath, "", maxPages)
+}
+
+func paginateAll(ctx context.Context, hostname, method, basePath string, body any, opts ClientOptions, hint PaginationHint, listPath, errorPath string, maxPages int) ([]byte, error) {
 	if maxPages <= 0 {
 		maxPages = DefaultMaxPages
 	}
@@ -31,9 +35,15 @@ func PaginateAll(ctx context.Context, hostname, method, basePath string, body an
 	}
 
 	for page := 0; page < maxPages; page++ {
-		data, err := DoRaw(ctx, hostname, method, currentPath, body, opts)
+		res, err := DoRawFull(ctx, hostname, method, currentPath, body, opts)
 		if err != nil {
 			return nil, err
+		}
+		data := res.Body
+		if errorPath != "" {
+			if err := checkResponseErrorPath(data, errorPath, res.redactCredential); err != nil {
+				return nil, err
+			}
 		}
 
 		items, err := extractItemsStrict(data, listPath)

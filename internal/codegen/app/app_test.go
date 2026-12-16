@@ -1,10 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -36,6 +38,43 @@ func TestValidateMultipartBody_AllOfRequiredUnsupported(t *testing.T) {
 	}
 	err := (&App{Modules: []Module{{CLIName: "api", Specs: []runtime.CommandSpec{spec}}}}).Validate()
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "extra"), "error = %v", err)
+
+	refSpec := runtime.CommandSpec{
+		Use: "upload",
+		RequestBody: &runtime.RequestBody{
+			MediaType:         "multipart/form-data",
+			UnsupportedFields: []string{"extra"},
+			Schema:            &runtime.SchemaSpec{Ref: "#/$defs/UploadReq"},
+			Defs: map[string]*runtime.SchemaSpec{
+				"UploadReq": {Type: "object", Required: []string{"extra"}},
+			},
+		},
+	}
+	err = (&App{Modules: []Module{{CLIName: "api", Specs: []runtime.CommandSpec{refSpec}}}}).Validate()
+	testutil.Require(t, err != nil && strings.Contains(err.Error(), "extra"), "ref multipart error = %v", err)
+
+	defs := map[string]*runtime.SchemaSpec{
+		"S40": {Type: "object", Required: []string{"extra"}, Properties: map[string]*runtime.SchemaSpec{"extra": {Type: "string"}}},
+	}
+	for i := 39; i >= 0; i-- {
+		nextRef := fmt.Sprintf("#/$defs/S%d", i+1)
+		defs[fmt.Sprintf("S%d", i)] = &runtime.SchemaSpec{
+			AllOf: []*runtime.SchemaSpec{
+				{AllOf: []*runtime.SchemaSpec{{Ref: nextRef}}},
+				{AllOf: []*runtime.SchemaSpec{{Ref: nextRef}}},
+			},
+		}
+	}
+	start := time.Now()
+	names := multipartRequiredNames(&runtime.SchemaSpec{Ref: "#/$defs/S0"}, defs)
+	isObj := multipartObjectSchema(&runtime.SchemaSpec{Ref: "#/$defs/S0"}, defs)
+	elapsed := time.Since(start)
+	testutil.Check(t, elapsed < 500*time.Millisecond, "diamond allOf walk took %v", elapsed)
+	testutil.Check(t, len(names) == 1 && names[0] == "extra", "diamond required names = %v", names)
+	testutil.Check(t, isObj, "diamond allOf object schema should be true")
+
+	cycleDefs := map[string]*runtime.SchemaSpec{"Self": {Ref: "#/$defs/Self"}}
+	testutil.Check(t, !multipartObjectSchema(&runtime.SchemaSpec{Ref: "#/$defs/Self"}, cycleDefs), "degenerate self-cycle should not be treated as object schema")
 }
 
 func TestValidateQualifiedContextSource(t *testing.T) {

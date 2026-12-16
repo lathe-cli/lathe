@@ -16,6 +16,7 @@ func Normalize(mod *rawir.RawModule) []runtime.CommandSpec {
 
 func NormalizeWithWarnings(mod *rawir.RawModule) ([]runtime.CommandSpec, []FlagRename) {
 	trim := commonNoisePrefix(mod.Operations)
+	bodyGraph := newSchemaGraphBuilder(mod.Schemas, true)
 	var specs []runtime.CommandSpec
 	var warnings []FlagRename
 	for _, op := range mod.Operations {
@@ -58,12 +59,17 @@ func NormalizeWithWarnings(mod *rawir.RawModule) ([]runtime.CommandSpec, []FlagR
 		disambiguatePathParamFlags(spec.Params)
 		disambiguateCookieParamFlags(spec.Params)
 		if op.RequestBody != nil {
+			schema := bodyGraph.compile(op.RequestBody.Schema)
 			spec.RequestBody = &runtime.RequestBody{
-				Required:  op.RequestBody.Required,
-				MediaType: op.RequestBody.MediaType,
-				Schema:    runtimeSchema(op.RequestBody.Schema, mod.Schemas, map[string]bool{}, true),
-				Template:  op.RequestBody.Template,
-				MergePath: op.RequestBody.MergePath,
+				Required:      op.RequestBody.Required,
+				MediaType:     op.RequestBody.MediaType,
+				Schema:        schema,
+				Template:      op.RequestBody.Template,
+				MergePath:     op.RequestBody.MergePath,
+				SetOnlyFields: append([]string(nil), op.RequestBody.SetOnlyFields...),
+			}
+			if schemaUsesDefs(schema) {
+				spec.RequestBody.Defs = bodyGraph.defs
 			}
 			bodyParams, unsupported := multipartBodyParams(op.RequestBody, mod.Schemas)
 			disambiguateMultipartParamFlags(spec.Params, bodyParams)

@@ -131,7 +131,7 @@ func TestRenderModule_AppliesOverlay(t *testing.T) {
 		`Context: "workspace"`,
 		`DefaultColumns: []string{"name", "spendMicro"}`,
 		`ColumnLabels: map[string]string{"name": "Addon"}`,
-		`ColumnFormats: map[string]runtime.ColumnFormat{"spendMicro": runtime.ColumnFormat{Kind: "currency", Currency: "USD", SourceScale: 6, Grouping: true, MinFractionDigits: 2, MaxFractionDigits: 6}}`,
+		`ColumnFormats: map[string]runtime.ColumnFormat{"spendMicro": {Kind: "currency", Currency: "USD", SourceScale: 6, Grouping: true, MinFractionDigits: 2, MaxFractionDigits: 6}}`,
 		`ColumnAlignments: map[string]string{"spendMicro": "right"}`,
 		`"untouched short"`,
 		`generatedSchemaVersion`,

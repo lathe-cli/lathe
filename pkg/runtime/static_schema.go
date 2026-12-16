@@ -1,16 +1,20 @@
 package runtime
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
+
+var staticSchemaCache sync.Map
 
 func validateStaticBodySchema(s CommandSpec, body any) error {
 	if body == nil || s.RequestBody == nil || s.RequestBody.Schema == nil || !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
@@ -23,22 +27,12 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 	if s.RequestBody.Template != "" && s.RequestBody.MergePath != "" {
 		instance, _ = getNestedPath(instance, s.RequestBody.MergePath)
 	}
-	raw, err := json.Marshal(s.RequestBody.Schema)
+	root := attachInstanceDefs(s.RequestBody.Schema, s.RequestBody.Defs, instance)
+	raw, err := json.Marshal(root)
 	if err != nil {
 		return staticBodySchemaError("invalid compiled request body schema")
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return staticBodySchemaError("invalid compiled request body schema")
-	}
-	compiler := jsonschema.NewCompiler()
-	compiler.DefaultDraft(jsonschema.Draft2020)
-	compiler.UseLoader(nil)
-	const resource = "urn:lathe:static-body-schema"
-	if err := compiler.AddResource(resource, staticBodySchemaDocument(doc)); err != nil {
-		return staticBodySchemaError("invalid compiled request body schema")
-	}
-	schema, err := compiler.Compile(resource)
+	schema, err := compiledStaticSchema(raw)
 	if err != nil {
 		return staticBodySchemaError("invalid compiled request body schema")
 	}
@@ -54,6 +48,16 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 				null, nullOK := second.ErrorKind.(*kind.Type)
 				if typeOK && nullOK && slices.Equal(first.InstanceLocation, ve.InstanceLocation) && slices.Equal(second.InstanceLocation, ve.InstanceLocation) && slices.Equal(null.Want, []string{"null"}) {
 					return staticBodyTypeError(s, first.InstanceLocation, append(slices.Clone(typ.Want), "null"))
+				}
+				if locVal, ok := instanceAtLocation(instance, ve.InstanceLocation); ok {
+					if _, isArr := locVal.([]any); isArr {
+						ve = first
+						continue
+					}
+					if _, isNull := locVal.(nilValue); isNull {
+						ve = second
+						continue
+					}
 				}
 			}
 			ve = ve.Causes[0]
@@ -121,7 +125,71 @@ func staticBodyTypeError(s CommandSpec, path, want []string) error {
 	}
 }
 
-func staticBodySchemaDocument(doc map[string]any) map[string]any {
+func compiledStaticSchema(raw []byte) (*jsonschema.Schema, error) {
+	key := sha256.Sum256(raw)
+	if cached, ok := staticSchemaCache.Load(key); ok {
+		return cached.(*jsonschema.Schema), nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	compiler := jsonschema.NewCompiler()
+	compiler.DefaultDraft(jsonschema.Draft2020)
+	compiler.UseLoader(nil)
+	const resource = "urn:lathe:static-body-schema"
+	if err := compiler.AddResource(resource, staticBodySchemaDocument(doc, docDefinedNames(doc))); err != nil {
+		return nil, err
+	}
+	schema, err := compiler.Compile(resource)
+	if err != nil {
+		return nil, err
+	}
+	staticSchemaCache.Store(key, schema)
+	return schema, nil
+}
+
+type nilValue struct{}
+
+func instanceAtLocation(root any, loc []string) (any, bool) {
+	cur := root
+	for _, part := range loc {
+		switch v := cur.(type) {
+		case map[string]any:
+			next, ok := v[part]
+			if !ok {
+				return nil, false
+			}
+			cur = next
+		case []any:
+			idx, err := strconv.Atoi(part)
+			if err != nil || idx < 0 || idx >= len(v) {
+				return nil, false
+			}
+			cur = v[idx]
+		default:
+			return nil, false
+		}
+	}
+	if cur == nil {
+		return nilValue{}, true
+	}
+	return cur, true
+}
+
+func docDefinedNames(doc map[string]any) map[string]bool {
+	defs, ok := doc["$defs"].(map[string]any)
+	if !ok || len(defs) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(defs))
+	for name := range defs {
+		out[name] = true
+	}
+	return out
+}
+
+func staticBodySchemaDocument(doc map[string]any, defined map[string]bool) map[string]any {
 	if doc == nil {
 		return map[string]any{}
 	}
@@ -129,9 +197,22 @@ func staticBodySchemaDocument(doc map[string]any) map[string]any {
 	format, _ := doc["format"].(string)
 	for key := range doc {
 		switch key {
-		case "type", "properties", "required", "items", "allOf":
+		case "$ref", "$defs", "type", "properties", "required", "items", "allOf", "anyOf":
 		default:
 			delete(doc, key)
+		}
+	}
+	if ref, ok := doc["$ref"].(string); ok {
+		if name := SchemaDefName(ref); name != "" && defined[name] {
+			doc["$ref"] = SchemaDefRef(name)
+		} else {
+			delete(doc, "$ref")
+		}
+	}
+	if defs, ok := doc["$defs"].(map[string]any); ok {
+		for name, def := range defs {
+			child, _ := def.(map[string]any)
+			defs[name] = staticBodySchemaDocument(child, defined)
 		}
 	}
 	if typ, ok := doc["type"].(string); ok {
@@ -158,20 +239,35 @@ func staticBodySchemaDocument(doc map[string]any) map[string]any {
 	if properties, ok := doc["properties"].(map[string]any); ok {
 		for name, property := range properties {
 			child, _ := property.(map[string]any)
-			properties[name] = staticBodySchemaDocument(child)
+			properties[name] = staticBodySchemaDocument(child, defined)
 		}
 	}
 	if items, ok := doc["items"].(map[string]any); ok {
-		doc["items"] = staticBodySchemaDocument(items)
+		doc["items"] = staticBodySchemaDocument(items, defined)
 	}
 	if allOf, ok := doc["allOf"].([]any); ok {
 		for i, item := range allOf {
 			child, _ := item.(map[string]any)
-			allOf[i] = staticBodySchemaDocument(child)
+			allOf[i] = staticBodySchemaDocument(child, defined)
+		}
+	}
+	if anyOf, ok := doc["anyOf"].([]any); ok {
+		for i, item := range anyOf {
+			child, _ := item.(map[string]any)
+			anyOf[i] = staticBodySchemaDocument(child, defined)
 		}
 	}
 	if nullable {
-		return map[string]any{"anyOf": []any{doc, map[string]any{"type": "null"}}}
+		var defs any
+		if d, ok := doc["$defs"]; ok {
+			defs = d
+			delete(doc, "$defs")
+		}
+		wrapped := map[string]any{"anyOf": []any{doc, map[string]any{"type": "null"}}}
+		if defs != nil {
+			wrapped["$defs"] = defs
+		}
+		return wrapped
 	}
 	return doc
 }

@@ -449,7 +449,7 @@ func TestRenderModuleReference_GraphQLSourceSummary(t *testing.T) {
 		"Group policies: `1`",
 		"Output policies: `1`",
 		"Selection policy: max depth `2`; prune rules `1`",
-		"Body: required; templated body, set inputs under `variables`",
+		"Body: required; templated body, pass paths relative to `variables` (without the `variables.` prefix) to --set/--set-str, or a JSON object for `variables` to --file",
 		"Output: list path `data.apps.nodes`; columns `id`, `name`",
 	} {
 		testutil.Require(t, strings.Contains(got, want), "graphql module reference missing %q\nfull output:\n%s", want, got)

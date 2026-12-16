@@ -595,9 +595,17 @@ path.
 
 GraphQL policy can also define operation grouping, output hints, and selection
 depth/pruning. Generated GraphQL commands execute `POST /graphql` with a baked
-`{query, variables}` envelope. Scalar and enum arguments become typed flags;
-input-object leaves become dotted variable flags. Relay-shaped results can use
-body-cursor pagination.
+`{query, variables}` envelope. Scalar and enum arguments (including enum lists)
+become typed flags, and named `InputObject` definitions compile once into shared
+`$defs`. Nested input-object leaves become dotted variable flags; colliding
+deeper flags, lists of input objects, and recursive filter cycles fall back to
+`body.set_only_fields` for `--set`/`--set-str` (relative to `variables`) or
+`--file`. Relay `Connection`, `Edge`, and `PageInfo` wrappers do not consume
+entity `max_depth`, and configured `list_path` and `default_columns` are
+guaranteed to be selected or fail codegen. When policy omits output hints,
+codegen derives `list_path`, `result_path`, `default_columns`, and Relay
+body-cursor pagination from the SDL return type, and sets `error_path: errors`
+so HTTP 200 GraphQL `errors` exit `3` (`api_error`).
 
 ## Overlays
 
@@ -808,7 +816,10 @@ from help; a group with any visible command remains visible.
 
 | Field | Scope | Purpose |
 | --- | --- | --- |
+| `x-*` | module | Top-level extension keys for reusable YAML anchors and `<<:` merge keys, stripped before strict field validation. |
 | `defaults.pagination` | module | Apply shared pagination parameter defaults (`match_commands`, `params`) across list commands without repeating entries per command. |
+| `defaults.commands` | module | Apply shared `mutation`, `body.flags`, and `body.empty_object` defaults by `match_commands` glob patterns before command overrides. |
+| `formats.<name>` | module | Define reusable column format presets (or build on built-in `bytes`, `decimal_bytes`, `hz`, `number`) referenced from `output.column_formats`. |
 | `groups.<name>.short` | module | Override the group summary in CLI help, catalog `group_description`, and generated Skill headings. |
 | `use`, `match`, `group` | command | Rename a command, match by `method` and full `path`, or move the command to another group. |
 | `short`, `long`, `aliases` | command | Override command descriptions and add subcommand aliases. |
@@ -818,8 +829,8 @@ from help; a group with any visible command remains visible.
 | `notes`, `prerequisites`, `known_errors` | command | Add operational notes and HTTP status-to-cause mappings (`status`, `cause`). Runtime `api_error` uses `known_errors[].cause` as `error.detail` when the server returns no JSON message. |
 | `example`, `examples` | command | Add runnable examples with optional `summary`, `body_shape`, `output_hints` (`id_path`, `list_path`), and `follow_up_commands`. |
 | `params.<key>` | command | Customize `flag`, positional `argument`, `help`, `required`, `default`, `hidden`, `deprecated`, or active `context` binding. |
-| `body` | command | Enable typed `flags: true` or bind a `runtime_schema` GET preflight operation. |
-| `output` | command | Configure `default_columns`, `column_labels`, `column_formats` (`currency`, `count`), `column_alignments`, and `streaming` collection. |
+| `body` | command | Enable typed `flags: true` or path-filtered `flags: [path, ...]`, set `empty_object: true` on read JSON object bodies, or bind a `runtime_schema` GET preflight operation. |
+| `output` | command | Configure `default_columns`, `column_labels`, `column_formats` (`currency`, `count`, `number`, `scaled_number`, or preset name), `column_alignments`, and `streaming` collection. |
 | `context.set_on_success` | command | Persist a parameter value (`from_param`) as an active host context (`name`) after the command succeeds. |
 
 ### Shortcut bodies and name lookup
@@ -947,6 +958,7 @@ Regenerate and rebuild generated CLIs to use the renamed flags.
 
 Use `commands [<prefix...>]` to list all generated commands or filter by a path prefix.
 Use `commands show <path...> --json` to inspect one command before execution. A quoted space-separated path also works.
+For large or recursive JSON request bodies, add `--body-path <path>` to inspect one nested field at a time.
 Use `commands schema --json` for the catalog meta-schema. Do not append an operation path to `commands schema`.
 The human `commands show` view lists required parameters, actual control flags, body requirements, and examples.
 
@@ -1042,14 +1054,29 @@ The examples below use the default names. `body.flags` is absent for multipart a
 The catalog and `__lathe verify` use the same bindings as the executor.
 Read `dry_run.flag` and other output control fields from the same command detail.
 
-Opt in per command to turn a JSON object body into typed flags. Default
-codegen is unchanged.
+Opt in per command or through `defaults.commands` to turn a JSON object body into
+typed flags, or list exact dot-separated path patterns to promote only selected
+fields. In `defaults.commands`, a path list promotes the matching subset that
+exists on each matched command (capped at 64 nested flags per command) and fails
+codegen only if a pattern matches no matched command across the rule. A
+per-command `commands.<name>.body.flags` list replaces any default list and
+requires every pattern to match on that command. For POST read-query endpoints
+with no required body fields, set `mutation: read` and `body.empty_object: true`
+so bare invocations send `{}` and omit `--wait`:
 
 ```yaml
+defaults:
+  commands:
+    - match_commands: ["get-*"]
+      mutation: read
+      body:
+        empty_object: true
+        flags: [first, skip, where.id, where.name]
+
 commands:
-  update-limits:
+  get-vms:
     body:
-      flags: true
+      flags: [first, skip, where.name, where.cluster.name]
 ```
 
 Supported property types are string, number, integer, boolean, nullable scalars,
@@ -1058,7 +1085,8 @@ hyphens. For example, `--limits-max-budget-usd 20` sets
 `{"limits":{"max_budget_usd":20}}`. Use the original path
 (`limits.max_budget_usd`) in parameter overrides. You can set sibling fields
 with `--set` or `--set-str`. You cannot set the same field or its parent twice
-with a typed flag and an assignment.
+with a typed flag and an assignment. Top-level JSON array bodies also accept
+indexed paths such as `--set-str '[0].name=vm1'`.
 
 Run the command with `--help` to see a summary of the JSON request fields.
 For arrays of objects, use an indexed path such as
@@ -1106,12 +1134,13 @@ body values. Optional omitted bodies, commands without a compiled schema, and
 non-JSON bodies retain their existing behavior.
 
 This is structural validation of the compiled subset, not full JSON Schema or
-OpenAPI validation. Enum, format, `anyOf`, `oneOf`, `additionalProperties`, and
-unresolved references (including recursive reference boundaries) are not
-validated by this preflight. Unknown type names and absent schema nodes are
-unconstrained; duplicate required names are deduplicated. Read-only properties
-do not become required request fields. Swagger `x-nullable` is preserved.
-No external references are fetched.
+OpenAPI validation. Compiled `$defs`/`$ref` graphs (including recursive graphs)
+and structural `anyOf` unions are validated locally. Enum, format, `oneOf`,
+`additionalProperties`, and unresolved references are not validated by this
+preflight. Unknown type names and absent schema nodes are unconstrained;
+duplicate required names are deduplicated. Read-only properties do not become
+required request fields. Swagger `x-nullable` is preserved. No external
+references are fetched.
 
 ### Runtime Body Schema
 
@@ -1183,9 +1212,28 @@ with one or two elements display `1` or `2`. Missing fields, null values, and
 non-array values display a blank cell. If all selected fields are absent,
 the existing fallback column selection still applies. Count columns default
 to right alignment. An explicit `column_alignments` entry overrides this
-default. Currency options with non-zero values are invalid for `count`.
-Array counts require explicit configuration. Element projection, array
-indexes, and joins are not supported.
+default. Currency and number options are invalid for `count`. Explicit scalar
+array columns without `kind: count` join their scalar values with `, `.
+
+For byte sizes, frequencies, or grouped numbers, reference a built-in preset
+(`bytes`, `decimal_bytes`, `hz`, `number`), a reusable module `formats:` preset,
+or an inline `kind: number` or `kind: scaled_number` mapping. `number` and
+`scaled_number` columns default to right alignment and affect table output only:
+
+```yaml
+formats:
+  gib_int:
+    preset: bytes
+    precision: 0
+
+commands:
+  get-vms:
+    output:
+      default_columns: [name, status, memory, cpu.hz, cluster.name]
+      column_formats:
+        memory: bytes
+        cpu.hz: hz
+```
 
 ### Pagination
 

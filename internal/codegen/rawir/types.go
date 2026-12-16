@@ -47,6 +47,7 @@ type RawParameter struct {
 	Description   string
 	Default       string
 	Enum          []string
+	ItemEnum      []string `json:",omitempty"`
 	Format        string
 	Deprecated    bool
 	Style         string `json:",omitempty"`
@@ -61,8 +62,9 @@ type RawRequestBody struct {
 
 	PartContentTypes map[string]string `json:",omitempty"`
 
-	Template  string `json:",omitempty"`
-	MergePath string `json:",omitempty"`
+	Template      string   `json:",omitempty"`
+	MergePath     string   `json:",omitempty"`
+	SetOnlyFields []string `json:",omitempty"`
 }
 
 type RawResponse struct {
@@ -72,6 +74,8 @@ type RawResponse struct {
 
 type RawOutputHints struct {
 	ListPath          string   `json:",omitempty"`
+	ResultPath        string   `json:",omitempty"`
+	ErrorPath         string   `json:",omitempty"`
 	DefaultColumns    []string `json:",omitempty"`
 	ResponseMediaType string   `json:",omitempty"`
 	Pagination        *RawPaginationHint

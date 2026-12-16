@@ -3,6 +3,8 @@ package render
 import (
 	"fmt"
 	"maps"
+	"mime"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,14 +14,16 @@ import (
 )
 
 func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) error {
+	if err := validateModuleFormats(mod.Formats); err != nil {
+		return err
+	}
+	if err := validateCommandDefaults(mod.Defaults.Commands); err != nil {
+		return err
+	}
 	legacyUses := legacyOverlayUses(specs)
 	for i, spec := range specs {
 		override, ok := commandOverride(mod, spec, legacyUses[i])
-		if !ok {
-			continue
-		}
-
-		if override.Output != nil {
+		if ok && override.Output != nil {
 			if err := validateDefaultColumnsOverride(override.Output.DefaultColumns); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
@@ -30,20 +34,28 @@ func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) erro
 			if err := validateColumnLabelsOverride(columns, override.Output.ColumnLabels); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
-			if err := validateColumnFormatsOverride(columns, override.Output.ColumnFormats); err != nil {
+			if err := validateColumnFormatsOverride(columns, override.Output.ColumnFormats, mod.Formats); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
 			if err := validateColumnAlignmentsOverride(columns, override.Output.ColumnAlignments); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
 		}
-		if override.Output != nil && override.Output.Streaming != nil {
+		if ok && override.Output != nil && override.Output.Streaming != nil {
 			if err := validateStreamingOverride(spec, *override.Output.Streaming); err != nil {
 				return fmt.Errorf("command %q stream policy: %w", spec.Use, err)
 			}
 		}
-		if override.Body != nil && override.Body.Flags {
-			if _, _, err := normalize.ExpandJSONBodyFlags(spec); err != nil {
+		effective, _ := effectiveCommandDefaults(spec, mod.Defaults, legacyUses[i])
+		if ok {
+			if override.Ignore {
+				continue
+			}
+			effective = mergeCommandOverrideWithDefaults(effective, override)
+		}
+		explicitFlags := ok && override.Body != nil && override.Body.Flags.Set
+		if explicitFlags && effective.Body != nil && effective.Body.Flags.Enabled {
+			if _, _, err := normalize.ExpandJSONBodyFlagsWithPaths(spec, effective.Body.Flags.Paths); err != nil {
 				return fmt.Errorf("command %q body.flags: %w", spec.Use, err)
 			}
 		}
@@ -171,42 +183,254 @@ func validateColumnLabelsOverride(columns []string, labels map[string]string) er
 	return nil
 }
 
-func validateColumnFormatsOverride(columns []string, formats map[string]overlay.ColumnFormatOverride) error {
+func validateModuleFormats(formats map[string]overlay.ColumnFormatOverride) error {
+	for _, name := range slices.Sorted(maps.Keys(formats)) {
+		if name == "" || strings.TrimSpace(name) != name {
+			return fmt.Errorf("format %q must be a non-empty trimmed name", name)
+		}
+		if _, builtin := runtime.ColumnFormatPreset(name); builtin {
+			return fmt.Errorf("format %q collides with a built-in preset", name)
+		}
+		if _, err := resolveColumnFormatOverride(formats[name], formats, map[string]bool{name: true}); err != nil {
+			return fmt.Errorf("format %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func validateCommandDefaults(rules []overlay.CommandDefaultsOverride) error {
+	for i, rule := range rules {
+		if len(rule.MatchCommands) == 0 {
+			return fmt.Errorf("defaults.commands[%d]: match_commands must not be empty", i)
+		}
+		for j, pat := range rule.MatchCommands {
+			if pat == "" || strings.TrimSpace(pat) != pat {
+				return fmt.Errorf("defaults.commands[%d].match_commands[%d] must be a non-empty trimmed pattern", i, j)
+			}
+			if _, err := path.Match(pat, ""); err != nil {
+				return fmt.Errorf("defaults.commands[%d].match_commands[%d] %q: %w", i, j, pat, err)
+			}
+		}
+		if err := validateMutationOverride(overlay.Override{Mutation: rule.Mutation}); err != nil {
+			return fmt.Errorf("defaults.commands[%d]: %w", i, err)
+		}
+		if rule.Body != nil && rule.Body.RuntimeSchema != nil {
+			return fmt.Errorf("defaults.commands[%d]: body.runtime_schema is only supported on individual commands", i)
+		}
+		if rule.Body != nil && rule.Body.Flags.Enabled {
+			for j, pat := range rule.Body.Flags.Paths {
+				if _, err := path.Match(strings.ReplaceAll(pat, ".", "/"), ""); err != nil {
+					return fmt.Errorf("defaults.commands[%d].body.flags[%d] %q: %w", i, j, pat, err)
+				}
+			}
+		}
+		if rule.Mutation == runtime.MutationWrite && rule.Body != nil && rule.Body.EmptyObject != nil && *rule.Body.EmptyObject {
+			return fmt.Errorf("defaults.commands[%d]: body.empty_object requires mutation: read", i)
+		}
+	}
+	return nil
+}
+
+func validateBodyEmptyObject(spec runtime.CommandSpec) error {
+	effectiveMutation := spec.Mutation
+	if effectiveMutation == "" {
+		switch strings.ToUpper(spec.Method) {
+		case "GET", "HEAD", "OPTIONS":
+			effectiveMutation = runtime.MutationRead
+		default:
+			effectiveMutation = runtime.MutationWrite
+		}
+	}
+	if effectiveMutation != runtime.MutationRead {
+		return fmt.Errorf("requires mutation: read (got %q)", effectiveMutation)
+	}
+	if spec.RequestBody == nil {
+		return fmt.Errorf("command has no request body")
+	}
+	if spec.RequestBody.Template != "" {
+		return fmt.Errorf("not supported on templated request bodies")
+	}
+	mediaType := strings.TrimSpace(spec.RequestBody.MediaType)
+	if mediaType != "" {
+		mt, _, err := mime.ParseMediaType(mediaType)
+		if err != nil {
+			return fmt.Errorf("invalid media type %q: %w", mediaType, err)
+		}
+		mediaType = strings.ToLower(mt)
+	}
+	if mediaType != "" && mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json") {
+		return fmt.Errorf("requires a JSON request body (got %q)", spec.RequestBody.MediaType)
+	}
+	schema := runtime.ResolveSchema(spec.RequestBody.Schema, spec.RequestBody.Defs)
+	if schema == nil {
+		return fmt.Errorf("requires a compiled JSON object body schema")
+	}
+	if schema.Type != "" && schema.Type != "object" {
+		return fmt.Errorf("requires an object body schema (got %q)", schema.Type)
+	}
+	if req := schemaRequiredFields(spec.RequestBody.Schema, spec.RequestBody.Defs); len(req) > 0 {
+		return fmt.Errorf("body schema has required fields: %s", strings.Join(req, ", "))
+	}
+	for _, p := range spec.Params {
+		if p.In == runtime.InBody && p.Required && p.Default == "" {
+			return fmt.Errorf("body parameter %q is required without a default", p.Name)
+		}
+	}
+	return nil
+}
+
+func schemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	seen := map[string]bool{}
+	visitedNodes := map[*runtime.SchemaSpec]bool{}
+	visitedRefs := map[string]bool{}
+	var walk func(*runtime.SchemaSpec)
+	walk = func(s *runtime.SchemaSpec) {
+		if s == nil || visitedNodes[s] {
+			return
+		}
+		visitedNodes[s] = true
+		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
+			if !visitedRefs[ref] {
+				visitedRefs[ref] = true
+				walk(defs[ref])
+			}
+		}
+		for _, name := range s.Required {
+			seen[name] = true
+		}
+		for _, child := range s.AllOf {
+			walk(child)
+		}
+	}
+	walk(schema)
+	return slices.Sorted(maps.Keys(seen))
+}
+
+func validateColumnFormatsOverride(columns []string, formats map[string]overlay.ColumnFormatOverride, moduleFormats map[string]overlay.ColumnFormatOverride) error {
 	known := make(map[string]bool, len(columns))
 	for _, column := range columns {
 		known[column] = true
 	}
 	for _, path := range slices.Sorted(maps.Keys(formats)) {
-		format := formats[path]
 		if !known[path] {
 			return fmt.Errorf("column format %q does not match a default column", path)
 		}
-		if format.Kind == "count" {
-			if format != (overlay.ColumnFormatOverride{Kind: "count"}) {
-				return fmt.Errorf("column format %q count cannot use currency options", path)
-			}
-			continue
-		}
-		if format.Kind != "currency" {
-			return fmt.Errorf("column format %q kind must be currency or count", path)
-		}
-		if !validCurrencyCode(format.Currency) {
-			return fmt.Errorf("column format %q currency must be a three-letter uppercase code", path)
-		}
-		if format.SourceScale < 0 || format.SourceScale > 18 {
-			return fmt.Errorf("column format %q source_scale must be between 0 and 18", path)
-		}
-		if format.MinFractionDigits < 0 || format.MinFractionDigits > 18 {
-			return fmt.Errorf("column format %q min_fraction_digits must be between 0 and 18", path)
-		}
-		if format.MaxFractionDigits < format.MinFractionDigits || format.MaxFractionDigits > 18 {
-			return fmt.Errorf("column format %q max_fraction_digits must be between min_fraction_digits and 18", path)
-		}
-		if format.MaxFractionDigits < format.SourceScale {
-			return fmt.Errorf("column format %q max_fraction_digits must be at least source_scale", path)
+		if _, err := resolveColumnFormatOverride(formats[path], moduleFormats, map[string]bool{}); err != nil {
+			return fmt.Errorf("column format %q %w", path, err)
 		}
 	}
 	return nil
+}
+
+func resolveColumnFormatOverride(format overlay.ColumnFormatOverride, moduleFormats map[string]overlay.ColumnFormatOverride, visiting map[string]bool) (runtime.ColumnFormat, error) {
+	var out runtime.ColumnFormat
+	if format.Preset != "" {
+		if builtin, ok := runtime.ColumnFormatPreset(format.Preset); ok {
+			out = builtin
+		} else if named, ok := moduleFormats[format.Preset]; ok {
+			if visiting[format.Preset] {
+				return runtime.ColumnFormat{}, fmt.Errorf("preset %q contains a cycle", format.Preset)
+			}
+			visiting[format.Preset] = true
+			resolved, err := resolveColumnFormatOverride(named, moduleFormats, visiting)
+			delete(visiting, format.Preset)
+			if err != nil {
+				return runtime.ColumnFormat{}, err
+			}
+			out = resolved
+		} else {
+			return runtime.ColumnFormat{}, fmt.Errorf("unknown preset %q", format.Preset)
+		}
+	}
+	if format.Kind != "" {
+		out.Kind = format.Kind
+	}
+	if format.Currency != "" {
+		out.Currency = format.Currency
+	}
+	if format.Unit != "" {
+		out.Unit = format.Unit
+	}
+	if len(format.Units) > 0 {
+		out.Units = append([]string(nil), format.Units...)
+	}
+	if format.Base != 0 {
+		out.Base = format.Base
+	}
+	if format.SourceScale != 0 {
+		out.SourceScale = format.SourceScale
+	}
+	if format.Grouping {
+		out.Grouping = true
+	}
+	if format.MinFractionDigits != 0 {
+		out.MinFractionDigits = format.MinFractionDigits
+	}
+	if format.MaxFractionDigits != 0 {
+		out.MaxFractionDigits = format.MaxFractionDigits
+	}
+	if format.Precision != nil {
+		if *format.Precision < 0 || *format.Precision > 18 {
+			return runtime.ColumnFormat{}, fmt.Errorf("precision must be between 0 and 18")
+		}
+		out.MaxFractionDigits = *format.Precision
+		if out.MinFractionDigits > out.MaxFractionDigits {
+			out.MinFractionDigits = out.MaxFractionDigits
+		}
+	}
+	if out.Kind == "count" {
+		if out.Currency != "" || out.Unit != "" || len(out.Units) > 0 || out.Base != 0 || out.SourceScale != 0 || out.Grouping || out.MinFractionDigits != 0 || out.MaxFractionDigits != 0 || format.Precision != nil {
+			return runtime.ColumnFormat{}, fmt.Errorf("count cannot use currency or number options")
+		}
+		return out, nil
+	}
+	if out.Kind == "scaled_number" && format.Preset == "" && format.Precision == nil && format.MaxFractionDigits == 0 && format.MinFractionDigits == 0 {
+		out.MaxFractionDigits = 2
+	}
+	switch out.Kind {
+	case "currency":
+		if out.Unit != "" || len(out.Units) > 0 || out.Base != 0 || format.Precision != nil {
+			return runtime.ColumnFormat{}, fmt.Errorf("currency cannot use unit, units, base, or precision")
+		}
+		if !validCurrencyCode(out.Currency) {
+			return runtime.ColumnFormat{}, fmt.Errorf("currency must be a three-letter uppercase code")
+		}
+		if out.SourceScale < 0 || out.SourceScale > 18 {
+			return runtime.ColumnFormat{}, fmt.Errorf("source_scale must be between 0 and 18")
+		}
+		if out.MinFractionDigits < 0 || out.MinFractionDigits > 18 {
+			return runtime.ColumnFormat{}, fmt.Errorf("min_fraction_digits must be between 0 and 18")
+		}
+		if out.MaxFractionDigits < out.MinFractionDigits || out.MaxFractionDigits > 18 {
+			return runtime.ColumnFormat{}, fmt.Errorf("max_fraction_digits must be between min_fraction_digits and 18")
+		}
+		if out.MaxFractionDigits < out.SourceScale {
+			return runtime.ColumnFormat{}, fmt.Errorf("max_fraction_digits must be at least source_scale")
+		}
+	case "number":
+		if out.Currency != "" || len(out.Units) > 0 || out.Base != 0 || out.SourceScale != 0 {
+			return runtime.ColumnFormat{}, fmt.Errorf("number cannot use currency, units, base, or source_scale")
+		}
+		if _, ok := runtime.NormalizeColumnFormat(out); !ok {
+			return runtime.ColumnFormat{}, fmt.Errorf("invalid number format options")
+		}
+	case "scaled_number":
+		if out.Currency != "" || out.SourceScale != 0 {
+			return runtime.ColumnFormat{}, fmt.Errorf("scaled_number cannot use currency or source_scale")
+		}
+		if out.Base < 2 {
+			return runtime.ColumnFormat{}, fmt.Errorf("scaled_number base must be at least 2")
+		}
+		if len(out.Units) == 0 {
+			return runtime.ColumnFormat{}, fmt.Errorf("scaled_number requires at least one unit")
+		}
+		if _, ok := runtime.NormalizeColumnFormat(out); !ok {
+			return runtime.ColumnFormat{}, fmt.Errorf("invalid scaled_number format options")
+		}
+	default:
+		return runtime.ColumnFormat{}, fmt.Errorf("kind must be currency, count, number, or scaled_number")
+	}
+	return out, nil
 }
 
 func validateColumnAlignmentsOverride(columns []string, alignments map[string]string) error {

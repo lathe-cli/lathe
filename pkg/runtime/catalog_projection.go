@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 )
@@ -46,6 +47,7 @@ func catalogCommand(service string, spec CommandSpec, path []string) CatalogComm
 	if spec.RequestBody != nil {
 		cmd.Body = &CatalogBody{Preset: spec.RequestBody.Preset,
 			Required:          spec.RequestBody.Required,
+			EmptyObject:       spec.RequestBody.EmptyObject,
 			MediaType:         spec.RequestBody.MediaType,
 			Schema:            spec.RequestBody.Schema,
 			Template:          spec.RequestBody.Template,
@@ -280,12 +282,26 @@ func catalogAuth(security *SecurityHint) CatalogAuth {
 func catalogOutput(output OutputHints) CatalogOutput {
 	return CatalogOutput{
 		ListPath:          output.ListPath,
+		ResultPath:        output.ResultPath,
+		ErrorPath:         output.ErrorPath,
 		DefaultColumns:    append([]string(nil), output.DefaultColumns...),
 		ColumnLabels:      cloneCatalogMap(output.ColumnLabels),
-		ColumnFormats:     cloneCatalogMap(output.ColumnFormats),
+		ColumnFormats:     cloneColumnFormats(output.ColumnFormats),
 		ColumnAlignments:  cloneCatalogMap(output.ColumnAlignments),
 		ResponseMediaType: output.ResponseMediaType,
 		Pagination:        catalogPagination(output.Pagination),
 		Streaming:         catalogStreaming(output.Streaming),
 	}
+}
+
+func cloneColumnFormats(in map[string]ColumnFormat) map[string]ColumnFormat {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]ColumnFormat, len(in))
+	for key, value := range in {
+		value.Units = slices.Clone(value.Units)
+		out[key] = value
+	}
+	return out
 }

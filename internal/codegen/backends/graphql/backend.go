@@ -30,7 +30,13 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 		return nil, fmt.Errorf("parse schema %s: %w", rel, err)
 	}
 
-	g := &generator{schema: schema, module: src.Name, config: src.GraphQL}
+	g := &generator{
+		schema:        schema,
+		module:        src.Name,
+		config:        src.GraphQL,
+		schemas:       map[string]*rawir.RawSchema{},
+		schemaStarted: map[string]bool{},
+	}
 	var ops []rawir.RawOperation
 	seen := map[string]bool{}
 	roots := []struct {
@@ -70,18 +76,25 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 	if len(ops) == 0 {
 		return nil, fmt.Errorf("no operations matched the graphql.expose policy for source %q", src.Name)
 	}
-	return &rawir.RawModule{Name: src.Name, Operations: ops}, nil
+	var schemas map[string]*rawir.RawSchema
+	if len(g.schemas) > 0 {
+		schemas = g.schemas
+	}
+	return &rawir.RawModule{Name: src.Name, Operations: ops, Schemas: schemas}, nil
 }
 
 type generator struct {
-	schema *ast.Schema
-	module string
-	config *sourceconfig.GraphQLConfig
+	schema        *ast.Schema
+	module        string
+	config        *sourceconfig.GraphQLConfig
+	schemas       map[string]*rawir.RawSchema
+	schemaStarted map[string]bool
 }
 
 func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.RawOperation, error) {
 	var varDefs, argList []string
 	var params []rawir.RawParameter
+	var setOnly []string
 	variableDefaults := map[string]any{}
 	variablesSchema := &rawir.RawSchema{Type: "object", Properties: map[string]*rawir.RawSchema{}}
 	for _, arg := range field.Arguments {
@@ -91,25 +104,37 @@ func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.
 		}
 		varDefs = append(varDefs, definition)
 		argList = append(argList, arg.Name+": $"+arg.Name)
-		argSchema := g.variableSchema(arg.Type, map[string]bool{})
+		argSchema := g.variableSchema(arg.Type)
 		if argSchema != nil {
+			if arg.Description != "" && argSchema.Description == "" {
+				argSchema.Description = arg.Description
+			}
 			variablesSchema.Properties[arg.Name] = argSchema
 			if arg.Type.NonNull && arg.DefaultValue == nil {
 				variablesSchema.Required = append(variablesSchema.Required, arg.Name)
 			}
 		}
-		params = append(params, g.variableParamsForArg(arg, variableDefaults)...)
+		g.collectVariableParamsForArg(arg, variableDefaults, &params, &setOnly)
 	}
+	params, setOnly = dedupeVariableParams(params, setOnly)
 
-	sel, err := g.selectionSet(field.Type.Name(), 1, map[string]bool{})
+	output, explicitOutput, err := g.resolveOutputPolicy(field)
+	if err != nil {
+		return rawir.RawOperation{}, err
+	}
+	output, err = g.finalizeOutput(field, output, explicitOutput)
+	if err != nil {
+		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
+	}
+	required, err := g.requiredSelectionTree(field, output, explicitOutput)
+	if err != nil {
+		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
+	}
+	sel, err := g.selectionSet(field.Type.Name(), 1, map[string]bool{}, required, false)
 	if err != nil {
 		return rawir.RawOperation{}, fmt.Errorf("%s %q: %w", opType, field.Name, err)
 	}
 	group, err := g.groupFor(field.Name)
-	if err != nil {
-		return rawir.RawOperation{}, err
-	}
-	output, err := g.outputFor(field)
 	if err != nil {
 		return rawir.RawOperation{}, err
 	}
@@ -148,11 +173,12 @@ func (g *generator) operation(opType string, field *ast.FieldDefinition) (rawir.
 		Path:        "/graphql",
 		Parameters:  params,
 		RequestBody: &rawir.RawRequestBody{
-			Required:  true,
-			MediaType: "application/json",
-			Schema:    variablesSchema,
-			Template:  string(template),
-			MergePath: "variables",
+			Required:      true,
+			MediaType:     "application/json",
+			Schema:        variablesSchema,
+			Template:      string(template),
+			MergePath:     "variables",
+			SetOnlyFields: setOnly,
 		},
 		Output: output,
 	}, nil
