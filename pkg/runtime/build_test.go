@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"reflect"
@@ -11,6 +12,18 @@ import (
 
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
+
+func TestBuildRejectsInvalidCatalogJSONBeforeMount(t *testing.T) {
+	spec := CommandSpec{
+		Group: "items", Use: "create", Method: "POST", PathTpl: "/items",
+		Examples: []CommandExample{{BodyShape: json.RawMessage("{")}},
+	}
+	for _, build := range []func(*cobra.Command, string, []CommandSpec) error{Build, BuildFlat} {
+		root := newRootWithModuleGroup()
+		err := build(root, "demo", []CommandSpec{spec})
+		testutil.Require(t, err != nil && !root.HasSubCommands(), "expected a catalog error before mounting commands")
+	}
+}
 
 func TestBuild_RejectsExistingRootCommandConflict(t *testing.T) {
 	root := newRootWithModuleGroup()

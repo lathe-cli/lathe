@@ -97,6 +97,34 @@ func TestSensitiveBodyFieldBehindRefAndMergePath(t *testing.T) {
 	}
 }
 
+func TestSensitiveArrayReferenceInComposition(t *testing.T) {
+	spec := CommandSpec{
+		Method: "POST", PathTpl: "/items",
+		RequestBody: &RequestBody{
+			MediaType: "application/json",
+			Defs: map[string]*SchemaSpec{
+				"Rows": {Type: "array", Items: &SchemaSpec{Type: "string"}},
+			},
+			Schema: &SchemaSpec{Type: "object", Properties: map[string]*SchemaSpec{
+				"rows":   {AllOf: []*SchemaSpec{{Ref: SchemaDefRef("Rows"), Format: "password"}}},
+				"labels": {Ref: SchemaDefRef("Rows")},
+			}},
+		},
+	}
+	opts := OperationOptions{Hostname: "https://example.invalid", DryRun: true}
+	_, err := InvokeOperation(t.Context(), spec, OperationInput{BodySets: []string{"rows[0]=sample"}}, opts)
+	var usage *LatheError
+	testutil.Require(t, errors.As(err, &usage) && usage.Code == CodeUsage, "expected a usage error for a sensitive assignment")
+	result, err := InvokeOperation(t.Context(), spec, OperationInput{
+		HasFile: true, FileBody: []byte(`{"rows":["sample"],"labels":["visible"]}`),
+	}, opts)
+	testutil.NoError(t, err)
+	body, err := json.Marshal(result.DryRun.Body)
+	testutil.NoError(t, err)
+	testutil.Check(t, !bytes.Contains(body, []byte("sample")), "preview exposed the sensitive array")
+	testutil.Check(t, bytes.Contains(body, []byte("visible")), "preview hid a non-sensitive sibling")
+}
+
 func TestEmptyObjectReadQueryAndWaitOmission(t *testing.T) {
 	readSpec := CommandSpec{
 		Group: "VM", Use: "get-vms", Method: "POST", PathTpl: "/get-vms",

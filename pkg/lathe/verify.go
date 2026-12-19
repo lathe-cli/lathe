@@ -351,7 +351,7 @@ func verifyCatalogEntry(root *cobra.Command, m *config.Manifest, entry runtime.C
 		if !reflect.DeepEqual(entry.Body.Flags, controls.Body) {
 			return fmt.Errorf("%q catalog body flags are not wired to the operation runner", path)
 		}
-		if !isMultipartBody(entry.Body.MediaType) && !catalogHasFormData(entry) && entry.Body.Flags == nil {
+		if !mediatype.IsMultipart(entry.Body.MediaType) && !catalogHasFormData(entry) && entry.Body.Flags == nil {
 			return fmt.Errorf("%q body controls are missing", path)
 		}
 	}
@@ -457,10 +457,6 @@ func verifyWorkflowContract(catalog runtime.Catalog) error {
 		return errors.New("workflow capability is present but no workflow commands are cataloged")
 	}
 	return nil
-}
-
-func isMultipartBody(mediaType string) bool {
-	return mediatype.Base(mediaType) == "multipart/form-data"
 }
 
 func verifyAuthStatusUnauthenticated(m *config.Manifest) error {

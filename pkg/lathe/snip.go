@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/internal/diagnostic"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -257,7 +258,7 @@ func executeNamedSnip(cmd *cobra.Command, m *config.Manifest, rawArgs []string, 
 		if len(invokeArgs) == 0 {
 			return cmd.Help()
 		}
-		sub := findSubcommand(cmd, invokeArgs[0])
+		sub := commandname.FindChild(cmd, invokeArgs[0])
 		if sub == nil {
 			return runtime.UsageError(cmd, errors.New("unknown help topic"))
 		}
@@ -343,6 +344,10 @@ func isValidSnipName(s string) bool {
 	return len(s) > 0
 }
 
+func restrictedSnipTarget(name string) bool {
+	return name == snipCommandName || name == metaCommandName || name == "help" || name == "completion"
+}
+
 func resolveSnipTarget(errCmd, root *cobra.Command, m *config.Manifest, tokens []string) (*cobra.Command, error) {
 	cliName := diagnostic.Identifier(m.CLI.Name)
 	probe := make([]string, len(tokens))
@@ -368,14 +373,14 @@ func resolveSnipTarget(errCmd, root *cobra.Command, m *config.Manifest, tokens [
 			fmt.Sprintf("omit the leading `%s` binary name and start with a subcommand", cliName),
 		))
 	}
-	if first == snipCommandName || first == metaCommandName || first == "help" || first == "completion" {
+	cur := commandname.FindChild(root, first)
+	if restrictedSnipTarget(first) || cur != nil && restrictedSnipTarget(cur.Name()) {
 		return nil, runtime.UsageError(errCmd, runtime.WithUsageDetail(
 			errors.New("unsupported snip target"),
 			"snip cannot target `snip`, `help`, `completion`, or internal control commands",
 		))
 	}
 
-	cur := findSubcommand(root, first)
 	if cur == nil {
 		return nil, runtime.UsageError(errCmd, runtime.WithUsageDetail(
 			errors.New("unknown target subcommand"),
@@ -388,7 +393,7 @@ func resolveSnipTarget(errCmd, root *cobra.Command, m *config.Manifest, tokens [
 		if flagErr != nil || nextHelp || nextName == "" {
 			break
 		}
-		child := findSubcommand(cur, nextName)
+		child := commandname.FindChild(cur, nextName)
 		if child == nil {
 			break
 		}
@@ -402,15 +407,6 @@ func resolveSnipTarget(errCmd, root *cobra.Command, m *config.Manifest, tokens [
 		))
 	}
 	return cur, nil
-}
-
-func findSubcommand(parent *cobra.Command, name string) *cobra.Command {
-	for _, child := range parent.Commands() {
-		if child.Name() == name || slices.Contains(child.Aliases, name) {
-			return child
-		}
-	}
-	return nil
 }
 
 func snipNotFoundError(cmd *cobra.Command) error {

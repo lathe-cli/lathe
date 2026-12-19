@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/lathe-cli/lathe/internal/diagnostic"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 const (
@@ -393,7 +394,7 @@ func declaredServerMessage(he *HTTPError) string {
 	if he == nil || len(he.Body) == 0 || len(he.Body) > maxServerErrorBodyBytes {
 		return ""
 	}
-	if !isJSONErrorMediaType(he.ContentType) {
+	if !mediatype.HasJSONHint(he.ContentType) {
 		return ""
 	}
 	redact := func(detail string) string {
@@ -424,12 +425,6 @@ func declaredServerMessage(he *HTTPError) string {
 		return redact(s)
 	}
 	return ""
-}
-
-func isJSONErrorMediaType(contentType string) bool {
-	mt, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(contentType)), ";")
-	mt = strings.TrimSpace(mt)
-	return mt == "application/json" || strings.HasSuffix(mt, "+json")
 }
 
 func jsonStringField(raw json.RawMessage) string {

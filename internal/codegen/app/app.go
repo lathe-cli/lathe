@@ -118,29 +118,12 @@ func validateCommandContexts(manifest *config.Manifest, spec runtime.CommandSpec
 	if _, ok := contexts[spec.SetContext.Name]; !ok {
 		return fmt.Errorf("sets unknown context %q", spec.SetContext.Name)
 	}
-	matches := 0
-	for _, kind := range []string{"key", "flag", "name"} {
-		for _, param := range spec.Params {
-			value := param.Name
-			switch kind {
-			case "key":
-				value = param.Key()
-			case "flag":
-				value = param.Flag
-			}
-			if value == spec.SetContext.Param {
-				matches++
-				if param.GoType != "string" {
-					return fmt.Errorf("context source parameter %q must be a string", spec.SetContext.Param)
-				}
-			}
-		}
-		if matches != 0 {
-			break
-		}
-	}
+	index, matches := normalize.FindParam(spec.Params, spec.SetContext.Param)
 	if matches != 1 {
 		return fmt.Errorf("context source parameter %q must match exactly one operation parameter", spec.SetContext.Param)
+	}
+	if spec.Params[index].GoType != "string" {
+		return fmt.Errorf("context source parameter %q must be a string", spec.SetContext.Param)
 	}
 	return nil
 }

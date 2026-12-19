@@ -113,7 +113,9 @@ func buildGroups(root *cobra.Command, service string, specs []CommandSpec) ([]*c
 			ancestors = append(ancestors, g)
 		}
 		c := buildCmd(s, root)
-		AttachCatalogCommand(c, service, s)
+		if err := attachCatalogCommand(c, service, s); err != nil {
+			return nil, err
+		}
 		c.Annotations[operationAnnotation] = "true"
 		for _, g := range ancestors {
 			g.Hidden = g.Hidden && c.Hidden
@@ -157,7 +159,9 @@ func buildShortcut(root *cobra.Command, service string, spec CommandSpec, shortc
 	cmd := buildCmd(target, root)
 	cmd.Annotations[shortcutAnnotation] = "true"
 	if spec.Hidden || shortcut.Scope == "group" || len(shortcut.Body) > 0 {
-		AttachCatalogCommand(cmd, service, target)
+		if err := attachCatalogCommand(cmd, service, target); err != nil {
+			return nil, err
+		}
 	}
 	return cmd, nil
 }

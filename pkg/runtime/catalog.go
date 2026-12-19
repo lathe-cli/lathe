@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/spf13/cobra"
 )
 
@@ -19,17 +20,30 @@ const catalogCommandAnnotation = "lathe.catalog.command"
 const catalogCapabilitiesAnnotation = "lathe.catalog.capabilities"
 
 func setJSONAnnotation(cmd *cobra.Command, key string, value any) {
+	if err := writeJSONAnnotation(cmd, key, value); err != nil {
+		panic(err)
+	}
+}
+
+func writeJSONAnnotation(cmd *cobra.Command, key string, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
-		panic(err)
+		return err
 	}
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
 	cmd.Annotations[key] = string(raw)
+	return nil
 }
 
 func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) {
+	if err := attachCatalogCommand(cmd, service, spec); err != nil {
+		panic(err)
+	}
+}
+
+func attachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) error {
 	entry := catalogCommand(service, spec, nil)
 	entry.Shortcut = cmd.Annotations[shortcutAnnotation] == "true"
 	if flag := WiredDryRunFlag(cmd); flag != "" {
@@ -50,10 +64,13 @@ func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) 
 	if flag := controls.OutputFile; flag != "" {
 		entry.Output.Binary = &CatalogBinaryOutput{Flag: flag}
 	}
-	setJSONAnnotation(cmd, catalogCommandAnnotation, entry)
+	if err := writeJSONAnnotation(cmd, catalogCommandAnnotation, entry); err != nil {
+		return fmt.Errorf("command %q: %w", spec.Use, err)
+	}
 	if spec.RequestBody != nil && len(spec.RequestBody.Defs) > 0 {
 		catalogSchemaDefs.Store(cmd, spec.RequestBody.Defs)
 	}
+	return nil
 }
 
 func WiredDryRunFlag(cmd *cobra.Command) string {
@@ -214,7 +231,7 @@ func findCatalogNode(root *cobra.Command, path []string, opts CatalogOptions) (*
 	}
 	cmd, ok := catalogCommandFromAnnotation(cur, canonical)
 	if !ok || (!opts.IncludeHidden && cmd.Hidden) {
-		return findCatalogShortcutNode(root, path, opts)
+		return findCatalogShortcutNode(root, canonical, opts)
 	}
 	if !opts.IncludeHidden {
 		cmd.Flags = visibleCatalogFlags(cmd.Flags)
@@ -559,12 +576,7 @@ func catalogCommandFromAnnotation(cmd *cobra.Command, path []string) (CatalogCom
 }
 
 func findChildCommand(parent *cobra.Command, name string) *cobra.Command {
-	for _, child := range parent.Commands() {
-		if child.Name() == name || child.HasAlias(name) {
-			return child
-		}
-	}
-	return nil
+	return commandname.FindChild(parent, name)
 }
 
 func visibleCatalogFlags(flags []CatalogFlag) []CatalogFlag {
