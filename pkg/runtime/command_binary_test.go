@@ -109,16 +109,28 @@ func assertDirEmpty(t *testing.T, dir string) {
 	testutil.Require(t, len(dirNames(t, dir)) == 0, "dir = %v", dirNames(t, dir))
 }
 
-func TestBuild_BinaryFileStreamsBeforeCompletion(t *testing.T) {
-	isolateRuntime(t)
-	dir := t.TempDir()
-	outPath := filepath.Join(dir, "out.pdf")
-	release := make(chan struct{})
-	var releaseOnce sync.Once
-	unblock := func() { releaseOnce.Do(func() { close(release) }) }
-	t.Cleanup(unblock)
-	started := make(chan struct{})
-	srv, requests := countRequests(func(w http.ResponseWriter, r *http.Request) {
+func startPausedDownload(t *testing.T, url, outPath string, started <-chan struct{}, out io.Writer) <-chan error {
+	t.Helper()
+	root := newExecutionRoot("table")
+	root.SetOut(out)
+	root.SetErr(io.Discard)
+	mustBuild(t, root, "demo", []CommandSpec{binarySpec()})
+	root.SetArgs([]string{"--hostname", url, "demo", "reports", "download", "--output-file", outPath})
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- root.Execute() }()
+	select {
+	case <-started:
+	case err := <-errCh:
+		t.Fatalf("command finished before the response blocked: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not pause the binary response")
+	}
+	return errCh
+}
+
+func pausedBinaryResponse(started chan<- struct{}, release <-chan struct{}) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		if err := writeBinaryPayload(w, 0, binaryFirstBytes); err != nil {
 			return
@@ -131,24 +143,22 @@ func TestBuild_BinaryFileStreamsBeforeCompletion(t *testing.T) {
 			return
 		}
 		_ = writeBinaryPayload(w, binaryFirstBytes, binaryTotalBytes)
-	})
+	}
+}
+
+func TestBuild_BinaryFileStreamsBeforeCompletion(t *testing.T) {
+	isolateRuntime(t)
+	dir := t.TempDir()
+	outPath := filepath.Join(dir, "out.pdf")
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	started := make(chan struct{})
+	srv, requests := countRequests(pausedBinaryResponse(started, release))
 	defer srv.Close()
 
-	root := newExecutionRoot("table")
-	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
-	mustBuild(t, root, "demo", []CommandSpec{binarySpec()})
-	root.SetArgs([]string{"--hostname", srv.URL, "demo", "reports", "download", "--output-file", outPath})
-
-	errCh := make(chan error, 1)
-	go func() { errCh <- root.Execute() }()
-	select {
-	case <-started:
-	case err := <-errCh:
-		t.Fatalf("command finished before the response blocked: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not pause the binary response")
-	}
+	errCh := startPausedDownload(t, srv.URL, outPath, started, io.Discard)
 
 	deadline := time.Now().Add(2 * time.Second)
 	sawPart := false
@@ -195,38 +205,11 @@ func TestBuild_BinaryStdoutStreamsBeforeCompletion(t *testing.T) {
 	unblock := func() { releaseOnce.Do(func() { close(release) }) }
 	t.Cleanup(unblock)
 	started := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/pdf")
-		if err := writeBinaryPayload(w, 0, binaryFirstBytes); err != nil {
-			return
-		}
-		w.(http.Flusher).Flush()
-		close(started)
-		select {
-		case <-release:
-		case <-r.Context().Done():
-			return
-		}
-		_ = writeBinaryPayload(w, binaryFirstBytes, binaryTotalBytes)
-	}))
+	srv := httptest.NewServer(pausedBinaryResponse(started, release))
 	defer srv.Close()
 
 	out := &hashingObservedWriter{observedWriter: observedWriter{wrote: make(chan struct{})}, sum: sha256.New()}
-	root := newExecutionRoot("table")
-	root.SetOut(out)
-	root.SetErr(io.Discard)
-	mustBuild(t, root, "demo", []CommandSpec{binarySpec()})
-	root.SetArgs([]string{"--hostname", srv.URL, "demo", "reports", "download", "--output-file", "-"})
-
-	errCh := make(chan error, 1)
-	go func() { errCh <- root.Execute() }()
-	select {
-	case <-started:
-	case err := <-errCh:
-		t.Fatalf("command finished before the response blocked: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not pause the binary response")
-	}
+	errCh := startPausedDownload(t, srv.URL, "-", started, out)
 	select {
 	case <-out.wrote:
 	case <-time.After(2 * time.Second):
@@ -535,20 +518,7 @@ func TestBuild_BinaryCommitFailureAfterRequest(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	root := newExecutionRoot("table")
-	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
-	mustBuild(t, root, "demo", []CommandSpec{binarySpec()})
-	root.SetArgs([]string{"--hostname", srv.URL, "demo", "reports", "download", "--output-file", outPath})
-	errCh := make(chan error, 1)
-	go func() { errCh <- root.Execute() }()
-	select {
-	case <-started:
-	case err := <-errCh:
-		t.Fatalf("command finished before the response blocked: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not pause the binary response")
-	}
+	errCh := startPausedDownload(t, srv.URL, outPath, started, io.Discard)
 	testutil.NoError(t, os.WriteFile(outPath, []byte("old"), 0o600))
 	unblock()
 	select {

@@ -52,6 +52,10 @@ func (t *schemaType) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &many); err != nil {
 		return fmt.Errorf("schema type must be string or string array: %w", err)
 	}
+	return t.setTypes(many)
+}
+
+func (t *schemaType) setTypes(many []string) error {
 	primary, err := primarySchemaType(many)
 	if err != nil {
 		return err
@@ -69,14 +73,11 @@ func (t *schemaType) UnmarshalDocument(value *document.Node) diagnostic.Collecti
 	if diags := document.Decode(value, &many); len(diags) > 0 {
 		return diags
 	}
-	primary, err := primarySchemaType(many)
-	if err != nil {
+	if err := t.setTypes(many); err != nil {
 		var diags diagnostic.Collection
 		diags.Add(value.Position, "%v", err)
 		return diags
 	}
-	t.Value = primary
-	t.Nullable = primary != "null" && slices.Contains(many, "null")
 	return nil
 }
 
@@ -147,18 +148,8 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 			out.Ref = s.Ref
 		}
 	}
-	if len(s.Properties) > 0 {
-		out.Properties = make(map[string]*rawir.RawSchema, len(s.Properties))
-		for k, v := range s.Properties {
-			out.Properties[k] = convertSchema(v)
-		}
-	}
-	if len(s.PatternProperties) > 0 {
-		out.PatternProperties = make(map[string]*rawir.RawSchema, len(s.PatternProperties))
-		for pattern, child := range s.PatternProperties {
-			out.PatternProperties[pattern] = convertSchema(child)
-		}
-	}
+	out.Properties = document.SchemaProperties(s.Properties, convertSchema)
+	out.PatternProperties = document.SchemaProperties(s.PatternProperties, convertSchema)
 	out.Not = convertSchema(s.Not)
 	if len(s.Required) > 0 {
 		out.Required = append([]string(nil), s.Required...)

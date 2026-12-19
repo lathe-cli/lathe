@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/spf13/cobra"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -458,12 +460,7 @@ func verifyWorkflowContract(catalog runtime.Catalog) error {
 }
 
 func isMultipartBody(mediaType string) bool {
-	return normalizedMediaType(mediaType) == "multipart/form-data"
-}
-
-func normalizedMediaType(mediaType string) string {
-	mt, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mediaType)), ";")
-	return strings.TrimSpace(mt)
+	return mediatype.Base(mediaType) == "multipart/form-data"
 }
 
 func verifyAuthStatusUnauthenticated(m *config.Manifest) error {
@@ -506,7 +503,7 @@ func verifySkillInstall(root *cobra.Command, m *config.Manifest) error {
 	if _, err := verifySubprocess(m, tempDir, "skill", "install", "--scope", "project", "--agent", "codex", "--yes", "--json"); err != nil {
 		return errors.New("isolated Skill installation failed")
 	}
-	target := filepath.Join(tempDir, ".agents", "skills", skillName(m.CLI.Name))
+	target := filepath.Join(tempDir, ".agents", "skills", commandname.SkillDirName(m.CLI.Name))
 	for _, name := range []string{"SKILL.md", ".kitup.json"} {
 		if _, err := os.Stat(filepath.Join(target, name)); err != nil {
 			return fmt.Errorf("isolated Skill installation did not create %s", name)
@@ -539,28 +536,6 @@ func verifySubprocess(m *config.Manifest, dir string, args ...string) ([]byte, e
 		command.Env = append(command.Env, key+"="+value)
 	}
 	return command.CombinedOutput()
-}
-
-func skillName(name string) string {
-	var b strings.Builder
-	lastDash := false
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			lastDash = false
-		case r == '-' || r == '_' || r == ' ' || r == '.':
-			if !lastDash && b.Len() > 0 {
-				b.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	out := strings.Trim(b.String(), "-")
-	if out == "" {
-		return "cli"
-	}
-	return out
 }
 
 func findCommand(root *cobra.Command, path []string) *cobra.Command {

@@ -273,17 +273,10 @@ func executeNamedSnip(cmd *cobra.Command, m *config.Manifest, rawArgs []string, 
 		return snipNotFoundError(cmd)
 	}
 	savedTokens, err := splitSnipArgs(entry.Command)
-	if err != nil || len(savedTokens) == 0 {
-		cliName := diagnostic.Identifier(m.CLI.Name)
-		return runtime.NewError(
-			runtime.CodeGeneral,
-			runtime.ExitGeneral,
-			"invalid saved snip",
-			fmt.Sprintf("replace the snip with `%s snip set` or fix snips.yml", cliName),
-			err,
-		)
+	if err == nil && len(savedTokens) > 0 {
+		_, err = validatePlaceholders(savedTokens)
 	}
-	if _, err := validatePlaceholders(savedTokens); err != nil {
+	if err != nil || len(savedTokens) == 0 {
 		cliName := diagnostic.Identifier(m.CLI.Name)
 		return runtime.NewError(
 			runtime.CodeGeneral,
@@ -437,7 +430,10 @@ func rootOutputFormat(cmd *cobra.Command) string {
 }
 
 func validateSnipOutputFormat(cmd *cobra.Command) error {
-	format := rootOutputFormat(cmd)
+	return validateSnipFormat(cmd, rootOutputFormat(cmd))
+}
+
+func validateSnipFormat(cmd *cobra.Command, format string) error {
 	if !slices.Contains(runtime.FormatterNames(), format) {
 		return runtime.UsageError(cmd, runtime.WithUsageDetail(
 			errors.New("unsupported output format"),
@@ -469,11 +465,10 @@ func validateLeadingOutputFlag(cmd *cobra.Command, leadingFlags []string) error 
 			val = arg[2:]
 			hasVal = true
 		}
-		if hasVal && !slices.Contains(runtime.FormatterNames(), runtime.NormalizeOutputFormat(val)) {
-			return runtime.UsageError(cmd, runtime.WithUsageDetail(
-				errors.New("unsupported output format"),
-				"--output accepts: "+strings.Join(runtime.FormatterNames(), ", "),
-			))
+		if hasVal {
+			if err := validateSnipFormat(cmd, runtime.NormalizeOutputFormat(val)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

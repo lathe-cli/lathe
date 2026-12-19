@@ -68,7 +68,7 @@ func NormalizeWithWarnings(mod *rawir.RawModule) ([]runtime.CommandSpec, []FlagR
 				MergePath:     op.RequestBody.MergePath,
 				SetOnlyFields: append([]string(nil), op.RequestBody.SetOnlyFields...),
 			}
-			if schemaUsesDefs(schema) {
+			if SchemaUsesDefs(schema) {
 				spec.RequestBody.Defs = bodyGraph.defs
 			}
 			bodyParams, unsupported := multipartBodyParams(op.RequestBody, mod.Schemas)

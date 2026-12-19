@@ -20,23 +20,22 @@ func FormatOutput(data []byte, format string, w io.Writer, hints OutputHints) er
 	return f.Format(w, data, hints)
 }
 
-func renderJSON(data []byte, w io.Writer) error {
+func renderStructured(data []byte, w io.Writer, encode func(io.Writer, any) error) error {
 	v, err := decodeNumberPreserving(data)
 	if err != nil {
 		_, werr := w.Write(data)
 		return werr
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	return encode(w, v)
 }
 
-func renderYAML(data []byte, w io.Writer) error {
-	v, err := decodeNumberPreserving(data)
-	if err != nil {
-		_, werr := w.Write(data)
-		return werr
-	}
+func writeIndentedJSON(w io.Writer, value any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(value)
+}
+
+func writeYAML(w io.Writer, v any) error {
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(2)
 	defer func() { _ = enc.Close() }()

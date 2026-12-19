@@ -27,9 +27,7 @@ func (w *observedWriter) Write(p []byte) (int, error) {
 
 func (w *observedWriter) String() string { return w.buf.String() }
 
-func TestBuild_RawStreamingWritesBeforeResponseCloses(t *testing.T) {
-	isolateRuntime(t)
-
+func pausedEventStream() (*httptest.Server, <-chan struct{}, chan<- struct{}) {
 	firstSent := make(chan struct{})
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +41,13 @@ func TestBuild_RawStreamingWritesBeforeResponseCloses(t *testing.T) {
 		case <-r.Context().Done():
 		}
 	}))
+	return srv, firstSent, release
+}
+
+func TestBuild_RawStreamingWritesBeforeResponseCloses(t *testing.T) {
+	isolateRuntime(t)
+
+	srv, firstSent, release := pausedEventStream()
 	defer srv.Close()
 
 	out := &observedWriter{wrote: make(chan struct{})}

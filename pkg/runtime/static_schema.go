@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
@@ -17,7 +18,7 @@ import (
 var staticSchemaCache sync.Map
 
 func validateStaticBodySchema(s CommandSpec, body any) error {
-	if body == nil || s.RequestBody == nil || s.RequestBody.Schema == nil || !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
+	if body == nil || s.RequestBody == nil || s.RequestBody.Schema == nil || !mediatype.SupportsJSONBody(s.RequestBody.MediaType) {
 		return nil
 	}
 	instance, err := requestBodyJSONValue(body)
@@ -64,20 +65,10 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 			ve = ve.Causes[0]
 		}
 		if required, ok := ve.ErrorKind.(*kind.Required); ok && len(required.Missing) > 0 {
-			missing := slices.Clone(required.Missing)
-			slices.Sort(missing)
-			for i, name := range missing {
-				missing[i] = staticBodyPointer(s, append(slices.Clone(ve.InstanceLocation), name))
-			}
-			return staticBodySchemaError("request body missing required: " + strings.Join(missing, ", "))
+			return staticBodySchemaError("request body missing required: " + staticBodyPointers(s, ve.InstanceLocation, required.Missing))
 		}
 		if extra, ok := ve.ErrorKind.(*kind.AdditionalProperties); ok && len(extra.Properties) > 0 {
-			props := slices.Clone(extra.Properties)
-			slices.Sort(props)
-			for i, name := range props {
-				props[i] = staticBodyPointer(s, append(slices.Clone(ve.InstanceLocation), name))
-			}
-			return staticBodySchemaError("request body has unknown field: " + strings.Join(props, ", "))
+			return staticBodySchemaError("request body has unknown field: " + staticBodyPointers(s, ve.InstanceLocation, extra.Properties))
 		}
 		if typ, ok := ve.ErrorKind.(*kind.Type); ok {
 			return staticBodyTypeError(s, ve.InstanceLocation, typ.Want)
@@ -85,6 +76,15 @@ func validateStaticBodySchema(s CommandSpec, body any) error {
 		return staticBodySchemaError(fmt.Sprintf("request body at %s does not satisfy %s", staticBodyPointer(s, ve.InstanceLocation), strings.Join(ve.ErrorKind.KeywordPath(), "/")))
 	}
 	return nil
+}
+
+func staticBodyPointers(s CommandSpec, path, names []string) string {
+	pointers := slices.Clone(names)
+	slices.Sort(pointers)
+	for i, name := range pointers {
+		pointers[i] = staticBodyPointer(s, append(slices.Clone(path), name))
+	}
+	return strings.Join(pointers, ", ")
 }
 
 func staticBodyPointer(s CommandSpec, path []string) string {
@@ -263,16 +263,11 @@ func staticBodySchemaDocument(doc map[string]any, defined map[string]bool, close
 	if items, ok := doc["items"].(map[string]any); ok {
 		doc["items"] = staticBodySchemaDocument(items, defined, closedObjects)
 	}
-	if allOf, ok := doc["allOf"].([]any); ok {
-		for i, item := range allOf {
+	for _, keyword := range []string{"allOf", "anyOf"} {
+		branches, _ := doc[keyword].([]any)
+		for i, item := range branches {
 			child, _ := item.(map[string]any)
-			allOf[i] = staticBodySchemaDocument(child, defined, closedObjects)
-		}
-	}
-	if anyOf, ok := doc["anyOf"].([]any); ok {
-		for i, item := range anyOf {
-			child, _ := item.(map[string]any)
-			anyOf[i] = staticBodySchemaDocument(child, defined, closedObjects)
+			branches[i] = staticBodySchemaDocument(child, defined, closedObjects)
 		}
 	}
 	if nullable {

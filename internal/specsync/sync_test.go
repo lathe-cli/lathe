@@ -14,8 +14,8 @@ import (
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
 
-func TestSyncRejectsMovedTagWithExistingCheckout(t *testing.T) {
-	testutil.IsolateGitConfig(t)
+func newUpstream(t *testing.T) (string, func(...string)) {
+	t.Helper()
 	upstream := filepath.Join(t.TempDir(), "upstream")
 	testutil.NoError(t, os.MkdirAll(upstream, 0o755))
 	runGit := func(args ...string) {
@@ -27,6 +27,12 @@ func TestSyncRejectsMovedTagWithExistingCheckout(t *testing.T) {
 		}
 	}
 	runGit("init", "--quiet")
+	return upstream, runGit
+}
+
+func TestSyncRejectsMovedTagWithExistingCheckout(t *testing.T) {
+	testutil.IsolateGitConfig(t)
+	upstream, runGit := newUpstream(t)
 	runGit("branch", "-m", "v1.0.0")
 	writeSpec := func(version int) {
 		t.Helper()
@@ -76,17 +82,7 @@ func TestSyncConcurrentProcessesShareCheckout(t *testing.T) {
 		return
 	}
 
-	upstream := filepath.Join(t.TempDir(), "upstream")
-	testutil.NoError(t, os.MkdirAll(upstream, 0o755))
-	runGit := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = upstream
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	runGit("init", "--quiet")
+	upstream, runGit := newUpstream(t)
 	testutil.NoError(t, os.WriteFile(filepath.Join(upstream, "swagger.json"), []byte("{}\n"), 0o644))
 	runGit("add", "swagger.json")
 	runGit("-c", "user.name=Lathe Test", "-c", "user.email=lathe@example.com", "commit", "--quiet", "-m", "fixture")

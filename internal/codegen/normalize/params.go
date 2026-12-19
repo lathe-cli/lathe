@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
+	"github.com/lathe-cli/lathe/internal/commandname"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
@@ -38,7 +40,7 @@ func parameter(p rawir.RawParameter) runtime.ParamSpec {
 			}
 		}
 		if p.In == runtime.InVariable {
-			spec.Flag = variableFlagName(p.Name)
+			spec.Flag = variableFlagBase(p.Name)
 			if typ := map[string]string{"number": "float64", "integer-array": "[]int64", "number-array": "[]float64", "boolean-array": "[]bool", "string-array": "[]string"}[p.Type]; typ != "" {
 				spec.GoType = typ
 			}
@@ -63,7 +65,11 @@ func applySerialization(spec *runtime.ParamSpec, p rawir.RawParameter) {
 	spec.Explode = explode
 }
 
-func variableFlagName(name string) string {
+func VariableFlagName(name string) string {
+	return shellFlagName(variableFlagBase(name))
+}
+
+func variableFlagBase(name string) string {
 	return strings.ReplaceAll(camelToKebab(name), ".", "-")
 }
 
@@ -112,8 +118,7 @@ func normalizeParamFlags(params []runtime.ParamSpec) {
 }
 
 func multipartBodyParams(body *rawir.RawRequestBody, defs map[string]*rawir.RawSchema) ([]runtime.ParamSpec, []string) {
-	mediaType, _, err := mime.ParseMediaType(body.MediaType)
-	if err != nil || mediaType != "multipart/form-data" {
+	if !mediatype.IsMultipart(body.MediaType) {
 		return nil, nil
 	}
 	properties, requiredNames, ok := multipartObjectFields(body.Schema, defs, map[string]bool{})
@@ -412,13 +417,7 @@ func disambiguatePathParamFlags(params []runtime.ParamSpec) {
 		if params[i].In != runtime.InPath || !nonPath[params[i].Name] {
 			continue
 		}
-		base := "path-" + params[i].Flag
-		flag := base
-		for suffix := 2; used[flag]; suffix++ {
-			flag = fmt.Sprintf("%s-%d", base, suffix)
-		}
-		params[i].Flag = flag
-		used[flag] = true
+		params[i].Flag = commandname.Reserve(used, "path-"+params[i].Flag)
 	}
 }
 
@@ -435,14 +434,9 @@ func disambiguateCookieParamFlags(params []runtime.ParamSpec) {
 		}
 		flag := params[i].Flag
 		if used[flag] {
-			base := "cookie-" + flag
-			flag = base
-			for suffix := 2; used[flag]; suffix++ {
-				flag = fmt.Sprintf("%s-%d", base, suffix)
-			}
-			params[i].Flag = flag
+			flag = "cookie-" + flag
 		}
-		used[flag] = true
+		params[i].Flag = commandname.Reserve(used, flag)
 	}
 }
 
@@ -454,14 +448,9 @@ func disambiguateMultipartParamFlags(existing, body []runtime.ParamSpec) {
 	for i := range body {
 		flag := body[i].Flag
 		if used[flag] {
-			base := "body-" + flag
-			flag = base
-			for suffix := 2; used[flag]; suffix++ {
-				flag = fmt.Sprintf("%s-%d", base, suffix)
-			}
-			body[i].Flag = flag
+			flag = "body-" + flag
 		}
-		used[flag] = true
+		body[i].Flag = commandname.Reserve(used, flag)
 	}
 }
 
@@ -486,4 +475,27 @@ func helpText(p rawir.RawParameter) string {
 		parts = append(parts, "one of: "+strings.Join(p.Enum, "|"))
 	}
 	return fmt.Sprintf("%s (%s)", base, strings.Join(parts, ", "))
+}
+
+func FindParam(params []runtime.ParamSpec, value string) (int, int) {
+	for _, kind := range []string{"key", "flag", "name"} {
+		index, count := -1, 0
+		for i, param := range params {
+			candidate := param.Name
+			switch kind {
+			case "key":
+				candidate = param.Key()
+			case "flag":
+				candidate = param.Flag
+			}
+			if candidate == value {
+				index = i
+				count++
+			}
+		}
+		if count != 0 {
+			return index, count
+		}
+	}
+	return -1, 0
 }

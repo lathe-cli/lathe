@@ -81,13 +81,13 @@ func (tableFormatter) Format(w io.Writer, data []byte, hints OutputHints) error 
 type jsonFormatter struct{}
 
 func (jsonFormatter) Format(w io.Writer, data []byte, hints OutputHints) error {
-	return renderJSON(data, w)
+	return renderStructured(data, w, writeIndentedJSON)
 }
 
 type yamlFormatter struct{}
 
 func (yamlFormatter) Format(w io.Writer, data []byte, hints OutputHints) error {
-	return renderYAML(data, w)
+	return renderStructured(data, w, writeYAML)
 }
 
 type rawFormatter struct{}
@@ -138,9 +138,7 @@ func OutputMode(cmd *cobra.Command, allowRaw bool) (string, error) {
 
 func WriteStructuredOutput(cmd *cobra.Command, value any, format string) error {
 	if format == "json" {
-		encoder := json.NewEncoder(cmd.OutOrStdout())
-		encoder.SetIndent("", "  ")
-		if err := encoder.Encode(value); err != nil {
+		if err := writeIndentedJSON(cmd.OutOrStdout(), value); err != nil {
 			return NewOperationalError(StageLocal, "cannot write command output", "inspect the output destination", err)
 		}
 		return nil

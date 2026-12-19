@@ -4,15 +4,12 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"sort"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
-	"github.com/lathe-cli/lathe/pkg/runtime"
 	"github.com/vektah/gqlparser/v2/ast"
 )
-
-const maxDerivedColumns = 6
 
 func (g *generator) groupFor(fieldName string) (string, error) {
 	var group string
@@ -114,12 +111,9 @@ func (g *generator) finalizeOutput(field *ast.FieldDefinition, output *rawir.Raw
 				return nil, fmt.Errorf("list_path %q cannot traverse leaf GraphQL return type %q", output.ListPath, field.Type.Name())
 			}
 			suffix := strings.TrimPrefix(output.ListPath, wantPrefix)
-			resolved, ok, err := g.resolveSelectionPath(rootDef, strings.Split(suffix, "."))
+			resolved, err := g.resolveListPath(rootDef, strings.Split(suffix, "."), output.ListPath)
 			if err != nil {
-				return nil, fmt.Errorf("list_path %q: %w", output.ListPath, err)
-			}
-			if !ok {
-				return nil, fmt.Errorf("list_path %q does not exist on GraphQL type %q", output.ListPath, rootDef.Name)
+				return nil, err
 			}
 			itemDef = resolved
 			if strings.HasSuffix(suffix, "edges") && itemDef != nil {
@@ -155,35 +149,7 @@ func (g *generator) deriveDefaultColumns(itemDef *ast.Definition, colPrefix stri
 	}
 	paths := map[string]bool{}
 	g.collectSelectableScalarPaths(itemDef, "", 1, 2, map[string]bool{itemDef.Name: true}, paths)
-	if len(paths) == 0 {
-		return nil
-	}
-	picked := []string{}
-	seen := map[string]bool{}
-	for _, p := range runtime.PreferredColumns() {
-		if paths[p] && !seen[p] {
-			picked = append(picked, colPrefix+p)
-			seen[p] = true
-			if len(picked) >= maxDerivedColumns {
-				return picked
-			}
-		}
-	}
-	var rest []string
-	for p := range paths {
-		if seen[p] || strings.Contains(p, ".") {
-			continue
-		}
-		rest = append(rest, p)
-	}
-	sort.Strings(rest)
-	for _, p := range rest {
-		picked = append(picked, colPrefix+p)
-		if len(picked) >= maxDerivedColumns {
-			break
-		}
-	}
-	return picked
+	return normalize.SelectDefaultColumns(paths, colPrefix)
 }
 
 func (g *generator) collectSelectableScalarPaths(def *ast.Definition, prefix string, depth int, maxDepth int, onPath map[string]bool, out map[string]bool) {

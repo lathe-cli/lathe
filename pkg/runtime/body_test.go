@@ -124,12 +124,27 @@ func TestNestedBodyFlagAssignments(t *testing.T) {
 	}
 }
 
+type bodySetCase struct {
+	name string
+	in   []string
+	want map[string]any
+}
+
+func checkBodySets(t *testing.T, cases []bodySetCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := buildBodyFromSet(tc.in, nil)
+			testutil.Require(t, err == nil, "unexpected error: %v", err)
+			var got map[string]any
+			testutil.NoError(t, json.Unmarshal(raw, &got))
+			testutil.Check(t, reflect.DeepEqual(got, tc.want), "got %#v, want %#v", got, tc.want)
+		})
+	}
+}
+
 func TestBuildBodyFromSet(t *testing.T) {
-	cases := []struct {
-		name string
-		in   []string
-		want map[string]any
-	}{
+	cases := []bodySetCase{
 		{
 			name: "nested objects + type inference",
 			in:   []string{"spec.replicas=3", "metadata.name=demo", "spec.enabled=true", "spec.weight=0.5", "spec.note=hello"},
@@ -149,15 +164,7 @@ func TestBuildBodyFromSet(t *testing.T) {
 			want: map[string]any{"a": nil},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			raw, err := buildBodyFromSet(tc.in, nil)
-			testutil.Require(t, err == nil, "unexpected error: %v", err)
-			var got map[string]any
-			testutil.NoError(t, json.Unmarshal(raw, &got))
-			testutil.Check(t, reflect.DeepEqual(got, tc.want), "got %#v, want %#v", got, tc.want)
-		})
-	}
+	checkBodySets(t, cases)
 }
 
 func TestBuildEnvelopeBody(t *testing.T) {
@@ -244,11 +251,7 @@ func TestBuildBodyFromSet_SetStrKeepsStrings(t *testing.T) {
 }
 
 func TestBuildBodyFromSet_ArrayIndex(t *testing.T) {
-	cases := []struct {
-		name string
-		in   []string
-		want map[string]any
-	}{
+	cases := []bodySetCase{
 		{
 			name: "simple array",
 			in:   []string{"items[0]=a", "items[1]=b"},
@@ -284,15 +287,7 @@ func TestBuildBodyFromSet_ArrayIndex(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			raw, err := buildBodyFromSet(tc.in, nil)
-			testutil.Require(t, err == nil, "unexpected error: %v", err)
-			var got map[string]any
-			testutil.NoError(t, json.Unmarshal(raw, &got))
-			testutil.Check(t, reflect.DeepEqual(got, tc.want), "got %#v, want %#v", got, tc.want)
-		})
-	}
+	checkBodySets(t, cases)
 }
 
 func TestBuildBodyFromSet_Errors(t *testing.T) {

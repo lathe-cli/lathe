@@ -9,12 +9,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/spf13/cobra"
 )
 
 func attachBodyHelp(cmd, root *cobra.Command, spec CommandSpec, flags CatalogBodyFlags) {
 	body := spec.RequestBody
-	if body == nil || !supportsJSONBodyBuilder(body.MediaType) || body.Schema == nil {
+	if body == nil || !mediatype.SupportsJSONBody(body.MediaType) || body.Schema == nil {
 		return
 	}
 	resolved := resolveSchema(body.Schema, body.Defs)
@@ -228,13 +229,7 @@ func bodyFieldHelp(schema *SchemaSpec, defs map[string]*SchemaSpec, flags Catalo
 	if p.Flag != "" {
 		setter = "--" + p.Flag
 	} else {
-		assignment := "'" + strings.ReplaceAll(target, "'", "'\\''") + "=<value>'"
-		switch bodyHelpSchemaKind(field, defs) {
-		case "string":
-			setter = "--" + flags.SetStr + " " + assignment
-		case "integer", "number", "boolean":
-			setter = "--" + flags.Set + " " + assignment
-		}
+		setter = bodyFieldSetter(flags, target, bodyHelpSchemaKind(field, defs))
 	}
 	if field == nil || len(field.Enum) == 0 {
 		return setter, ""
@@ -248,4 +243,15 @@ func bodyFieldHelp(schema *SchemaSpec, defs map[string]*SchemaSpec, flags Catalo
 		values = append(values, strconv.Quote(v))
 	}
 	return setter, ", one of " + strings.Join(values, ", ")
+}
+
+func bodyFieldSetter(flags CatalogBodyFlags, target, kind string) string {
+	assignment := "'" + strings.ReplaceAll(target, "'", "'\\''") + "=<value>'"
+	switch kind {
+	case "string":
+		return "--" + flags.SetStr + " " + assignment
+	case "integer", "number", "boolean":
+		return "--" + flags.Set + " " + assignment
+	}
+	return "--" + flags.File + " <path>"
 }

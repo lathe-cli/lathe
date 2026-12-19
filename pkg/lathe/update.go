@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bufio"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -402,17 +403,9 @@ func writeUpdatePayload(r io.Reader, mode os.FileMode) (string, error) {
 	}
 	chmodErr := f.Chmod(mode.Perm())
 	closeErr := f.Close()
-	if copyErr != nil {
+	if err := cmp.Or(copyErr, chmodErr, closeErr); err != nil {
 		_ = os.Remove(path)
-		return "", copyErr
-	}
-	if chmodErr != nil {
-		_ = os.Remove(path)
-		return "", chmodErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(path)
-		return "", closeErr
+		return "", err
 	}
 	return path, nil
 }
@@ -444,21 +437,9 @@ func replaceExecutable(src string) error {
 	chmodErr := tmp.Chmod(info.Mode().Perm())
 	syncErr := tmp.Sync()
 	closeErr := tmp.Close()
-	if copyErr != nil {
+	if err := cmp.Or(copyErr, chmodErr, syncErr, closeErr); err != nil {
 		_ = os.Remove(tmpPath)
-		return copyErr
-	}
-	if chmodErr != nil {
-		_ = os.Remove(tmpPath)
-		return chmodErr
-	}
-	if syncErr != nil {
-		_ = os.Remove(tmpPath)
-		return syncErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(tmpPath)
-		return closeErr
+		return err
 	}
 	if err := replaceUpdateFile(tmpPath, target, stdruntime.GOOS == "windows", os.Rename); err != nil {
 		_ = os.Remove(tmpPath)

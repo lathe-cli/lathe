@@ -169,7 +169,8 @@ func TestDoRaw_401IsNotErrNotAuthenticated(t *testing.T) {
 	testutil.Check(t, errors.As(err, &he) && he.Status == http.StatusUnauthorized, "want *HTTPError with Status=401, got: %v", err)
 }
 
-func TestDoRaw_EncodesJSONBody(t *testing.T) {
+func capturePostedBody(t *testing.T, path string, body any) (string, []byte) {
+	t.Helper()
 	var gotContentType string
 	var gotBody []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,29 +179,22 @@ func TestDoRaw_EncodesJSONBody(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-
-	body := map[string]any{"name": "alice"}
-	if _, err := DoRaw(context.Background(), srv.URL, "POST", "/users", body, ClientOptions{Timeout: 5 * time.Second}); err != nil {
+	if _, err := DoRaw(context.Background(), srv.URL, "POST", path, body, ClientOptions{Timeout: 5 * time.Second}); err != nil {
 		t.Fatalf("DoRaw: %v", err)
 	}
+	return gotContentType, gotBody
+}
+
+func TestDoRaw_EncodesJSONBody(t *testing.T) {
+	body := map[string]any{"name": "alice"}
+	gotContentType, gotBody := capturePostedBody(t, "/users", body)
 	testutil.Check(t, gotContentType == "application/json", "Content-Type = %q, want application/json", gotContentType)
 	testutil.Check(t, string(gotBody) == `{"name":"alice"}`, "body = %s", gotBody)
 }
 
 func TestDoRaw_EncodesFormBody(t *testing.T) {
-	var gotContentType string
-	var gotBody []byte
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotContentType = r.Header.Get("Content-Type")
-		gotBody, _ = io.ReadAll(r.Body)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-
 	form := url.Values{"name": {"alice"}, "age": {"30"}}
-	if _, err := DoRaw(context.Background(), srv.URL, "POST", "/upload", form, ClientOptions{Timeout: 5 * time.Second}); err != nil {
-		t.Fatalf("DoRaw: %v", err)
-	}
+	gotContentType, gotBody := capturePostedBody(t, "/upload", form)
 	testutil.Check(t, gotContentType == "application/x-www-form-urlencoded", "Content-Type = %q, want application/x-www-form-urlencoded", gotContentType)
 	if string(gotBody) != form.Encode() {
 		t.Errorf("body = %q, want %q", gotBody, form.Encode())

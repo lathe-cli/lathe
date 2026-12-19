@@ -220,10 +220,7 @@ func toRawIR(name string, doc *swaggerDoc, paths map[operationPath]map[string]op
 	for k, v := range doc.Definitions {
 		mod.Schemas[k] = convertSchema(v)
 	}
-	mod.GroupDescriptions = make(map[string]string, len(doc.Tags))
-	for _, tag := range doc.Tags {
-		mod.GroupDescriptions[tag.Name] = tag.Description
-	}
+	mod.GroupDescriptions = document.GroupDescriptions(doc.Tags)
 	for _, path := range slices.SortedFunc(maps.Keys(paths), func(a, b operationPath) int {
 		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.basePath, b.basePath))
 	}) {
@@ -292,11 +289,7 @@ func convertOp(op operation, method string, path operationPath, docProduces []st
 	for code, resp := range op.Responses {
 		out.Responses[code] = &rawir.RawResponse{Schema: convertSchema(resp.Schema)}
 	}
-	sec := globalSecurity
-	if op.Security != nil {
-		sec = *op.Security
-	}
-	out.Security = document.Security(sec, schemes)
+	out.Security = document.Security(globalSecurity, op.Security, schemes)
 	return out
 }
 
@@ -340,12 +333,7 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 		Nullable:    s.Nullable,
 		ReadOnly:    s.ReadOnly,
 	}
-	if len(s.Properties) > 0 {
-		out.Properties = make(map[string]*rawir.RawSchema, len(s.Properties))
-		for k, v := range s.Properties {
-			out.Properties[k] = convertSchema(v)
-		}
-	}
+	out.Properties = document.SchemaProperties(s.Properties, convertSchema)
 	if len(s.Required) > 0 {
 		out.Required = append([]string(nil), s.Required...)
 	}

@@ -1,7 +1,6 @@
 package lathecmd
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -11,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/render"
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/pkg/config"
-	"gopkg.in/yaml.v3"
 )
 
 type skillFlagOptions struct {
@@ -115,78 +114,14 @@ func loadCodegenManifest(path string) (*config.Manifest, *string, render.SkillIn
 	if err != nil {
 		return nil, nil, render.SkillInclude{}, err
 	}
-	var codegen struct {
-		CLI      config.CLIInfo                `yaml:"cli"`
-		Auth     config.AuthInfo               `yaml:"auth"`
-		Contexts map[string]config.ContextInfo `yaml:"contexts"`
-		Update   config.UpdateInfo             `yaml:"update"`
-		Workflow config.WorkflowInfo           `yaml:"workflow"`
-		Skill    struct {
-			Bundle  bool               `yaml:"bundle"`
-			Root    *string            `yaml:"root"`
-			Include skillIncludeConfig `yaml:"include"`
-		} `yaml:"skill"`
-	}
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&codegen); err != nil {
-		return nil, nil, render.SkillInclude{}, fmt.Errorf("parse cli.yaml: %w", err)
-	}
-	return manifest, codegen.Skill.Root, codegen.Skill.Include.SkillInclude, nil
-}
-
-type skillIncludeConfig struct {
-	render.SkillInclude
-}
-
-func (c *skillIncludeConfig) UnmarshalYAML(value *yaml.Node) error {
-	switch value.Kind {
-	case yaml.ScalarNode:
-		c.Path = value.Value
-		return nil
-	case yaml.MappingNode:
-		for i := 0; i < len(value.Content); i += 2 {
-			key := value.Content[i]
-			val := value.Content[i+1]
-			switch key.Value {
-			case "path":
-				if val.Kind != yaml.ScalarNode {
-					return fmt.Errorf("skill.include.path must be a string")
-				}
-				c.Path = val.Value
-			case "files":
-				files, err := decodeSkillIncludeFiles(val)
-				if err != nil {
-					return err
-				}
-				c.Files = files
-			default:
-				return fmt.Errorf("unknown skill.include field %q", key.Value)
-			}
+	include := render.SkillInclude{Path: manifest.Skill.Include.Path}
+	if files := manifest.Skill.Include.Files; files != nil {
+		include.Files = make(map[string]render.SkillFileAction, len(files))
+		for name, action := range files {
+			include.Files[name] = render.SkillFileAction(action)
 		}
-		return nil
-	default:
-		return fmt.Errorf("skill.include must be a string or mapping")
 	}
-}
-
-func decodeSkillIncludeFiles(node *yaml.Node) (map[string]render.SkillFileAction, error) {
-	if node.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("skill.include.files must be a mapping")
-	}
-	files := map[string]render.SkillFileAction{}
-	for i := 0; i < len(node.Content); i += 2 {
-		key := node.Content[i]
-		val := node.Content[i+1]
-		if key.Kind != yaml.ScalarNode || val.Kind != yaml.ScalarNode {
-			return nil, fmt.Errorf("skill.include.files entries must map file paths to actions")
-		}
-		if _, ok := files[key.Value]; ok {
-			return nil, fmt.Errorf("duplicate skill.include.files entry %q", key.Value)
-		}
-		files[key.Value] = render.SkillFileAction(val.Value)
-	}
-	return files, nil
+	return manifest, manifest.Skill.Root, include, nil
 }
 
 func skillOutputDir(root string, cliName string) (string, error) {
@@ -194,5 +129,5 @@ func skillOutputDir(root string, cliName string) (string, error) {
 	if clean == "." || !filepath.IsLocal(clean) {
 		return "", fmt.Errorf("invalid skill root %q", root)
 	}
-	return filepath.Join(clean, render.SkillDirName(cliName)), nil
+	return filepath.Join(clean, commandname.SkillDirName(cliName)), nil
 }

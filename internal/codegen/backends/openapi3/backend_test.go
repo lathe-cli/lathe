@@ -2,6 +2,7 @@ package openapi3
 
 import (
 	"fmt"
+	"github.com/lathe-cli/lathe/internal/codegen/backends/backendtest"
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
@@ -234,35 +235,7 @@ func TestParse_ServerOverridePrecedence(t *testing.T) {
 }
 
 func TestParse_SecuritySemantics(t *testing.T) {
-	cases := []struct {
-		name              string
-		documentSecurity  string
-		operationSecurity string
-		wantUnspecified   bool
-		wantPublic        bool
-		wantScopes        []string
-	}{
-		// A document that never mentions security has not declared its
-		// operations public; it has said nothing. Only an empty requirement
-		// list is an explicit "no auth needed".
-		{name: "absent is unspecified", wantUnspecified: true},
-		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}},
-		{name: "document empty is public", documentSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation empty is public", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			input := `{"openapi":"3.0.3"` + tc.documentSecurity + `,"paths":{"/health":{"get":{"operationId":"Health_Get"` + tc.operationSecurity + `,"responses":{"200":{}}}}}}`
-			security := parseNormalized(t, input)[0].Security
-			if tc.wantUnspecified {
-				testutil.Require(t, security == nil, "security = %#v, want nil so the runtime keeps requiring auth", security)
-				return
-			}
-			testutil.Require(t, security != nil && security.Public == tc.wantPublic && reflect.DeepEqual(security.Scopes, tc.wantScopes), "security = %#v, want public=%t scopes=%v", security, tc.wantPublic, tc.wantScopes)
-		})
-	}
+	backendtest.CheckSecuritySemantics(t, `"openapi":"3.0.3"`, parseNormalized)
 }
 
 func TestParse_SecurityRequirements(t *testing.T) {

@@ -45,7 +45,7 @@ func RewriteCommandExamples(cli, module string, specs []runtime.CommandSpec, fla
 	paths := map[string]string{}
 	for _, spec := range specs {
 		for _, name := range append([]string{spec.Use}, spec.Aliases...) {
-			spec.Use = commandUseName(name)
+			spec.Use = commandname.UseName(name)
 			target := strings.Join(commandPath(cli, module, spec, flat), " ")
 			for _, mode := range []bool{false, true} {
 				for _, path := range [][]string{commandPath(cli, module, spec, mode), legacyCommandPath(cli, module, spec, mode)} {
@@ -147,13 +147,13 @@ func validateCommandPaths(specs []runtime.CommandSpec) error {
 			return fmt.Errorf("group %q conflicts with group %q at generated path %q", spec.Group, previous, group)
 		}
 		groups[group] = spec.Group
-		use := commandUseName(spec.Use)
+		use := commandname.UseName(spec.Use)
 		if group == "" || use == "" {
 			return fmt.Errorf("command %q has empty generated path", commandIdentity(spec))
 		}
 		names := append([]string{use}, spec.Aliases...)
 		for i, raw := range names {
-			name := commandUseName(raw)
+			name := commandname.UseName(raw)
 			if name == "" {
 				return fmt.Errorf("command %q has empty alias", commandIdentity(spec))
 			}
@@ -172,14 +172,6 @@ func validateCommandPaths(specs []runtime.CommandSpec) error {
 		}
 	}
 	return runtime.ValidateCommandGroups(specs, nil)
-}
-
-func commandUseName(use string) string {
-	fields := strings.Fields(use)
-	if len(fields) == 0 {
-		return ""
-	}
-	return fields[0]
 }
 
 func commandIdentity(spec runtime.CommandSpec) string {
@@ -209,18 +201,10 @@ func commandDebugIdentity(spec runtime.CommandSpec) string {
 	return strings.Join(parts, ", ")
 }
 
-func rootCommandName(use string) string {
-	fields := strings.Fields(strings.ToLower(use))
-	if len(fields) == 0 {
-		return ""
-	}
-	return fields[0]
-}
-
 func ValidateModuleNames(names []string) error {
 	seen := map[string]bool{}
 	for _, raw := range names {
-		name := rootCommandName(raw)
+		name := commandname.UseName(strings.ToLower(raw))
 		if name == "" {
 			return fmt.Errorf("module name %q has empty generated root command", raw)
 		}

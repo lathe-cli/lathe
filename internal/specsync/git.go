@@ -35,7 +35,7 @@ func ensureRepoContext(ctx context.Context, workDir, repoURL, tag string) (strin
 			return "", fmt.Errorf("git clone: %w", err)
 		}
 		checkoutRef := tag
-		if len(tag) != 40 || !isHex(tag) {
+		if !sourceconfig.IsCommitSHA(tag) {
 			checkoutRef = qualifiedTagRef(tag)
 		}
 		if _, err := runGit(ctx, repoURL, "-C", cloneDir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", checkoutRef, "--"); err != nil {
@@ -78,7 +78,7 @@ func remoteRefSHA(repoURL, ref string) (string, error) {
 }
 
 func remoteRefSHAContext(ctx context.Context, repoURL, ref string) (string, error) {
-	if len(ref) == 40 && isHex(ref) {
+	if sourceconfig.IsCommitSHA(ref) {
 		return strings.ToLower(ref), nil
 	}
 	tagRef := qualifiedTagRef(ref)
@@ -104,7 +104,7 @@ func remoteRefSHAContext(ctx context.Context, repoURL, ref string) (string, erro
 	if sha == "" {
 		sha = direct
 	}
-	if len(sha) != 40 || !isHex(sha) {
+	if !sourceconfig.IsCommitSHA(sha) {
 		return "", fmt.Errorf("git ref %q not found in remote", ref)
 	}
 	return sha, nil
@@ -123,7 +123,7 @@ func repoSHAContext(ctx context.Context, workDir string) (string, error) {
 		return "", fmt.Errorf("git rev-parse: %w", err)
 	}
 	sha := string(bytes.TrimSpace(out))
-	if len(sha) != 40 || !isHex(sha) {
+	if !sourceconfig.IsCommitSHA(sha) {
 		return "", fmt.Errorf("unexpected rev-parse output %q", sha)
 	}
 	return sha, nil
@@ -204,8 +204,4 @@ func runGit(ctx context.Context, repoURL string, args ...string) ([]byte, error)
 		return nil, fmt.Errorf("%w: %s", err, diagnostic)
 	}
 	return stdout.buffer.Bytes(), nil
-}
-
-func isHex(s string) bool {
-	return strings.Trim(s, "0123456789abcdefABCDEF") == ""
 }

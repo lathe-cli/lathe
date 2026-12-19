@@ -92,7 +92,7 @@ func resolveLocalPath(baseDir, raw string) (string, error) {
 }
 
 func validateRef(ref string) error {
-	if isFloating40Hex := len(ref) == 40 && allHex(ref); isFloating40Hex {
+	if IsCommitSHA(ref) {
 		return nil
 	}
 	switch ref {
@@ -108,6 +108,10 @@ func validateRef(ref string) error {
 
 func floatingRefError(ref string) error {
 	return fmt.Errorf("pinned_tag %q looks like a floating ref; only immutable tags or 40-char SHAs are accepted", ref)
+}
+
+func IsCommitSHA(ref string) bool {
+	return len(ref) == 40 && allHex(ref)
 }
 
 func allHex(s string) bool {

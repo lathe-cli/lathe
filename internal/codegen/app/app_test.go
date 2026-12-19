@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lathe-cli/lathe/internal/codegen/render"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 
@@ -66,7 +67,7 @@ func TestValidateMultipartBody_AllOfRequiredUnsupported(t *testing.T) {
 		}
 	}
 	start := time.Now()
-	names := multipartRequiredNames(&runtime.SchemaSpec{Ref: "#/$defs/S0"}, defs)
+	names := render.SchemaRequiredFields(&runtime.SchemaSpec{Ref: "#/$defs/S0"}, defs)
 	isObj := multipartObjectSchema(&runtime.SchemaSpec{Ref: "#/$defs/S0"}, defs)
 	elapsed := time.Since(start)
 	testutil.Check(t, elapsed < 500*time.Millisecond, "diamond allOf walk took %v", elapsed)

@@ -63,6 +63,14 @@ func commandsCmd(m *config.Manifest) *cobra.Command {
 	return cmd
 }
 
+func commandNotFoundError(cmd *cobra.Command) error {
+	name := diagnostic.Identifier(cmd.Root().Name())
+	return runtime.UsageError(cmd, runtime.WithUsageDetail(
+		fmt.Errorf("generated command not found"),
+		fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
+	))
+}
+
 func commandsShowCmd(m *config.Manifest) *cobra.Command {
 	var jsonOut bool
 	var includeHidden bool
@@ -80,11 +88,7 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 			if cmd.Flags().Changed("body-path") {
 				detail, ok, err := runtime.FindCatalogBodyPath(cmd.Root(), cmdPath, bodyPath, catalogOptions(m, includeHidden))
 				if !ok {
-					name := diagnostic.Identifier(cmd.Root().Name())
-					return runtime.UsageError(cmd, runtime.WithUsageDetail(
-						fmt.Errorf("generated command not found"),
-						fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
-					))
+					return commandNotFoundError(cmd)
 				}
 				if err != nil {
 					return runtime.UsageError(cmd, err)
@@ -96,11 +100,7 @@ func commandsShowCmd(m *config.Manifest) *cobra.Command {
 			}
 			entry, ok := runtime.FindCatalogCommand(cmd.Root(), cmdPath, catalogOptions(m, includeHidden))
 			if !ok {
-				name := diagnostic.Identifier(cmd.Root().Name())
-				return runtime.UsageError(cmd, runtime.WithUsageDetail(
-					fmt.Errorf("generated command not found"),
-					fmt.Sprintf("no generated command at that path; run `%s search \"<intent>\"` or `%s commands` to list paths", name, name),
-				))
+				return commandNotFoundError(cmd)
 			}
 			if format != "table" {
 				return runtime.WriteStructuredOutput(cmd, entry, format)

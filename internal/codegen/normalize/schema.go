@@ -43,13 +43,13 @@ func (b *schemaGraphBuilder) compile(s *rawir.RawSchema) *runtime.SchemaSpec {
 		if name, ok := strings.CutPrefix(s.Ref, rawir.RefPrefix); ok && b.rawDefs[name] != nil {
 			if !b.started[name] {
 				b.started[name] = true
-				b.defs[name] = b.compileNode(b.rawDefs[name])
+				b.defs[name] = b.compile(b.rawDefs[name])
 			}
 			refSpec := &runtime.SchemaSpec{Ref: runtime.SchemaDefRef(name)}
 			if rawSchemaHasRefSiblings(s) {
 				sibling := *s
 				sibling.Ref = ""
-				combined := &runtime.SchemaSpec{AllOf: []*runtime.SchemaSpec{refSpec, b.compileNode(&sibling)}}
+				combined := &runtime.SchemaSpec{AllOf: []*runtime.SchemaSpec{refSpec, b.compile(&sibling)}}
 				if b.request && hasAnyRequired(combined) {
 					readOnly := map[string]bool{}
 					collectReadOnlyProperties(s, b.rawDefs, map[string]bool{}, readOnly)
@@ -60,21 +60,6 @@ func (b *schemaGraphBuilder) compile(s *rawir.RawSchema) *runtime.SchemaSpec {
 			refSpec.Nullable = s.Nullable
 			refSpec.Description = s.Description
 			return refSpec
-		}
-	}
-	return b.compileNode(s)
-}
-
-func (b *schemaGraphBuilder) compileNode(s *rawir.RawSchema) *runtime.SchemaSpec {
-	if s == nil {
-		return nil
-	}
-	if !b.request {
-		s = responseComposition(s)
-	}
-	if s.Ref != "" {
-		if name, ok := strings.CutPrefix(s.Ref, rawir.RefPrefix); ok && b.rawDefs[name] != nil {
-			return b.compile(s)
 		}
 	}
 	out := &runtime.SchemaSpec{
@@ -128,7 +113,7 @@ func (b *schemaGraphBuilder) compileSlice(schemas []*rawir.RawSchema) []*runtime
 	return out
 }
 
-func schemaUsesDefs(s *runtime.SchemaSpec) bool {
+func SchemaUsesDefs(s *runtime.SchemaSpec) bool {
 	if s == nil {
 		return false
 	}
@@ -136,34 +121,34 @@ func schemaUsesDefs(s *runtime.SchemaSpec) bool {
 		return true
 	}
 	for _, prop := range s.Properties {
-		if schemaUsesDefs(prop) {
+		if SchemaUsesDefs(prop) {
 			return true
 		}
 	}
 	for _, prop := range s.PatternProperties {
-		if schemaUsesDefs(prop) {
+		if SchemaUsesDefs(prop) {
 			return true
 		}
 	}
-	if schemaUsesDefs(s.Not) || schemaUsesDefs(s.Items) {
+	if SchemaUsesDefs(s.Not) || SchemaUsesDefs(s.Items) {
 		return true
 	}
 	for _, child := range s.AnyOf {
-		if schemaUsesDefs(child) {
+		if SchemaUsesDefs(child) {
 			return true
 		}
 	}
 	for _, child := range s.OneOf {
-		if schemaUsesDefs(child) {
+		if SchemaUsesDefs(child) {
 			return true
 		}
 	}
 	for _, child := range s.AllOf {
-		if schemaUsesDefs(child) {
+		if SchemaUsesDefs(child) {
 			return true
 		}
 	}
-	if s.AdditionalProperties != nil && schemaUsesDefs(s.AdditionalProperties.Schema) {
+	if s.AdditionalProperties != nil && SchemaUsesDefs(s.AdditionalProperties.Schema) {
 		return true
 	}
 	return false

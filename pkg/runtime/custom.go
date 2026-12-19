@@ -209,9 +209,9 @@ func validateCustomFlags(root, c *cobra.Command) error {
 }
 
 func wireCustom(c *cobra.Command, formats []string, entry *CatalogCommand) {
-	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
-		if err := cmd.ValidateRequiredFlags(); err != nil {
-			return UsageError(cmd, WithUsageDetail(err, requiredFlagsDetail(cmd)))
+	c.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := validateRequiredFlags(cmd, args); err != nil {
+			return err
 		}
 		format, err := OutputMode(cmd, true)
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lathe-cli/lathe/internal/codegen/backends/backendtest"
 	"github.com/lathe-cli/lathe/internal/codegen/backends/openapi3"
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
@@ -149,36 +150,9 @@ func TestParse_DeduplicatesSwaggerParameters(t *testing.T) {
 }
 
 func TestParse_SecuritySemantics(t *testing.T) {
-	cases := []struct {
-		name              string
-		documentSecurity  string
-		operationSecurity string
-		wantUnspecified   bool
-		wantPublic        bool
-		wantScopes        []string
-	}{
-		// A document that never mentions security has not declared its
-		// operations public; it has said nothing. Only an empty requirement
-		// list is an explicit "no auth needed".
-		{name: "absent is unspecified", wantUnspecified: true},
-		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}},
-		{name: "document empty is public", documentSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation empty is public", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			input := `{"swagger":"2.0"` + tc.documentSecurity + `,"paths":{"/health":{"get":{"operationId":"Health_Get"` + tc.operationSecurity + `,"responses":{"200":{}}}}}}`
-			mod := parseInput(t, input, ".json")
-			security := normalize.Normalize(mod)[0].Security
-			if tc.wantUnspecified {
-				testutil.Require(t, security == nil, "security = %#v, want nil so the runtime keeps requiring auth", security)
-				return
-			}
-			testutil.Require(t, security != nil && security.Public == tc.wantPublic && reflect.DeepEqual(security.Scopes, tc.wantScopes), "security = %#v, want public=%t scopes=%v", security, tc.wantPublic, tc.wantScopes)
-		})
-	}
+	backendtest.CheckSecuritySemantics(t, `"swagger":"2.0"`, func(t *testing.T, input string) []runtime.CommandSpec {
+		return normalize.Normalize(parseInput(t, input, ".json"))
+	})
 }
 
 func TestParse_SecurityRequirements(t *testing.T) {

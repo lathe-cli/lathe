@@ -359,13 +359,17 @@ func (h *Hosts) Delete(hostname string) bool {
 	return true
 }
 
-func (h *Hosts) Names() []string {
-	out := make([]string, 0, len(h.entries))
-	for k := range h.entries {
+func entryNames[T any](entries map[string]T) []string {
+	out := make([]string, 0, len(entries))
+	for k := range entries {
 		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
+}
+
+func (h *Hosts) Names() []string {
+	return entryNames(h.entries)
 }
 
 func (h *Hosts) Selected() string {
@@ -386,29 +390,45 @@ func (h *Hosts) Select(hostname string) {
 }
 
 func (h *Hosts) Save() error {
-	if h.path == "" || h.lockHeld != nil && h.lockHeld.Load() {
-		return h.saveAtomic()
-	}
-	return withFileLock(context.Background(), h.path, h.saveAtomic)
+	return saveWithLock(h.path, h.lockHeld, h.saveAtomic)
 }
 
+func (h *Hosts) setMutationLock(held *atomic.Bool) { h.lockHeld = held }
+
 func MutateHosts(ctx context.Context, mutate func(*Hosts) error) error {
-	p, err := hostsPath()
+	return mutateConfig(ctx, hostsPath, loadHostsPath, mutate)
+}
+
+func saveWithLock(path string, held *atomic.Bool, save func() error) error {
+	if path == "" || held != nil && held.Load() {
+		return save()
+	}
+	return withFileLock(context.Background(), path, save)
+}
+
+type mutableConfig interface {
+	setMutationLock(*atomic.Bool)
+	saveAtomic() error
+}
+
+func mutateConfig[T mutableConfig](ctx context.Context, path func() (string, error), load func(string) (T, error), mutate func(T) error) error {
+	p, err := path()
 	if err != nil {
 		return err
 	}
 	return withFileLock(ctx, p, func() error {
-		h, err := loadHostsPath(p)
+		file, err := load(p)
 		if err != nil {
 			return err
 		}
-		h.lockHeld = new(atomic.Bool)
-		h.lockHeld.Store(true)
-		defer h.lockHeld.Store(false)
-		if err := mutate(h); err != nil {
+		held := new(atomic.Bool)
+		file.setMutationLock(held)
+		held.Store(true)
+		defer held.Store(false)
+		if err := mutate(file); err != nil {
 			return err
 		}
-		return h.saveAtomic()
+		return file.saveAtomic()
 	})
 }
 

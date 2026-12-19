@@ -119,7 +119,7 @@ func TestUpdateRejectsUnsafeRequests(t *testing.T) {
 		_ = os.Remove(p)
 		t.Error("default client accepted loopback HTTP")
 	}
-	transport := updateRoundTripper(func(r *http.Request) (*http.Response, error) {
+	transport := testutil.RoundTripFunc(func(r *http.Request) (*http.Response, error) {
 		t.Error("unsafe request reached transport")
 		return nil, fmt.Errorf("blocked fixture")
 	})
@@ -133,10 +133,6 @@ func TestUpdateRejectsUnsafeRequests(t *testing.T) {
 		t.Error("accepted HTTP asset")
 	}
 }
-
-type updateRoundTripper func(*http.Request) (*http.Response, error)
-
-func (f updateRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestUpdateRedirectBoundary(t *testing.T) {
 	old := updateHTTPClient

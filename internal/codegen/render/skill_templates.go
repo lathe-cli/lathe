@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/pkg/config"
 )
 
 func renderSkillMD(manifest *config.Manifest, refs []moduleRef) string {
 	cli := manifest.CLI.Name
-	skill := SkillDirName(cli)
+	skill := commandname.SkillDirName(cli)
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\nname: %s\ndescription: >\n  Use when operating the %s generated CLI. Discover commands, inspect parameters,\n  check auth state, and execute API operations safely.\n---\n\n", skill, cli)
 	fmt.Fprintf(&b, "# %s CLI\n\n", cli)
@@ -82,7 +83,7 @@ func renderSkillMD(manifest *config.Manifest, refs []moduleRef) string {
 
 func renderOpenAIYAML(manifest *config.Manifest) string {
 	cli := manifest.CLI.Name
-	skill := SkillDirName(cli)
+	skill := commandname.SkillDirName(cli)
 	return fmt.Sprintf("interface:\n  display_name: %s\n  short_description: %s\n  default_prompt: %s\n",
 		yamlString(cli+" CLI"),
 		yamlString("Use the "+cli+" generated CLI"),

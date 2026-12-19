@@ -126,12 +126,8 @@ func TestBuildWorkflows_SkipPropagatesThroughParamsAndConditions(t *testing.T) {
 	}
 }
 
-func TestBuildWorkflows_SkippedStepDoesNotLoadAuth(t *testing.T) {
-	isolateRuntime(t)
-
-	var stdout bytes.Buffer
-	root := newWorkflowRoot(&stdout)
-	testutil.NoError(t, BuildWorkflows(root, []WorkflowSpec{{
+func guardedWorkflow() []WorkflowSpec {
+	return []WorkflowSpec{{
 		Use:    "deploy",
 		Params: []ParamSpec{{Name: "kind", Flag: "kind", In: InInput, GoType: "string"}},
 		Steps: []WorkflowStepSpec{{
@@ -144,7 +140,15 @@ func TestBuildWorkflows_SkippedStepDoesNotLoadAuth(t *testing.T) {
 			},
 			When: []WorkflowCondition{{Value: "${input.kind}", Operator: "in", Values: []string{"gpu"}}},
 		}},
-	}}))
+	}}
+}
+
+func TestBuildWorkflows_SkippedStepDoesNotLoadAuth(t *testing.T) {
+	isolateRuntime(t)
+
+	var stdout bytes.Buffer
+	root := newWorkflowRoot(&stdout)
+	testutil.NoError(t, BuildWorkflows(root, guardedWorkflow()))
 	root.SetArgs([]string{"deploy", "--kind", "cpu"})
 	testutil.NoError(t, root.Execute())
 	summary := decodeWorkflowSummary(t, stdout.String())
@@ -201,20 +205,7 @@ func TestBuildWorkflows_RunningStepLoadsAuth(t *testing.T) {
 	isolateRuntime(t)
 
 	root := newWorkflowRoot(io.Discard)
-	testutil.NoError(t, BuildWorkflows(root, []WorkflowSpec{{
-		Use:    "deploy",
-		Params: []ParamSpec{{Name: "kind", Flag: "kind", In: InInput, GoType: "string"}},
-		Steps: []WorkflowStepSpec{{
-			ID: "guarded",
-			Operation: CommandSpec{
-				Group:   "System",
-				Use:     "guarded",
-				Method:  "GET",
-				PathTpl: "/guarded",
-			},
-			When: []WorkflowCondition{{Value: "${input.kind}", Operator: "in", Values: []string{"gpu"}}},
-		}},
-	}}))
+	testutil.NoError(t, BuildWorkflows(root, guardedWorkflow()))
 	root.SetArgs([]string{"deploy", "--kind", "gpu"})
 	err := root.Execute()
 	testutil.Require(t, errors.Is(err, ErrNotAuthenticated), "error = %v, want ErrNotAuthenticated once the step actually runs", err)

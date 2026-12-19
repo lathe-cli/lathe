@@ -8,6 +8,7 @@ import (
 
 	"github.com/lathe-cli/lathe/internal/codegen/app"
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -107,7 +108,7 @@ func workflowOperationLookup(modules []app.Module) workflowLookup {
 				lookup.add(module.CLIName+"."+spec.OperationID, spec)
 			}
 			group := strings.Join(spec.GroupSegments(), " ")
-			use := workflowCommandSegment(spec.Use)
+			use := commandname.UseName(strings.ToLower(spec.Use))
 			if group != "" && use != "" {
 				lookup.add(module.Source+" "+group+" "+use, spec)
 				lookup.add(module.CLIName+" "+group+" "+use, spec)
@@ -160,14 +161,6 @@ func workflowLookupKey(raw string) string {
 	return raw
 }
 
-func workflowCommandSegment(raw string) string {
-	fields := strings.Fields(strings.ToLower(strings.TrimSpace(raw)))
-	if len(fields) == 0 {
-		return ""
-	}
-	return fields[0]
-}
-
 func workflowRootNames(modules []app.Module, shortcuts []string) map[string]bool {
 	names := map[string]bool{}
 	for _, shortcut := range shortcuts {
@@ -203,28 +196,9 @@ func validateWorkflowStepParams(step config.WorkflowStep, spec runtime.CommandSp
 	}
 	seen := map[int]bool{}
 	for key := range step.Params {
-		index := -1
-		for _, kind := range []string{"key", "flag", "name"} {
-			matches := 0
-			for i, param := range spec.Params {
-				value := param.Name
-				switch kind {
-				case "key":
-					value = param.Key()
-				case "flag":
-					value = param.Flag
-				}
-				if key == value {
-					index = i
-					matches++
-				}
-			}
-			if matches > 1 {
-				return fmt.Errorf("param %q is ambiguous in operation %q; use in:name or a unique flag name", key, workflowOperationName(spec))
-			}
-			if matches == 1 {
-				break
-			}
+		index, matches := normalize.FindParam(spec.Params, key)
+		if matches > 1 {
+			return fmt.Errorf("param %q is ambiguous in operation %q; use in:name or a unique flag name", key, workflowOperationName(spec))
 		}
 		if index < 0 {
 			return fmt.Errorf("param %q does not match operation %q", key, workflowOperationName(spec))

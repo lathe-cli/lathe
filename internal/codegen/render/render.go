@@ -13,6 +13,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -104,20 +105,24 @@ func RenderWorkflows(specs []runtime.WorkflowSpec) error {
 func RemoveWorkflowsPackage() error   { return removeOwnedPackage(WorkflowsDir) }
 func RemoveSkillBundlePackage() error { return removeOwnedPackage(SkillBundleDir) }
 
+func skipBundleEntry(entry os.DirEntry) (bool, error) {
+	if strings.HasPrefix(entry.Name(), ".") {
+		if entry.IsDir() {
+			return true, filepath.SkipDir
+		}
+		return true, nil
+	}
+	return entry.IsDir(), nil
+}
+
 func RenderSkillBundlePackage(skillDir, cliName string) error {
 	files := map[string]skillFile{}
 	if err := filepath.WalkDir(skillDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(entry.Name(), ".") {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.IsDir() {
-			return nil
+		if skip, err := skipBundleEntry(entry); skip {
+			return err
 		}
 		info, err := entry.Info()
 		if err != nil {
@@ -252,7 +257,7 @@ type bundleOwnership struct {
 }
 
 func (o *Output) bundle(files map[string]skillFile, cliName string) error {
-	root := SkillDirName(cliName)
+	root := commandname.SkillDirName(cliName)
 	if err := o.goFile(filepath.Join(SkillBundleDir, "skillbundle_gen.go"), skillBundleTmpl, struct{ Root string }{root}); err != nil {
 		return err
 	}
@@ -384,14 +389,8 @@ func loadLegacyBundlePolicy(bundleRoot, skillRoot string) (legacyBundlePolicy, e
 			if path == candidate {
 				return nil
 			}
-			if strings.HasPrefix(entry.Name(), ".") {
-				if entry.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if entry.IsDir() {
-				return nil
+			if skip, err := skipBundleEntry(entry); skip {
+				return err
 			}
 			if !entry.Type().IsRegular() {
 				return nil

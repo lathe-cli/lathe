@@ -177,29 +177,9 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 			if err != nil && state == "" {
 				return oauthDeviceTokenResponse{}, fmt.Errorf("poll oauth login: %w", err)
 			}
-			timer := time.NewTimer(time.Duration(interval) * time.Second)
-			select {
-			case <-pollCtx.Done():
-				timer.Stop()
-				if cmd.Context().Err() != nil {
-					return oauthDeviceTokenResponse{}, cmd.Context().Err()
-				}
-				return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
-			case <-timer.C:
-			}
 		case "slow_down":
 			if interval < 86400-5 {
 				interval += 5
-			}
-			timer := time.NewTimer(time.Duration(interval) * time.Second)
-			select {
-			case <-pollCtx.Done():
-				timer.Stop()
-				if cmd.Context().Err() != nil {
-					return oauthDeviceTokenResponse{}, cmd.Context().Err()
-				}
-				return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
-			case <-timer.C:
 			}
 		case "denied", "access_denied":
 			return oauthDeviceTokenResponse{}, errors.New("oauth login denied")
@@ -210,6 +190,16 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 				return oauthDeviceTokenResponse{}, fmt.Errorf("poll oauth login: %w", err)
 			}
 			return oauthDeviceTokenResponse{}, fmt.Errorf("oauth login failed with status %q", state)
+		}
+		timer := time.NewTimer(time.Duration(interval) * time.Second)
+		select {
+		case <-pollCtx.Done():
+			timer.Stop()
+			if cmd.Context().Err() != nil {
+				return oauthDeviceTokenResponse{}, cmd.Context().Err()
+			}
+			return oauthDeviceTokenResponse{}, errors.New("oauth login expired")
+		case <-timer.C:
 		}
 	}
 }

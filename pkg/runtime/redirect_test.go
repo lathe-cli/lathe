@@ -9,12 +9,6 @@ import (
 	"testing"
 )
 
-type redirectTransport func(*http.Request) (*http.Response, error)
-
-func (f redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
 type redirectAuth func(*http.Request) error
 
 func (f redirectAuth) Apply(req *http.Request) error { return f(req) }
@@ -74,7 +68,7 @@ func TestRedirectHeaderScope(t *testing.T) {
 				t.Run(credential.name+"/"+origin.name+"/"+http.StatusText(status), func(t *testing.T) {
 					calls := 0
 					opts := ClientOptions{Auth: credential.auth, Headers: credential.headers, MaxRetries: -1}
-					opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+					opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 						calls++
 						sent := false
 						for name, values := range req.Header {
@@ -112,7 +106,7 @@ func TestRedirectHeaderScopeMultiHop(t *testing.T) {
 			calls := 0
 			crossed := false
 			opts := ClientOptions{Auth: APIKeyAuth{Key: "synthetic"}, Headers: map[string]string{"X-Private": "synthetic"}, MaxRetries: -1}
-			opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+			opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				crossed = crossed || req.URL.Host != "api.example"
 				for _, key := range []string{"X-API-Key", "X-Private"} {
 					if sent := req.Header.Get(key) != ""; sent == crossed {
@@ -136,7 +130,7 @@ func TestRedirectPreservesDownload(t *testing.T) {
 	for _, binary := range []bool{false, true} {
 		calls := 0
 		opts := ClientOptions{Auth: APIKeyAuth{Key: "synthetic"}, Accept: "application/octet-stream", UserAgent: "synthetic-agent", MaxRetries: -1}
-		opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+		opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			calls++
 			if calls == 1 {
 				return redirectResponse(req, 307, "https://cdn.example/download?signature=synthetic", ""), nil
@@ -169,7 +163,7 @@ func TestRedirectPreservesPolicyAndLimit(t *testing.T) {
 	sentinel := errors.New("custom redirect policy")
 	for _, policy := range []func(*http.Request, []*http.Request) error{nil, func(*http.Request, []*http.Request) error { return sentinel }} {
 		calls := 0
-		opts := ClientOptions{MaxRetries: -1, checkRedirect: policy, Transport: redirectTransport(func(req *http.Request) (*http.Response, error) {
+		opts := ClientOptions{MaxRetries: -1, checkRedirect: policy, Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			calls++
 			return redirectResponse(req, 302, "/again", ""), nil
 		})}
@@ -191,7 +185,7 @@ func TestHTTPClientScopesRequestHeaders(t *testing.T) {
 		return nil
 	})
 	opts := ClientOptions{Auth: auth, Headers: map[string]string{"X-Caller-Option": "synthetic"}, MaxRetries: -1}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		for _, key := range []string{"X-Caller-Auth", "X-Caller-Option"} {
 			if sent := req.Header.Get(key) != ""; sent != (calls == 1) {
@@ -225,7 +219,7 @@ func TestRedirectPreservesReplayedBody(t *testing.T) {
 	calls := 0
 	payload := map[string]string{"action": "synthetic"}
 	opts := ClientOptions{Auth: APIKeyAuth{Key: "synthetic"}, MaxRetries: -1}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		body, err := io.ReadAll(req.Body)
 		if err != nil {
@@ -256,7 +250,7 @@ func TestRedirectClearsRefererAndCallbackHeaders(t *testing.T) {
 		req.Header.Set("X-Callback-Token", "synthetic")
 		return nil
 	}}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		if calls == 1 {
 			return redirectResponse(req, 302, "https://cdn.example/end", ""), nil
@@ -277,7 +271,7 @@ func TestRedirectClearsRefererAndCallbackHeaders(t *testing.T) {
 func TestRedirectLimitWithCustomPolicy(t *testing.T) {
 	calls := 0
 	opts := ClientOptions{MaxRetries: -1, checkRedirect: func(*http.Request, []*http.Request) error { return nil }}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		if calls > 10 {
 			return redirectResponse(req, 200, "", `{}`), nil
@@ -292,7 +286,7 @@ func TestRedirectLimitWithCustomPolicy(t *testing.T) {
 func TestRedirectPolicyCanReturnLastResponse(t *testing.T) {
 	calls := 0
 	opts := ClientOptions{MaxRetries: -1, checkRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		return redirectResponse(req, 302, "/again", "response"), nil
 	})
@@ -318,7 +312,7 @@ func TestRedirectScopesRefreshedAuth(t *testing.T) {
 		refreshes++
 		return APIKeyAuth{Key: "synthetic-new", Header: "X-Refreshed-Token"}, nil
 	}
-	opts.Transport = redirectTransport(func(req *http.Request) (*http.Response, error) {
+	opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		switch calls {
 		case 1:

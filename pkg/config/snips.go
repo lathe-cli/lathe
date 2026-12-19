@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync/atomic"
 
@@ -159,39 +158,17 @@ func (s *Snips) Delete(name string) bool {
 }
 
 func (s *Snips) Names() []string {
-	out := make([]string, 0, len(s.entries))
-	for k := range s.entries {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return entryNames(s.entries)
 }
 
 func (s *Snips) Save() error {
-	if s.path == "" || s.lockHeld != nil && s.lockHeld.Load() {
-		return s.saveAtomic()
-	}
-	return withFileLock(context.Background(), s.path, s.saveAtomic)
+	return saveWithLock(s.path, s.lockHeld, s.saveAtomic)
 }
 
+func (s *Snips) setMutationLock(held *atomic.Bool) { s.lockHeld = held }
+
 func MutateSnips(ctx context.Context, mutate func(*Snips) error) error {
-	p, err := snipsPath()
-	if err != nil {
-		return err
-	}
-	return withFileLock(ctx, p, func() error {
-		s, err := loadSnipsPath(p)
-		if err != nil {
-			return err
-		}
-		s.lockHeld = new(atomic.Bool)
-		s.lockHeld.Store(true)
-		defer s.lockHeld.Store(false)
-		if err := mutate(s); err != nil {
-			return err
-		}
-		return s.saveAtomic()
-	})
+	return mutateConfig(ctx, snipsPath, loadSnipsPath, mutate)
 }
 
 func (s *Snips) saveAtomic() error {

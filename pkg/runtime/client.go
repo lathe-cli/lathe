@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/pkg/config"
 )
 
@@ -276,25 +277,25 @@ func partContentType(declared, emptyFallback string, data []byte) string {
 		return emptyFallback
 	}
 	if len(elements) == 1 {
-		if mediaType := mediaTypeValue(elements[0]); mediaType != "" && !strings.Contains(mediaType, "*") {
+		if mediaType := mediatype.Parse(elements[0]); mediaType != "" && !strings.Contains(mediaType, "*") {
 			return elements[0]
 		}
 	}
 	sniffedRaw := http.DetectContentType(data)
-	sniffed := mediaTypeValue(sniffedRaw)
+	sniffed := mediatype.Parse(sniffedRaw)
 	for _, element := range elements {
-		mediaType := mediaTypeValue(element)
+		mediaType := mediatype.Parse(element)
 		if mediaType != "" && mediaType == sniffed && !strings.Contains(mediaType, "*") {
 			return element
 		}
 	}
 	for _, element := range elements {
-		if wildcardMatches(mediaTypeValue(element), sniffed) {
+		if wildcardMatches(mediatype.Parse(element), sniffed) {
 			return sniffedRaw
 		}
 	}
 	for _, element := range elements {
-		mediaType := mediaTypeValue(element)
+		mediaType := mediatype.Parse(element)
 		if mediaType != "" && !strings.Contains(mediaType, "*") {
 			return element
 		}
@@ -317,14 +318,6 @@ func splitMediaTypes(declared string) []string {
 	return out
 }
 
-func mediaTypeValue(value string) string {
-	mediaType, _, err := mime.ParseMediaType(value)
-	if err != nil {
-		return ""
-	}
-	return mediaType
-}
-
 func wildcardMatches(pattern, concrete string) bool {
 	if pattern == "" || concrete == "" || !strings.Contains(pattern, "*") {
 		return false
@@ -335,11 +328,6 @@ func wildcardMatches(pattern, concrete string) bool {
 	patternType, patternSub, ok := strings.Cut(pattern, "/")
 	concreteType, _, concreteOK := strings.Cut(concrete, "/")
 	return ok && concreteOK && patternSub == "*" && patternType == concreteType
-}
-
-func isMultipartMediaType(contentType string) bool {
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	return err == nil && mediaType == "multipart/form-data"
 }
 
 func resolveRequest(ctx context.Context, hostname, method, path string, body any, opts ClientOptions) (*http.Request, []byte, string, error) {
@@ -454,7 +442,7 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 			redactCredential: opts.redactCredential,
 		}
 	}
-	if opts.htmlResponseGuard && redirected && mediaTypeValue(resp.Header.Get("Content-Type")) == "text/html" {
+	if opts.htmlResponseGuard && redirected && mediatype.Parse(resp.Header.Get("Content-Type")) == "text/html" {
 		le := newAPIError(errors.New("unexpected HTML response"), resp.StatusCode)
 		le.Detail = "received an HTML page instead of an API response"
 		le.Hint = "check the API hostname and complete any required sign-in"
@@ -496,16 +484,11 @@ func doRawFullOnce(req *http.Request, opts ClientOptions, consume responseConsum
 }
 
 func rejectBinaryContentType(declared, actual string) (string, bool) {
-	got, _, err := mime.ParseMediaType(actual)
-	if err != nil {
-		return "", false
-	}
-	got = strings.ToLower(got)
+	got := mediatype.Parse(actual)
 	if !jsonOrHTMLMedia(got) || declaredAllowsStoredMedia(declared) {
 		return "", false
 	}
-	want, _, err := mime.ParseMediaType(declared)
-	if err == nil && jsonOrHTMLMedia(strings.ToLower(want)) {
+	if jsonOrHTMLMedia(mediatype.Parse(declared)) {
 		return "", false
 	}
 	return got, true

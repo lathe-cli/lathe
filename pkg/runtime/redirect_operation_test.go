@@ -9,16 +9,6 @@ import (
 	"testing"
 )
 
-type operationRedirectTransport func(*http.Request) (*http.Response, error)
-
-func (f operationRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-type operationRedirectAuth func(*http.Request) error
-
-func (f operationRedirectAuth) Apply(req *http.Request) error { return f(req) }
-
 func TestInvokeOperationScopesRedirectedJSONBody(t *testing.T) {
 	for _, status := range []int{307, 308} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
@@ -37,7 +27,7 @@ func TestInvokeOperationScopesRedirectedJSONBody(t *testing.T) {
 			}
 			calls := 0
 			opts := ClientOptions{MaxRetries: -1, Auth: APIKeyAuth{Key: "synthetic-key"}}
-			opts.Transport = operationRedirectTransport(func(req *http.Request) (*http.Response, error) {
+			opts.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				body, err := io.ReadAll(req.Body)
 				if err != nil {
@@ -72,7 +62,7 @@ func TestHTTPClientPreservesStandardRedirectHeaders(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			calls := 0
 			headers := []string{"Accept", "Accept-Language", "User-Agent", "Range", "If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since", "If-Range"}
-			opts := ClientOptions{MaxRetries: -1, Transport: operationRedirectTransport(func(req *http.Request) (*http.Response, error) {
+			opts := ClientOptions{MaxRetries: -1, Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				if calls == 2 {
 					for _, name := range headers {
@@ -131,11 +121,11 @@ func TestAuthenticationRejectsForwardedHeaderNames(t *testing.T) {
 				t.Error("API key accepted a reserved header")
 			}
 			calls := 0
-			opts := ClientOptions{MaxRetries: -1, Transport: operationRedirectTransport(func(req *http.Request) (*http.Response, error) {
+			opts := ClientOptions{MaxRetries: -1, Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
 			})}
-			opts.Auth = operationRedirectAuth(func(req *http.Request) error {
+			opts.Auth = redirectAuth(func(req *http.Request) error {
 				req.Header[strings.ToLower(name)] = []string{"synthetic"}
 				return nil
 			})

@@ -4,22 +4,32 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
+	"github.com/lathe-cli/lathe/internal/maputil"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
+func runtimeSchemaOverride(mod overlay.Module, spec runtime.CommandSpec, legacyUse string) *overlay.RuntimeSchemaOverride {
+	override, ok := commandOverride(mod, spec, legacyUse)
+	if !ok || override.Ignore || override.Body == nil {
+		return nil
+	}
+	return override.Body.RuntimeSchema
+}
+
 func validateRuntimeSchemaBindings(original, merged []runtime.CommandSpec, mod overlay.Module) error {
 	legacyUses := legacyOverlayUses(original)
 	for i, spec := range original {
-		override, ok := commandOverride(mod, spec, legacyUses[i])
-		if !ok || override.Ignore || override.Body == nil || override.Body.RuntimeSchema == nil {
+		binding := runtimeSchemaOverride(mod, spec, legacyUses[i])
+		if binding == nil {
 			continue
 		}
 		target, count := operationByID(merged, spec.OperationID)
 		if spec.OperationID == "" || count != 1 {
 			return fmt.Errorf("command %q runtime schema target operation_id is missing or ambiguous", spec.Use)
 		}
-		binding := override.Body.RuntimeSchema
 		source, count := operationByID(merged, binding.OperationID)
 		if binding.OperationID == "" || count != 1 {
 			return fmt.Errorf("command %q runtime schema operation_id %q is missing or ambiguous", spec.Use, binding.OperationID)
@@ -32,7 +42,7 @@ func validateRuntimeSchemaBindings(original, merged []runtime.CommandSpec, mod o
 }
 
 func validateRuntimeSchemaSource(target, source runtime.CommandSpec, binding *overlay.RuntimeSchemaOverride) error {
-	if target.RequestBody == nil || !jsonMediaType(target.RequestBody.MediaType) {
+	if target.RequestBody == nil || !mediatype.SupportsJSONBody(target.RequestBody.MediaType) {
 		return fmt.Errorf("target must have a JSON request body")
 	}
 	if source.Hidden {
@@ -44,15 +54,13 @@ func validateRuntimeSchemaSource(target, source runtime.CommandSpec, binding *ov
 	if source.RequestBody != nil {
 		return fmt.Errorf("source operation %q must not have a request body", binding.OperationID)
 	}
-	for _, param := range source.Params {
-		if param.In == runtime.InFormData {
-			return fmt.Errorf("source operation %q must not have form body parameters", binding.OperationID)
-		}
+	if normalize.HasFormDataParams(source.Params) {
+		return fmt.Errorf("source operation %q must not have form body parameters", binding.OperationID)
 	}
 	if source.Output.Streaming != nil {
 		return fmt.Errorf("source operation %q must not stream", binding.OperationID)
 	}
-	if !jsonMediaType(source.Output.ResponseMediaType) {
+	if !mediatype.SupportsJSONBody(source.Output.ResponseMediaType) {
 		return fmt.Errorf("source operation %q must return JSON", binding.OperationID)
 	}
 	if source.DefaultHostname != target.DefaultHostname {
@@ -63,7 +71,7 @@ func validateRuntimeSchemaSource(target, source runtime.CommandSpec, binding *ov
 	}
 	mapped := map[int]bool{}
 	for key, value := range binding.Params {
-		sourceIndex, count := paramByNameOrFlag(source.Params, key)
+		sourceIndex, count := normalize.FindParam(source.Params, key)
 		if count != 1 {
 			return fmt.Errorf("source param %q is missing or ambiguous", key)
 		}
@@ -76,7 +84,7 @@ func validateRuntimeSchemaSource(target, source runtime.CommandSpec, binding *ov
 			return fmt.Errorf("param %q has invalid reference %q", key, value)
 		}
 		if isRef {
-			targetIndex, count := paramByNameOrFlag(target.Params, name)
+			targetIndex, count := normalize.FindParam(target.Params, name)
 			if count != 1 {
 				return fmt.Errorf("target param %q is missing or ambiguous", name)
 			}
@@ -98,19 +106,19 @@ func validateRuntimeSchemaSource(target, source runtime.CommandSpec, binding *ov
 func applyRuntimeSchemaBindings(original, merged []runtime.CommandSpec, mod overlay.Module) {
 	legacyUses := legacyOverlayUses(original)
 	for i, spec := range original {
-		override, ok := commandOverride(mod, spec, legacyUses[i])
-		if !ok || override.Ignore || override.Body == nil || override.Body.RuntimeSchema == nil {
+		binding := runtimeSchemaOverride(mod, spec, legacyUses[i])
+		if binding == nil {
 			continue
 		}
 		target, targetCount := operationByID(merged, spec.OperationID)
-		source, sourceCount := operationByID(merged, override.Body.RuntimeSchema.OperationID)
+		source, sourceCount := operationByID(merged, binding.OperationID)
 		if targetCount != 1 || sourceCount != 1 || target.RequestBody == nil {
 			continue
 		}
 		target.RequestBody.RuntimeSchema = &runtime.RuntimeSchemaSpec{
 			Operation:    cloneCommandSpec(*source),
-			ResponsePath: override.Body.RuntimeSchema.ResponsePath,
-			Params:       copyStringMap(override.Body.RuntimeSchema.Params),
+			ResponsePath: binding.ResponsePath,
+			Params:       maputil.CloneNonEmpty(binding.Params),
 		}
 	}
 }
@@ -127,29 +135,6 @@ func operationByID(specs []runtime.CommandSpec, operationID string) (*runtime.Co
 	return found, count
 }
 
-func paramByNameOrFlag(params []runtime.ParamSpec, value string) (int, int) {
-	for _, kind := range []string{"key", "flag", "name"} {
-		index, count := -1, 0
-		for i, param := range params {
-			candidate := param.Name
-			switch kind {
-			case "key":
-				candidate = param.Key()
-			case "flag":
-				candidate = param.Flag
-			}
-			if candidate == value {
-				index = i
-				count++
-			}
-		}
-		if count != 0 {
-			return index, count
-		}
-	}
-	return -1, 0
-}
-
 func runtimeSchemaParamReference(value string) (string, bool, bool) {
 	const prefix = "${params."
 	if !strings.HasPrefix(value, "${") {
@@ -160,11 +145,6 @@ func runtimeSchemaParamReference(value string) (string, bool, bool) {
 	}
 	name := strings.TrimSuffix(strings.TrimPrefix(value, prefix), "}")
 	return name, true, name == "" || strings.Contains(name, "${") || strings.Contains(name, "}")
-}
-
-func jsonMediaType(value string) bool {
-	value = strings.ToLower(strings.TrimSpace(strings.SplitN(value, ";", 2)[0]))
-	return value == "" || value == "application/json" || strings.HasSuffix(value, "+json")
 }
 
 func runtimeSchemaAuthAllowed(target, source *runtime.SecurityHint) bool {

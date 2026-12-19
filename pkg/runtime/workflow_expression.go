@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,14 +111,8 @@ func workflowStepValue(data []byte) any {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil
 	}
-	var value any
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if err := decoder.Decode(&value); err == nil {
-		var trailing any
-		if err := decoder.Decode(&trailing); errors.Is(err, io.EOF) {
-			return value
-		}
+	if value, err := decodeNumberPreserving(data); err == nil {
+		return value
 	}
 	return string(data)
 }
