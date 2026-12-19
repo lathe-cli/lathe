@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 type Lookup struct {
@@ -30,7 +32,7 @@ func (r ResolutionSpec) Validate(target CommandSpec, param ParamSpec) error {
 		return fmt.Errorf("resolve must reference a different operation by ID")
 	}
 	if source.Hidden || source.Method != "GET" || catalogMutation(source) != MutationRead || source.RequestBody != nil ||
-		source.Output.Streaming != nil || source.Output.Binary || source.Output.Pagination != nil || !supportsJSONBodyBuilder(source.Output.ResponseMediaType) {
+		source.Output.Streaming != nil || source.Output.Binary || source.Output.Pagination != nil || !mediatype.SupportsJSONBody(source.Output.ResponseMediaType) {
 		return fmt.Errorf("resolve requires a visible, unpaginated JSON GET operation without a request body")
 	}
 	if source.DefaultHostname != target.DefaultHostname || (source.Security == nil || !source.Security.Public) && !reflect.DeepEqual(source.Security, target.Security) {

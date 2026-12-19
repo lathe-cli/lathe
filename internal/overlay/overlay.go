@@ -121,19 +121,7 @@ type ColumnFormatOverride struct {
 	MaxFractionDigits int      `yaml:"max_fraction_digits"`
 }
 
-type rawColumnFormatOverride struct {
-	Preset            string   `yaml:"preset"`
-	Kind              string   `yaml:"kind"`
-	Currency          string   `yaml:"currency"`
-	Unit              string   `yaml:"unit"`
-	Units             []string `yaml:"units"`
-	Base              int      `yaml:"base"`
-	Precision         *int     `yaml:"precision"`
-	SourceScale       int      `yaml:"source_scale"`
-	Grouping          bool     `yaml:"grouping"`
-	MinFractionDigits int      `yaml:"min_fraction_digits"`
-	MaxFractionDigits int      `yaml:"max_fraction_digits"`
-}
+type rawColumnFormatOverride ColumnFormatOverride
 
 func (c *ColumnFormatOverride) UnmarshalYAML(value *yaml.Node) error {
 	switch value.Kind {

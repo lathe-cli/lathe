@@ -57,7 +57,7 @@ func renderTable(data []byte, w io.Writer, hints OutputHints) error {
 
 func renderTableJSON(data []byte, w io.Writer) error {
 	var encoded bytes.Buffer
-	if err := renderJSON(data, &encoded); err != nil {
+	if err := renderStructured(data, &encoded, writeIndentedJSON); err != nil {
 		return err
 	}
 	var safe strings.Builder

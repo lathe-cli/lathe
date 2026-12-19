@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 func applyPreset(target *CommandSpec, raw json.RawMessage) error {
-	if target.RequestBody == nil || target.RequestBody.Template != "" || !supportsJSONBodyBuilder(target.RequestBody.MediaType) || hasFormDataParams(target.Params) {
+	if target.RequestBody == nil || target.RequestBody.Template != "" || !mediatype.SupportsJSONBody(target.RequestBody.MediaType) || hasFormDataParams(target.Params) {
 		return fmt.Errorf("shortcut body requires a JSON request body without a template")
 	}
 	decoded, err := decodeNumberPreserving(raw)

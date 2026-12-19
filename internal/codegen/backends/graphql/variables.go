@@ -3,8 +3,8 @@ package graphql
 import (
 	"maps"
 	"strings"
-	"unicode"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -16,16 +16,9 @@ const (
 
 func (g *generator) collectVariableParamsForArg(arg *ast.ArgumentDefinition, defaults map[string]any, params *[]rawir.RawParameter, setOnly *[]string) {
 	def := g.schema.Types[arg.Type.Name()]
+	required := arg.Type.NonNull && arg.DefaultValue == nil
 	if def != nil && def.IsLeafType() {
-		*params = append(*params, rawir.RawParameter{
-			Name:        arg.Name,
-			In:          "variable",
-			Required:    arg.Type.NonNull && arg.DefaultValue == nil,
-			Type:        rawType(arg.Type),
-			Description: arg.Description,
-			Enum:        enumValues(arg.Type, def),
-			ItemEnum:    itemEnumValues(arg.Type, def),
-		})
+		*params = append(*params, leafParameter(arg.Name, arg.Description, arg.Type, def, required))
 		return
 	}
 	if def != nil && def.Kind == ast.InputObject {
@@ -33,7 +26,7 @@ func (g *generator) collectVariableParamsForArg(arg *ast.ArgumentDefinition, def
 			*setOnly = append(*setOnly, arg.Name)
 			return
 		}
-		g.collectInputObjectParams(arg.Name, arg.Type, arg.Type.NonNull && arg.DefaultValue == nil, defaults, map[string]bool{}, params, setOnly)
+		g.collectInputObjectParams(arg.Name, arg.Type, required, defaults, map[string]bool{}, params, setOnly)
 	}
 }
 
@@ -65,15 +58,7 @@ func (g *generator) collectInputObjectParams(prefix string, typ *ast.Type, requi
 				*setOnly = append(*setOnly, name)
 				continue
 			}
-			*params = append(*params, rawir.RawParameter{
-				Name:        name,
-				In:          "variable",
-				Required:    fieldRequired,
-				Type:        rawType(field.Type),
-				Description: field.Description,
-				Enum:        enumValues(field.Type, fieldDef),
-				ItemEnum:    itemEnumValues(field.Type, fieldDef),
-			})
+			*params = append(*params, leafParameter(name, field.Description, field.Type, fieldDef, fieldRequired))
 			continue
 		}
 		if fieldDef != nil && fieldDef.Kind == ast.InputObject {
@@ -86,11 +71,19 @@ func (g *generator) collectInputObjectParams(prefix string, typ *ast.Type, requi
 	}
 }
 
+func leafParameter(name, description string, typ *ast.Type, def *ast.Definition, required bool) rawir.RawParameter {
+	return rawir.RawParameter{
+		Name: name, In: "variable", Required: required,
+		Type: rawType(typ), Description: description,
+		Enum: enumValues(typ, def), ItemEnum: itemEnumValues(typ, def),
+	}
+}
+
 func dedupeVariableParams(params []rawir.RawParameter, setOnly []string) ([]rawir.RawParameter, []string) {
 	chosen := map[string]int{}
 	dropped := make([]bool, len(params))
 	for i, p := range params {
-		flag := graphqlVariableFlagName(p.Name)
+		flag := normalize.VariableFlagName(p.Name)
 		prevIdx, exists := chosen[flag]
 		if !exists {
 			chosen[flag] = i
@@ -123,35 +116,6 @@ func dedupeVariableParams(params []rawir.RawParameter, setOnly []string) ([]rawi
 		uniqueSetOnly = append(uniqueSetOnly, name)
 	}
 	return kept, uniqueSetOnly
-}
-
-func graphqlVariableFlagName(name string) string {
-	runes := []rune(name)
-	var kebab []rune
-	for i, r := range runes {
-		if i > 0 && unicode.IsUpper(r) {
-			prev := runes[i-1]
-			var next rune
-			if i+1 < len(runes) {
-				next = runes[i+1]
-			}
-			if unicode.IsLower(prev) || (unicode.IsUpper(prev) && next != 0 && unicode.IsLower(next)) {
-				kebab = append(kebab, '-')
-			}
-		}
-		kebab = append(kebab, unicode.ToLower(r))
-	}
-	s := strings.ReplaceAll(string(kebab), ".", "-")
-	mapped := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.' {
-			return r
-		}
-		return '-'
-	}, s)
-	for strings.Contains(mapped, "--") {
-		mapped = strings.ReplaceAll(mapped, "--", "-")
-	}
-	return strings.Trim(mapped, "-")
 }
 
 func (g *generator) variableSchema(typ *ast.Type) *rawir.RawSchema {

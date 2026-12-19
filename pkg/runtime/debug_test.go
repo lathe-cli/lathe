@@ -94,19 +94,7 @@ func TestDebugTransport_PreservesResponseBody(t *testing.T) {
 }
 
 func TestDebugTransport_DoesNotPeekStreamingResponse(t *testing.T) {
-	firstSent := make(chan struct{})
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, "data: first\n\n")
-		w.(http.Flusher).Flush()
-		close(firstSent)
-		select {
-		case <-release:
-			_, _ = io.WriteString(w, "data: second\n\n")
-		case <-r.Context().Done():
-		}
-	}))
+	srv, firstSent, release := pausedEventStream()
 	defer srv.Close()
 
 	stderr := captureStderr(t)

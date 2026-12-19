@@ -4,17 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
-func supportsJSONBodyBuilder(mediaType string) bool {
-	mt, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mediaType)), ";")
-	mt = strings.TrimSpace(mt)
-	return mt == "" || mt == "application/json" || strings.HasSuffix(mt, "+json")
-}
-
 func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, files map[string][]string, vars map[string]any) (any, error) {
-	if isMultipartMediaType(requestBodyMediaType(s)) {
+	if mediatype.IsMultipart(requestBodyMediaType(s)) {
 		if input.HasFile || len(input.BodySets) > 0 || len(input.BodyStringSets) > 0 || len(input.bodyValues) > 0 {
 			cause := bodyUsageDetail("multipart request bodies accept only part flags; do not pass --%[1]s, --%[2]s, or --%[3]s")
 			err := NewError(CodeUsage, ExitUsage, "multipart request bodies accept only part flags", "run the command with --help and correct the arguments", cause)
@@ -61,10 +56,10 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 			}
 			flagBody = object
 		}
-		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
+		if !mediatype.SupportsJSONBody(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s; --%[2]s and --%[3]s only support JSON request bodies", s.RequestBody.MediaType)
 		}
-		if err := mergeJSONBodySets(flagBody, flagFields, input.BodySets, input.BodyStringSets, input.bodyValues...); err != nil {
+		if err := mergeJSONBodySets(flagBody, "", flagFields, input.BodySets, input.BodyStringSets, input.bodyValues...); err != nil {
 			return nil, err
 		}
 		if len(s.RequestBody.Preset) > 0 {
@@ -83,16 +78,16 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 	}
 	switch {
 	case hasSets:
-		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
+		if !mediatype.SupportsJSONBody(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s; --%[2]s and --%[3]s only support JSON request bodies", s.RequestBody.MediaType)
 		}
 		return buildBodyFromSet(input.BodySets, input.BodyStringSets, input.bodyValues...)
 	case input.HasFile:
 		return input.FileBody, nil
-	case s.RequestBody.EmptyObject && supportsJSONBodyBuilder(s.RequestBody.MediaType):
+	case s.RequestBody.EmptyObject && mediatype.SupportsJSONBody(s.RequestBody.MediaType):
 		return []byte("{}"), nil
 	case s.RequestBody.Required:
-		if !supportsJSONBodyBuilder(s.RequestBody.MediaType) {
+		if !mediatype.SupportsJSONBody(s.RequestBody.MediaType) {
 			return nil, bodyUsageDetail("request body media type %[4]s requires --%[1]s", s.RequestBody.MediaType)
 		}
 		if hasJSONBodyFlags(s.Params) {

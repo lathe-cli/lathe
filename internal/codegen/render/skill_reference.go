@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -58,11 +59,7 @@ func renderModuleFiles(manifest *config.Manifest, ref moduleRef, files map[strin
 			}
 			for _, shortcut := range spec.Shortcuts {
 				fmt.Fprintf(&b, "### `%s %s`\n\n", referenceCode(cli), referenceCode(shortcutPath(moduleName(mod), spec, shortcut, flat)))
-				if spec.Short != "" {
-					fmt.Fprintf(&b, "- Summary: %s\n", referenceText(spec.Short))
-				}
-				fmt.Fprintf(&b, "- HTTP: `%s %s`\n", referenceCode(spec.Method), referenceCode(spec.PathTpl))
-				fmt.Fprintf(&b, "- Auth: %s\n", authSummary(spec.Security))
+				writeOperationSummary(&b, spec)
 				if len(shortcut.Body) == 0 {
 					fmt.Fprintf(&b, "- Body: %s\n", bodySummary(spec.RequestBody))
 				}
@@ -109,11 +106,7 @@ func renderModuleFiles(manifest *config.Manifest, ref moduleRef, files map[strin
 		for _, spec := range groups[group] {
 			path := commandPath(cli, module, spec, flat)
 			fmt.Fprintf(&b, "### `%s`\n\n", referenceCode(strings.Join(path, " ")))
-			if spec.Short != "" {
-				fmt.Fprintf(&b, "- Summary: %s\n", referenceText(spec.Short))
-			}
-			fmt.Fprintf(&b, "- HTTP: `%s %s`\n", referenceCode(spec.Method), referenceCode(spec.PathTpl))
-			fmt.Fprintf(&b, "- Auth: %s\n", authSummary(spec.Security))
+			writeOperationSummary(&b, spec)
 			fmt.Fprintf(&b, "- Body: %s\n", bodySummary(spec.RequestBody))
 			writeShortcuts(&b, cli, mod, spec, flat)
 			if len(spec.Params) == 0 {
@@ -212,6 +205,14 @@ func renderModuleFiles(manifest *config.Manifest, ref moduleRef, files map[strin
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
+func writeOperationSummary(b *strings.Builder, spec runtime.CommandSpec) {
+	if spec.Short != "" {
+		fmt.Fprintf(b, "- Summary: %s\n", referenceText(spec.Short))
+	}
+	fmt.Fprintf(b, "- HTTP: `%s %s`\n", referenceCode(spec.Method), referenceCode(spec.PathTpl))
+	fmt.Fprintf(b, "- Auth: %s\n", authSummary(spec.Security))
+}
+
 func shortcutPath(module string, spec runtime.CommandSpec, shortcut runtime.CommandShortcut, flat bool) string {
 	if shortcut.Scope != "group" {
 		return shortcut.Use
@@ -240,7 +241,7 @@ func shortcutPreset(spec runtime.CommandSpec, shortcut runtime.CommandShortcut) 
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		flag := ""
-		if index, count := paramByNameOrFlag(spec.Params, key); count == 1 {
+		if index, count := normalize.FindParam(spec.Params, key); count == 1 {
 			if spec.Params[index].Hidden {
 				continue
 			}
@@ -269,7 +270,7 @@ func writeOperationContext(b *strings.Builder, spec runtime.CommandSpec) {
 	}
 	if spec.SetContext != nil {
 		param := spec.SetContext.Param
-		if index, count := paramByNameOrFlag(spec.Params, param); count == 1 {
+		if index, count := normalize.FindParam(spec.Params, param); count == 1 {
 			param = spec.Params[index].Flag
 		}
 		fmt.Fprintf(b, "- Sets context `%s` from parameter `%s` after success.\n", referenceCode(spec.SetContext.Name), strings.ReplaceAll(referenceCode(param), "`", "'"))

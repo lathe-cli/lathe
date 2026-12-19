@@ -22,20 +22,20 @@ func splitCommandStepFlags(fs *pflag.FlagSet, args []string) (leadingFlags []str
 }
 
 func splitLeadingGroupFlags(cmd *cobra.Command, args []string) (leadingFlags []string, name string, rest []string, helpRequested bool, err error) {
+	return splitFlagsWithSet(commandFlagSet(cmd), args, false)
+}
+
+func commandFlagSet(cmd *cobra.Command) *pflag.FlagSet {
 	fs := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
 	for p := cmd; p != nil; p = p.Parent() {
 		fs.AddFlagSet(p.PersistentFlags())
 	}
 	fs.AddFlagSet(cmd.Flags())
-	return splitFlagsWithSet(fs, args, false)
+	return fs
 }
 
 func targetCommandFlagSet(target *cobra.Command) *pflag.FlagSet {
-	fs := pflag.NewFlagSet(target.Name(), pflag.ContinueOnError)
-	for p := target; p != nil; p = p.Parent() {
-		fs.AddFlagSet(p.PersistentFlags())
-	}
-	fs.AddFlagSet(target.Flags())
+	fs := commandFlagSet(target)
 	if nf := target.Flags().GetNormalizeFunc(); nf != nil {
 		fs.SetNormalizeFunc(nf)
 	}
@@ -70,14 +70,7 @@ func splitFlagsWithSet(fs *pflag.FlagSet, args []string, allowDashName bool) (le
 				leadingFlags = append(leadingFlags, arg)
 				continue
 			}
-			if i+1 >= len(args) {
-				return leadingFlags, "", nil, false, errors.New("flag needs an argument")
-			}
-			leadingFlags = append(leadingFlags, arg, args[i+1])
-			i++
-			continue
-		}
-		if strings.HasPrefix(arg, "-") && len(arg) > 1 {
+		} else if strings.HasPrefix(arg, "-") && len(arg) > 1 {
 			sh := arg[1:2]
 			if sh == "h" && len(arg) == 2 {
 				return leadingFlags, "", nil, true, nil
@@ -97,14 +90,14 @@ func splitFlagsWithSet(fs *pflag.FlagSet, args []string, allowDashName bool) (le
 				leadingFlags = append(leadingFlags, arg)
 				continue
 			}
-			if i+1 >= len(args) {
-				return leadingFlags, "", nil, false, errors.New("flag needs an argument")
-			}
-			leadingFlags = append(leadingFlags, arg, args[i+1])
-			i++
-			continue
+		} else {
+			return leadingFlags, arg, args[i+1:], helpRequested, nil
 		}
-		return leadingFlags, arg, args[i+1:], helpRequested, nil
+		if i+1 >= len(args) {
+			return leadingFlags, "", nil, false, errors.New("flag needs an argument")
+		}
+		leadingFlags = append(leadingFlags, arg, args[i+1])
+		i++
 	}
 	return leadingFlags, "", nil, helpRequested, nil
 }

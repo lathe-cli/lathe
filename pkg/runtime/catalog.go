@@ -18,6 +18,17 @@ const catalogCommandAnnotation = "lathe.catalog.command"
 
 const catalogCapabilitiesAnnotation = "lathe.catalog.capabilities"
 
+func setJSONAnnotation(cmd *cobra.Command, key string, value any) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[key] = string(raw)
+}
+
 func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) {
 	entry := catalogCommand(service, spec, nil)
 	entry.Shortcut = cmd.Annotations[shortcutAnnotation] == "true"
@@ -39,14 +50,7 @@ func AttachCatalogCommand(cmd *cobra.Command, service string, spec CommandSpec) 
 	if flag := controls.OutputFile; flag != "" {
 		entry.Output.Binary = &CatalogBinaryOutput{Flag: flag}
 	}
-	raw, err := json.Marshal(entry)
-	if err != nil {
-		panic(err)
-	}
-	if cmd.Annotations == nil {
-		cmd.Annotations = map[string]string{}
-	}
-	cmd.Annotations[catalogCommandAnnotation] = string(raw)
+	setJSONAnnotation(cmd, catalogCommandAnnotation, entry)
 	if spec.RequestBody != nil && len(spec.RequestBody.Defs) > 0 {
 		catalogSchemaDefs.Store(cmd, spec.RequestBody.Defs)
 	}
@@ -61,14 +65,7 @@ func WiredDryRunFlag(cmd *cobra.Command) string {
 
 func attachCatalogWorkflowCommand(cmd *cobra.Command, spec WorkflowSpec) {
 	entry := catalogWorkflowCommand(spec, nil)
-	raw, err := json.Marshal(entry)
-	if err != nil {
-		panic(err)
-	}
-	if cmd.Annotations == nil {
-		cmd.Annotations = map[string]string{}
-	}
-	cmd.Annotations[catalogCommandAnnotation] = string(raw)
+	setJSONAnnotation(cmd, catalogCommandAnnotation, entry)
 }
 
 func AttachCapability(root *cobra.Command, capability string) {
@@ -324,6 +321,10 @@ func catalogObjectSchema(root *SchemaSpec, defs map[string]*SchemaSpec) *SchemaS
 	return &out
 }
 
+func bodyPathNotFound(cleanPath string) error {
+	return WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+}
+
 func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, rawPath string) (CatalogBodyPath, error) {
 	if entry.Body == nil || entry.Body.Schema == nil {
 		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("command has no compiled request body schema"), "command has no compiled request body schema")
@@ -346,19 +347,25 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 		if err != nil {
 			return CatalogBodyPath{}, err
 		}
+		selectItem := func(node *SchemaSpec, index int) error {
+			item, ok := resolveArraySchema(node, defs)
+			if !ok {
+				return WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
+			}
+			canonicalPrefix += fmt.Sprintf("[%d]", index)
+			current = item
+			currentRef = schemaRefName(item)
+			return nil
+		}
 		for _, seg := range segs {
 			resolved := resolveSchema(current, defs)
 			if resolved == nil {
-				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+				return CatalogBodyPath{}, bodyPathNotFound(cleanPath)
 			}
 			if seg.key == "" && seg.idx >= 0 {
-				item, ok := resolveArraySchema(resolved, defs)
-				if !ok {
-					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
+				if err := selectItem(resolved, seg.idx); err != nil {
+					return CatalogBodyPath{}, err
 				}
-				canonicalPrefix += fmt.Sprintf("[%d]", seg.idx)
-				current = item
-				currentRef = schemaRefName(item)
 				continue
 			}
 			if item, ok := resolveArraySchema(resolved, defs); ok {
@@ -368,12 +375,12 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				resolved = resolveSchema(item, defs)
 			}
 			if resolved == nil {
-				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+				return CatalogBodyPath{}, bodyPathNotFound(cleanPath)
 			}
 			resolved = catalogObjectSchema(resolved, defs)
 			properties := matchingSchemaProperties(resolved, seg.key)
 			if len(properties) == 0 {
-				return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+				return CatalogBodyPath{}, bodyPathNotFound(cleanPath)
 			}
 			prop := properties[0]
 			canonicalPrefix = joinBodyPath(canonicalPrefix, seg.key)
@@ -382,13 +389,9 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 			chainRequired = currentRequired && (propResolved == nil || !propResolved.Nullable)
 			currentRef = schemaRefName(prop)
 			if seg.idx >= 0 {
-				item, ok := resolveArraySchema(prop, defs)
-				if !ok {
-					return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q is not an array", cleanPath))
+				if err := selectItem(prop, seg.idx); err != nil {
+					return CatalogBodyPath{}, err
 				}
-				canonicalPrefix += fmt.Sprintf("[%d]", seg.idx)
-				current = item
-				currentRef = schemaRefName(item)
 				continue
 			}
 			current = prop
@@ -400,7 +403,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 
 	resolved := resolveSchema(current, defs)
 	if resolved == nil {
-		return CatalogBodyPath{}, WithUsageDetail(fmt.Errorf("body path %q not found", cleanPath), fmt.Sprintf("body path %q not found in request body schema", cleanPath))
+		return CatalogBodyPath{}, bodyPathNotFound(cleanPath)
 	}
 	fieldOwner := resolved
 	childPrefix := canonicalPrefix
@@ -491,13 +494,7 @@ func InspectCatalogBodyPath(entry CatalogCommand, defs map[string]*SchemaSpec, r
 				if hasFlag && flagSpec.Flag != "" {
 					setter = "--" + flagSpec.Flag
 				} else {
-					assignment := "'" + strings.ReplaceAll(childTarget, "'", "'\\''") + "=<value>'"
-					switch strings.TrimSuffix(childKind, "[]") {
-					case "string":
-						setter = "--" + bodyFlags.SetStr + " " + assignment
-					case "integer", "number", "boolean":
-						setter = "--" + bodyFlags.Set + " " + assignment
-					}
+					setter = bodyFieldSetter(bodyFlags, childTarget, strings.TrimSuffix(childKind, "[]"))
 				}
 			}
 			nullable := rawChild.Nullable

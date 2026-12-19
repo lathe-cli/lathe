@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 type setSchemaBranch struct {
@@ -16,7 +18,7 @@ type setSchemaBranch struct {
 }
 
 func validateSetBodyPaths(spec CommandSpec, sets, stringSets []string) error {
-	if spec.RequestBody == nil || spec.RequestBody.Schema == nil || spec.RequestBody.RuntimeSchema != nil || !supportsJSONBodyBuilder(spec.RequestBody.MediaType) {
+	if spec.RequestBody == nil || spec.RequestBody.Schema == nil || spec.RequestBody.RuntimeSchema != nil || !mediatype.SupportsJSONBody(spec.RequestBody.MediaType) {
 		return nil
 	}
 	if len(sets) == 0 && len(stringSets) == 0 {

@@ -72,12 +72,7 @@ func buildWorkflowCmd(spec WorkflowSpec) *cobra.Command {
 		Example: spec.Example,
 		Hidden:  spec.Hidden,
 		Args:    UsageArgs(cobra.NoArgs),
-		PreRunE: func(cmd *cobra.Command, _ []string) error {
-			if err := cmd.ValidateRequiredFlags(); err != nil {
-				return UsageError(cmd, WithUsageDetail(err, requiredFlagsDetail(cmd)))
-			}
-			return nil
-		},
+		PreRunE: validateRequiredFlags,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			format, _ := cmd.Root().PersistentFlags().GetString("output")
 			if _, ok := lookupFormatter(format); !ok {
@@ -153,24 +148,15 @@ func executeWorkflow(cmd *cobra.Command, spec WorkflowSpec, vals map[string]any)
 			result.Steps = append(result.Steps, stepResult)
 		}
 		run, err := evalWorkflowConditions(step.When, state)
-		if err != nil {
-			if errors.Is(err, errStepSkipped) {
-				skip()
-				continue
-			}
-			return fail(err)
+		var input OperationInput
+		if err == nil && run {
+			input, err = workflowOperationInput(step, state)
 		}
-		if !run {
+		if errors.Is(err, errStepSkipped) || err == nil && !run {
 			skip()
 			continue
 		}
-
-		input, err := workflowOperationInput(step, state)
 		if err != nil {
-			if errors.Is(err, errStepSkipped) {
-				skip()
-				continue
-			}
 			return fail(err)
 		}
 		if err := resolveCommandContexts(cmd, step.Operation, &input); err != nil {

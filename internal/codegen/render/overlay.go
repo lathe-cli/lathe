@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
+	"github.com/lathe-cli/lathe/internal/commandname"
+	"github.com/lathe-cli/lathe/internal/maputil"
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -173,7 +175,7 @@ func validateOverlayCommandNames(specs []runtime.CommandSpec) error {
 	seen := map[string]int{}
 	for i, spec := range specs {
 		for _, raw := range append([]string{spec.Use}, spec.Aliases...) {
-			key := strings.Join(spec.GroupSegments(), " ") + " " + commandUseName(raw)
+			key := strings.Join(spec.GroupSegments(), " ") + " " + commandname.UseName(raw)
 			if previous, ok := seen[key]; ok && previous != i {
 				return fmt.Errorf("command path or alias %q conflicts between %q and %q", key, specs[previous].Use, spec.Use)
 			}
@@ -267,7 +269,7 @@ func cloneCommandSpec(spec runtime.CommandSpec) runtime.CommandSpec {
 	}
 	cloned.Shortcuts = append([]runtime.CommandShortcut(nil), spec.Shortcuts...)
 	for i := range cloned.Shortcuts {
-		cloned.Shortcuts[i].Params = copyStringMap(spec.Shortcuts[i].Params)
+		cloned.Shortcuts[i].Params = maputil.CloneNonEmpty(spec.Shortcuts[i].Params)
 	}
 	cloned.Notes = append([]string(nil), spec.Notes...)
 	cloned.Prerequisites = append([]string(nil), spec.Prerequisites...)
@@ -287,7 +289,7 @@ func cloneCommandSpec(spec runtime.CommandSpec) runtime.CommandSpec {
 		body := *spec.RequestBody
 		if spec.RequestBody.RuntimeSchema != nil {
 			runtimeSchema := *spec.RequestBody.RuntimeSchema
-			runtimeSchema.Params = copyStringMap(spec.RequestBody.RuntimeSchema.Params)
+			runtimeSchema.Params = maputil.CloneNonEmpty(spec.RequestBody.RuntimeSchema.Params)
 			body.RuntimeSchema = &runtimeSchema
 		}
 		cloned.RequestBody = &body
@@ -342,7 +344,7 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override, 
 		}
 		spec.Shortcuts = append(spec.Shortcuts, runtime.CommandShortcut{Scope: shortcut.Scope, Body: raw,
 			Use:    shortcut.Use,
-			Params: copyStringMap(shortcut.Params),
+			Params: maputil.CloneNonEmpty(shortcut.Params),
 		})
 	}
 	setString(&spec.Group, override.Group)
@@ -358,7 +360,7 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override, 
 	}
 	params := append([]runtime.ParamSpec(nil), spec.Params...)
 	for key, po := range override.Params {
-		j, count := paramByNameOrFlag(params, key)
+		j, count := normalize.FindParam(params, key)
 		if count != 1 {
 			continue
 		}
@@ -389,7 +391,7 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override, 
 		spec.Output.DefaultColumns = append([]string(nil), override.Output.DefaultColumns...)
 	}
 	if override.Output != nil && len(override.Output.ColumnLabels) > 0 {
-		spec.Output.ColumnLabels = copyStringMap(override.Output.ColumnLabels)
+		spec.Output.ColumnLabels = maputil.CloneNonEmpty(override.Output.ColumnLabels)
 	}
 	if override.Output != nil && len(override.Output.ColumnFormats) > 0 {
 		spec.Output.ColumnFormats = make(map[string]runtime.ColumnFormat, len(override.Output.ColumnFormats))
@@ -402,7 +404,7 @@ func applyCommandOverride(spec *runtime.CommandSpec, override overlay.Override, 
 		}
 	}
 	if override.Output != nil && len(override.Output.ColumnAlignments) > 0 {
-		spec.Output.ColumnAlignments = copyStringMap(override.Output.ColumnAlignments)
+		spec.Output.ColumnAlignments = maputil.CloneNonEmpty(override.Output.ColumnAlignments)
 	}
 	if override.Output != nil && override.Output.Streaming != nil {
 		stream := override.Output.Streaming
@@ -448,11 +450,4 @@ func runtimeCommandExample(example overlay.Example) runtime.CommandExample {
 		}
 	}
 	return out
-}
-
-func copyStringMap(in map[string]string) map[string]string {
-	if len(in) == 0 {
-		return nil
-	}
-	return maps.Clone(in)
 }

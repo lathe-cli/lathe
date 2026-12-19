@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
@@ -77,13 +78,13 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 	if mediaType == "" {
 		mediaType = spec.RequestBody.MediaType
 	}
-	if isMultipartMediaType(mediaType) || hasFormDataParams(spec.Params) {
+	if isMultipartMediaType(mediaType) || HasFormDataParams(spec.Params) {
 		if subset {
 			return nil, nil, nil
 		}
 		return nil, nil, fmt.Errorf("multipart request bodies cannot enable body flags")
 	}
-	if !runtimeJSONBodyMediaType(mediaType) {
+	if !mediatype.SupportsJSONBody(mediaType) {
 		if subset {
 			return nil, nil, nil
 		}
@@ -138,6 +139,12 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 	var collect func(*runtime.SchemaSpec, string, bool, int) (bool, error)
 	collect = func(object *runtime.SchemaSpec, prefix string, parentRequired bool, refDepth int) (bool, error) {
 		skippedAny := false
+		skipField := func(name string) {
+			skippedAny = true
+			if prefix == "" {
+				addSetOnly(name)
+			}
+		}
 		for _, key := range slices.Sorted(maps.Keys(object.Properties)) {
 			rawProperty := object.Properties[key]
 			property := runtime.ResolveSchema(rawProperty, defs)
@@ -147,10 +154,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 				exactMatch := matchesBodyFlagPatterns(allowedPaths, name)
 				canDescend := canDescendBodyFlagPatterns(allowedPaths, name)
 				if !exactMatch && !canDescend {
-					skippedAny = true
-					if prefix == "" {
-						addSetOnly(name)
-					}
+					skipField(name)
 					continue
 				}
 				if canDescend && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
@@ -160,10 +164,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 					}
 					if refName != "" {
 						if onStack[refName] {
-							skippedAny = true
-							if prefix == "" {
-								addSetOnly(name)
-							}
+							skipField(name)
 							continue
 						}
 						onStack[refName] = true
@@ -176,18 +177,12 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 						return false, err
 					}
 					if childSkipped {
-						skippedAny = true
-						if prefix == "" {
-							addSetOnly(name)
-						}
+						skipField(name)
 					}
 					continue
 				}
 				if !exactMatch {
-					skippedAny = true
-					if prefix == "" {
-						addSetOnly(name)
-					}
+					skipField(name)
 					continue
 				}
 			}
@@ -202,10 +197,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 			}
 			if errors.Is(err, errNestedObjectProperty) && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
 				if len(allowedPaths) > 0 {
-					skippedAny = true
-					if prefix == "" {
-						addSetOnly(name)
-					}
+					skipField(name)
 					continue
 				}
 				refName := ""
@@ -509,16 +501,11 @@ func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.Schem
 	return append([]string(nil), items.Enum...)
 }
 
-func runtimeJSONBodyMediaType(mediaType string) bool {
-	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
-	return mediaType == "" || mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
-}
-
 func isMultipartMediaType(mediaType string) bool {
 	return strings.EqualFold(strings.TrimSpace(mediaType), "multipart/form-data")
 }
 
-func hasFormDataParams(params []runtime.ParamSpec) bool {
+func HasFormDataParams(params []runtime.ParamSpec) bool {
 	for _, param := range params {
 		if param.In == runtime.InFormData {
 			return true

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/lathe-cli/lathe/internal/commandname"
 )
 
 func validateOpenAPI3Policy(cfg *OpenAPI3Config) error {
@@ -64,24 +66,9 @@ func validateOpenAPI3Policy(cfg *OpenAPI3Config) error {
 		if strings.TrimSpace(tag) == "" {
 			return fmt.Errorf("openapi3.tag_groups must not contain an empty tag")
 		}
-		if !validOpenAPIGroup(group) {
+		if commandname.ValidateGroupPath(group) != nil {
 			return fmt.Errorf("openapi3.tag_groups entry %q requires a group path with valid slash-separated command names", tag)
 		}
 	}
 	return nil
-}
-
-func validOpenAPIGroup(group string) bool {
-	for _, segment := range strings.Split(group, "/") {
-		if segment == "" || segment == "." || segment == ".." || strings.HasPrefix(segment, "-") {
-			return false
-		}
-		for _, r := range segment {
-			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
-				continue
-			}
-			return false
-		}
-	}
-	return true
 }

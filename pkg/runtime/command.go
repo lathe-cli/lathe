@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -33,12 +34,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 		Long:    s.Long,
 		Example: s.Example,
 		Args:    UsageArgs(cobra.NoArgs),
-		PreRunE: func(cmd *cobra.Command, _ []string) error {
-			if err := cmd.ValidateRequiredFlags(); err != nil {
-				return UsageError(cmd, WithUsageDetail(err, requiredFlagsDetail(cmd)))
-			}
-			return nil
-		},
+		PreRunE: validateRequiredFlags,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Root().PersistentFlags().GetString("output")
 			if _, ok := lookupFormatter(format); !ok {
@@ -135,7 +131,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 				return apiErrorWithKnownDetail(s, err)
 			}
 			if result.DryRun != nil {
-				return writeDryRun(*result.DryRun, cmd.OutOrStdout())
+				return writeIndentedJSON(cmd.OutOrStdout(), *result.DryRun)
 			}
 			if output.raw != nil || output.live != nil {
 				return nil
@@ -157,7 +153,7 @@ func buildCmd(s CommandSpec, parent *cobra.Command) *cobra.Command {
 	for i := range s.Params {
 		bindParamFlag(cmd, vals, s.Params[i], s.RequestBody != nil)
 	}
-	if s.RequestBody != nil && !hasFormDataParams(s.Params) && !isMultipartMediaType(s.RequestBody.MediaType) {
+	if s.RequestBody != nil && !hasFormDataParams(s.Params) && !mediatype.IsMultipart(s.RequestBody.MediaType) {
 		controls.Body = &CatalogBodyFlags{}
 		controls.Body.File = controlFlagName(cmd, "file", parent)
 		controls.Body.Set = controlFlagName(cmd, "set", parent)
@@ -264,6 +260,13 @@ func apiErrorWithKnownDetail(s CommandSpec, err error) error {
 	return le
 }
 
+func validateRequiredFlags(cmd *cobra.Command, _ []string) error {
+	if err := cmd.ValidateRequiredFlags(); err != nil {
+		return UsageError(cmd, WithUsageDetail(err, requiredFlagsDetail(cmd)))
+	}
+	return nil
+}
+
 func requiredFlagsDetail(cmd *cobra.Command) string {
 	missing := make([]string, 0)
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
@@ -333,14 +336,7 @@ func attachWiredControls(cmd *cobra.Command, controls WiredControls) {
 		}
 		flag.Annotations[controlRoleAnnotation] = []string{role}
 	}
-	raw, err := json.Marshal(controls)
-	if err != nil {
-		panic(err)
-	}
-	if cmd.Annotations == nil {
-		cmd.Annotations = map[string]string{}
-	}
-	cmd.Annotations[wiredControlsAnnotation] = string(raw)
+	setJSONAnnotation(cmd, wiredControlsAnnotation, controls)
 }
 
 func CommandControls(cmd *cobra.Command) WiredControls {

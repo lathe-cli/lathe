@@ -530,9 +530,7 @@ func FormatError(err error, format string, w io.Writer) int {
 	}
 	switch NormalizeOutputFormat(format) {
 	case "json":
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(errorEnvelope{Error: *le})
+		_ = writeIndentedJSON(w, errorEnvelope{Error: *le})
 	case "yaml":
 		enc := yaml.NewEncoder(w)
 		enc.SetIndent(2)

@@ -11,15 +11,7 @@ import (
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
 
-func TestRunBootstrapSyncsAndGenerates(t *testing.T) {
-	testutil.IsolateGitConfig(t)
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is required for bootstrap")
-	}
-
-	root := t.TempDir()
-	upstream := filepath.Join(root, "upstream")
-	writeCodegenFile(t, filepath.Join(upstream, "openapi.yaml"), `openapi: "3.0.3"
+const bootstrapOpenAPI = `openapi: "3.0.3"
 paths:
   /users:
     get:
@@ -32,7 +24,17 @@ paths:
             application/json:
               schema:
                 type: object
-`)
+`
+
+func TestRunBootstrapSyncsAndGenerates(t *testing.T) {
+	testutil.IsolateGitConfig(t)
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is required for bootstrap")
+	}
+
+	root := t.TempDir()
+	upstream := filepath.Join(root, "upstream")
+	writeCodegenFile(t, filepath.Join(upstream, "openapi.yaml"), bootstrapOpenAPI)
 	runGit(t, upstream, "init")
 	runGit(t, upstream, "add", ".")
 	runGit(t, upstream, "-c", "user.name=Lathe", "-c", "user.email=lathe@example.com", "commit", "-m", "initial")
@@ -81,20 +83,7 @@ func TestRunBootstrapLocalPathSyncsAndGenerates(t *testing.T) {
 	t.Chdir(dir)
 	writeCodegenFile(t, "go.mod", "module example.com/fake\n\ngo 1.25\n")
 	writeCodegenFile(t, "cli.yaml", "cli:\n  name: acmectl\n  short: Acme CLI\n")
-	writeCodegenFile(t, "api/openapi.yaml", `openapi: "3.0.3"
-paths:
-  /users:
-    get:
-      operationId: Users_List
-      tags: [Users]
-      summary: List users
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: object
-`)
+	writeCodegenFile(t, "api/openapi.yaml", bootstrapOpenAPI)
 	writeCodegenFile(t, "specs/sources.yaml", `sources:
   acme:
     local_path: ../api

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 )
 
@@ -39,19 +38,6 @@ func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOp
 	if err != nil {
 		return nil, err
 	}
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" {
-			return p
-		}
-		switch strings.ToLower(u.Scheme) {
-		case "http":
-			return "80"
-		case "https":
-			return "443"
-		default:
-			return ""
-		}
-	}
 	if len(requestURI) > 0 {
 		initial, parseErr := url.Parse(base + requestURI[0])
 		if parseErr != nil {
@@ -66,7 +52,7 @@ func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOp
 	}
 	origin := baseURL.Scheme + "://" + baseURL.Host
 	opts.checkRedirect = func(req *http.Request, _ []*http.Request) error {
-		if !strings.EqualFold(req.URL.Scheme, baseURL.Scheme) || !strings.EqualFold(req.URL.Hostname(), baseURL.Hostname()) || port(req.URL) != port(baseURL) {
+		if !sameOrigin(req.URL, baseURL) {
 			return fmt.Errorf("cross-host polling redirect %q", redactDebugURL(req.URL, opts.sensitiveQueryParams))
 		}
 		return nil
@@ -83,7 +69,7 @@ func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOp
 			return nil, newAPIError(fmt.Errorf("parse polling location: %w", redactClientError(err, opts.sensitiveQueryParams)), 0)
 		}
 		resolved := baseURL.ResolveReference(loc)
-		if !strings.EqualFold(resolved.Scheme, baseURL.Scheme) || !strings.EqualFold(resolved.Hostname(), baseURL.Hostname()) || port(resolved) != port(baseURL) || resolved.User != nil || resolved.Fragment != "" {
+		if !sameOrigin(resolved, baseURL) || resolved.User != nil || resolved.Fragment != "" {
 			return nil, newAPIError(fmt.Errorf("cross-host polling location %q", redactDebugURLString(location, opts.sensitiveQueryParams)), 0)
 		}
 		location = resolved.RequestURI()

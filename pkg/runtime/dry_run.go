@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"mime"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 func redactedDryRunHeaders(headers map[string][]string, publicPairs map[string]bool, authHeaders map[string]bool) map[string]string {
@@ -76,7 +77,7 @@ func redactedDryRunBodyForSpec(s CommandSpec, contentType string, body []byte) a
 	if len(body) == 0 {
 		return nil
 	}
-	if isMultipartMediaType(contentType) {
+	if mediatype.IsMultipart(contentType) {
 		return fmt.Sprintf("<multipart body omitted: %d bytes>", len(body))
 	}
 	redacted := redactDebugBodyForSpec(s, contentType, body)
@@ -132,12 +133,6 @@ func buildDryRunRequest(ctx context.Context, s CommandSpec, hostname, hostSource
 			Streaming:         catalogStreaming(s.Output.Streaming),
 		},
 	}, nil
-}
-
-func writeDryRun(out DryRunRequest, w io.Writer) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(out)
 }
 
 func dryRunAuthHeaders(s CommandSpec, auth Authenticator) map[string]bool {

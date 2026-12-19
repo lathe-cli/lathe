@@ -145,9 +145,7 @@ func TestPollUntilDone_RelativeLocationCannotChangeAuthority(t *testing.T) {
 	testutil.Require(t, gotAuth == "Bearer secret", "same-origin authorization = %q", gotAuth)
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+type roundTripFunc = testutil.RoundTripFunc
 
 func TestPollUntilDone_Timeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -71,11 +71,7 @@ func newSkillCommand(opts kitupcobra.Options) *cobra.Command {
 			}
 		}
 		if format != "table" {
-			data, err := json.Marshal(report)
-			if err != nil {
-				return err
-			}
-			if err := runtime.FormatOutput(data, format, out, runtime.OutputHints{}); err != nil {
+			if err := writeSkillReport(out, format, report); err != nil {
 				return err
 			}
 		} else {
@@ -107,6 +103,14 @@ func newSkillCommand(opts kitupcobra.Options) *cobra.Command {
 	}
 	cmd.AddCommand(status)
 	return cmd
+}
+
+func writeSkillReport(out io.Writer, format string, report any) error {
+	data, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	return runtime.FormatOutput(data, format, out, runtime.OutputHints{})
 }
 
 func renderSkillStatus(out io.Writer, report kitup.StatusReport) {
@@ -168,11 +172,7 @@ func runInstall(cmd *cobra.Command, opts kitupcobra.Options) error {
 		return runtime.NewOperationalError(runtime.StageLocal, "Skill installation failed", "inspect the install target and its permissions", err)
 	}
 	if format != "table" {
-		data, err := json.Marshal(report)
-		if err != nil {
-			return err
-		}
-		if err = runtime.FormatOutput(data, format, out, runtime.OutputHints{}); err != nil {
+		if err := writeSkillReport(out, format, report); err != nil {
 			return err
 		}
 	}

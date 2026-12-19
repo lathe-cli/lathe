@@ -192,9 +192,8 @@ func TestRunVerifyGeneratedFailureReturnsJSONOnly(t *testing.T) {
 	}
 }
 
-func TestRunVerifyGeneratedProvenanceJSON(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := run(RunOptions{
+func verifyProvenanceOptions() RunOptions {
+	return RunOptions{
 		Manifest: []byte("cli:\n  name: myctl\n  short: test cli\n"),
 		Version:  "dev",
 		Commit:   "abc123",
@@ -221,7 +220,12 @@ func TestRunVerifyGeneratedProvenanceJSON(t *testing.T) {
 			})
 			return nil
 		},
-	}, []string{"__lathe", "verify", "--json"}, &stdout, &stderr)
+	}
+}
+
+func TestRunVerifyGeneratedProvenanceJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run(verifyProvenanceOptions(), []string{"__lathe", "verify", "--json"}, &stdout, &stderr)
 	if code != runtime.ExitOK {
 		t.Fatalf("exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -243,34 +247,7 @@ func TestRunVerifyGeneratedProvenanceJSON(t *testing.T) {
 
 func TestRunVerifyGeneratedHumanOutput(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := run(RunOptions{
-		Manifest: []byte("cli:\n  name: myctl\n  short: test cli\n"),
-		Version:  "dev",
-		Commit:   "abc123",
-		Mount: func(root *cobra.Command) error {
-			if err := runtime.Build(root, "demo", []runtime.CommandSpec{{
-				Group:   "Users",
-				Use:     "get-user",
-				Short:   "Get a user",
-				Method:  "GET",
-				PathTpl: "/users/{id}",
-				Params: []runtime.ParamSpec{{
-					Name:     "id",
-					Flag:     "id",
-					In:       runtime.InPath,
-					GoType:   "string",
-					Required: true,
-				}},
-			}}); err != nil {
-				return err
-			}
-			runtime.AttachSourceProvenance(root, []runtime.SourceProvenance{
-				{ID: "pets", Backend: "openapi3", Kind: "git", RepoURL: "https://example.com/petstore.git", PinnedTag: "v1.0.0", ResolvedSHA: "def456", Reproducible: true},
-				{ID: "local", Backend: "openapi3", Kind: "local", Reproducible: false},
-			})
-			return nil
-		},
-	}, []string{"__lathe", "verify"}, &stdout, &stderr)
+	code := run(verifyProvenanceOptions(), []string{"__lathe", "verify"}, &stdout, &stderr)
 	if code != runtime.ExitOK {
 		t.Fatalf("exit = %d, stderr = %q", code, stderr.String())
 	}

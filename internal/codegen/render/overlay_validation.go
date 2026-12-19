@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/normalize"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -31,13 +32,17 @@ func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) erro
 			if len(override.Output.DefaultColumns) > 0 {
 				columns = override.Output.DefaultColumns
 			}
-			if err := validateColumnLabelsOverride(columns, override.Output.ColumnLabels); err != nil {
+			known := make(map[string]bool, len(columns))
+			for _, column := range columns {
+				known[column] = true
+			}
+			if err := validateColumnLabelsOverride(known, override.Output.ColumnLabels); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
-			if err := validateColumnFormatsOverride(columns, override.Output.ColumnFormats, mod.Formats); err != nil {
+			if err := validateColumnFormatsOverride(known, override.Output.ColumnFormats, mod.Formats); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
-			if err := validateColumnAlignmentsOverride(columns, override.Output.ColumnAlignments); err != nil {
+			if err := validateColumnAlignmentsOverride(known, override.Output.ColumnAlignments); err != nil {
 				return fmt.Errorf("command %q output: %w", spec.Use, err)
 			}
 		}
@@ -112,7 +117,7 @@ func validateArguments(spec runtime.CommandSpec, overrides map[string]overlay.Pa
 	seenNames := map[string]bool{}
 	for _, paramName := range slices.Sorted(maps.Keys(overrides)) {
 		override := overrides[paramName]
-		_, matches := paramByNameOrFlag(spec.Params, paramName)
+		_, matches := normalize.FindParam(spec.Params, paramName)
 		if matches == 0 {
 			return fmt.Errorf("parameter %q does not exist", paramName)
 		}
@@ -166,11 +171,7 @@ func validateDefaultColumnsOverride(columns []string) error {
 	return nil
 }
 
-func validateColumnLabelsOverride(columns []string, labels map[string]string) error {
-	known := make(map[string]bool, len(columns))
-	for _, column := range columns {
-		known[column] = true
-	}
+func validateColumnLabelsOverride(known map[string]bool, labels map[string]string) error {
 	for _, path := range slices.Sorted(maps.Keys(labels)) {
 		label := labels[path]
 		if !known[path] {
@@ -258,7 +259,7 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 		}
 		mediaType = strings.ToLower(mt)
 	}
-	if mediaType != "" && mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json") {
+	if !mediatype.SupportsJSONBody(mediaType) {
 		return fmt.Errorf("requires a JSON request body (got %q)", spec.RequestBody.MediaType)
 	}
 	schema := runtime.ResolveSchema(spec.RequestBody.Schema, spec.RequestBody.Defs)
@@ -268,7 +269,7 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 	if schema.Type != "" && schema.Type != "object" {
 		return fmt.Errorf("requires an object body schema (got %q)", schema.Type)
 	}
-	if req := schemaRequiredFields(spec.RequestBody.Schema, spec.RequestBody.Defs); len(req) > 0 {
+	if req := SchemaRequiredFields(spec.RequestBody.Schema, spec.RequestBody.Defs); len(req) > 0 {
 		return fmt.Errorf("body schema has required fields: %s", strings.Join(req, ", "))
 	}
 	for _, p := range spec.Params {
@@ -279,7 +280,7 @@ func validateBodyEmptyObject(spec runtime.CommandSpec) error {
 	return nil
 }
 
-func schemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+func SchemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
 	seen := map[string]bool{}
 	visitedNodes := map[*runtime.SchemaSpec]bool{}
 	visitedRefs := map[string]bool{}
@@ -306,11 +307,7 @@ func schemaRequiredFields(schema *runtime.SchemaSpec, defs map[string]*runtime.S
 	return slices.Sorted(maps.Keys(seen))
 }
 
-func validateColumnFormatsOverride(columns []string, formats map[string]overlay.ColumnFormatOverride, moduleFormats map[string]overlay.ColumnFormatOverride) error {
-	known := make(map[string]bool, len(columns))
-	for _, column := range columns {
-		known[column] = true
-	}
+func validateColumnFormatsOverride(known map[string]bool, formats map[string]overlay.ColumnFormatOverride, moduleFormats map[string]overlay.ColumnFormatOverride) error {
 	for _, path := range slices.Sorted(maps.Keys(formats)) {
 		if !known[path] {
 			return fmt.Errorf("column format %q does not match a default column", path)
@@ -433,11 +430,7 @@ func resolveColumnFormatOverride(format overlay.ColumnFormatOverride, moduleForm
 	return out, nil
 }
 
-func validateColumnAlignmentsOverride(columns []string, alignments map[string]string) error {
-	known := make(map[string]bool, len(columns))
-	for _, column := range columns {
-		known[column] = true
-	}
+func validateColumnAlignmentsOverride(known map[string]bool, alignments map[string]string) error {
 	for _, path := range slices.Sorted(maps.Keys(alignments)) {
 		align := alignments[path]
 		if !known[path] {

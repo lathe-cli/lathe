@@ -1,9 +1,9 @@
 package runtime
 
 import (
-	"maps"
 	"slices"
 
+	"github.com/lathe-cli/lathe/internal/maputil"
 	"github.com/lathe-cli/lathe/pkg/config"
 )
 
@@ -64,7 +64,7 @@ func catalogCommand(service string, spec CommandSpec, path []string) CatalogComm
 					DefaultHostname: binding.Operation.DefaultHostname,
 				},
 				ResponsePath: binding.ResponsePath,
-				Params:       cloneCatalogMap(binding.Params),
+				Params:       maputil.CloneNonEmpty(binding.Params),
 				Contexts:     catalogContextBindings(binding.Operation.Params, catalogRuntimeSchemaMappings(spec, binding.Params)),
 			}
 		}
@@ -236,18 +236,11 @@ func catalogContextBindings(params []ParamSpec, mappings map[string]string) []Ca
 func cloneShortcuts(shortcuts []CommandShortcut) []CommandShortcut {
 	out := make([]CommandShortcut, 0, len(shortcuts))
 	for _, shortcut := range shortcuts {
-		shortcut.Params = cloneCatalogMap(shortcut.Params)
+		shortcut.Params = maputil.CloneNonEmpty(shortcut.Params)
 		shortcut.Body = append([]byte(nil), shortcut.Body...)
 		out = append(out, shortcut)
 	}
 	return out
-}
-
-func cloneCatalogMap[T any](in map[string]T) map[string]T {
-	if len(in) == 0 {
-		return nil
-	}
-	return maps.Clone(in)
 }
 
 func catalogPagination(p *PaginationHint) *CatalogPagination {
@@ -286,9 +279,9 @@ func catalogOutput(output OutputHints) CatalogOutput {
 		ResultPath:        output.ResultPath,
 		ErrorPath:         output.ErrorPath,
 		DefaultColumns:    append([]string(nil), output.DefaultColumns...),
-		ColumnLabels:      cloneCatalogMap(output.ColumnLabels),
+		ColumnLabels:      maputil.CloneNonEmpty(output.ColumnLabels),
 		ColumnFormats:     cloneColumnFormats(output.ColumnFormats),
-		ColumnAlignments:  cloneCatalogMap(output.ColumnAlignments),
+		ColumnAlignments:  maputil.CloneNonEmpty(output.ColumnAlignments),
 		ResponseMediaType: output.ResponseMediaType,
 		Pagination:        catalogPagination(output.Pagination),
 		Streaming:         catalogStreaming(output.Streaming),

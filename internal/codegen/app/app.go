@@ -2,11 +2,11 @@ package app
 
 import (
 	"fmt"
-	"maps"
-	"mime"
-	"slices"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/internal/codegen/render"
+	"github.com/lathe-cli/lathe/internal/commandname"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -146,7 +146,7 @@ func validateCommandContexts(manifest *config.Manifest, spec runtime.CommandSpec
 }
 
 func validateMultipartBody(spec runtime.CommandSpec) error {
-	if spec.RequestBody == nil || !multipartMediaType(spec.RequestBody.MediaType) {
+	if spec.RequestBody == nil || !mediatype.IsMultipart(spec.RequestBody.MediaType) {
 		return nil
 	}
 	unsupported := make(map[string]bool, len(spec.RequestBody.UnsupportedFields))
@@ -154,7 +154,7 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 		unsupported[name] = true
 	}
 	var blocked []string
-	for _, name := range multipartRequiredNames(spec.RequestBody.Schema, spec.RequestBody.Defs) {
+	for _, name := range render.SchemaRequiredFields(spec.RequestBody.Schema, spec.RequestBody.Defs) {
 		if unsupported[name] {
 			blocked = append(blocked, name)
 		}
@@ -162,7 +162,7 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 	if len(blocked) > 0 {
 		return fmt.Errorf("required multipart field %q has no supported part encoding; ignore the command in an overlay or change the spec", blocked[0])
 	}
-	if multipartHasFormData(spec.Params) {
+	if normalize.HasFormDataParams(spec.Params) {
 		return nil
 	}
 	if len(spec.RequestBody.UnsupportedFields) > 0 || multipartObjectSchema(spec.RequestBody.Schema, spec.RequestBody.Defs) {
@@ -172,33 +172,6 @@ func validateMultipartBody(spec runtime.CommandSpec) error {
 		return nil
 	}
 	return fmt.Errorf("multipart body has no supported part encoding; ignore the command in an overlay or change the spec")
-}
-
-func multipartRequiredNames(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
-	seen := map[string]bool{}
-	visitedNodes := map[*runtime.SchemaSpec]bool{}
-	visitedRefs := map[string]bool{}
-	var walk func(*runtime.SchemaSpec)
-	walk = func(s *runtime.SchemaSpec) {
-		if s == nil || visitedNodes[s] {
-			return
-		}
-		visitedNodes[s] = true
-		if ref := runtime.SchemaDefName(s.Ref); ref != "" {
-			if !visitedRefs[ref] {
-				visitedRefs[ref] = true
-				walk(defs[ref])
-			}
-		}
-		for _, name := range s.Required {
-			seen[name] = true
-		}
-		for _, child := range s.AllOf {
-			walk(child)
-		}
-	}
-	walk(schema)
-	return slices.Sorted(maps.Keys(seen))
 }
 
 func multipartObjectSchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) bool {
@@ -249,20 +222,6 @@ func multipartObjectSchema(schema *runtime.SchemaSpec, defs map[string]*runtime.
 	return walk(schema) && hasObject
 }
 
-func multipartHasFormData(params []runtime.ParamSpec) bool {
-	for _, param := range params {
-		if param.In == runtime.InFormData {
-			return true
-		}
-	}
-	return false
-}
-
-func multipartMediaType(mediaType string) bool {
-	parsed, _, err := mime.ParseMediaType(mediaType)
-	return err == nil && parsed == "multipart/form-data"
-}
-
 func (a *App) Write() error {
 	if err := a.Validate(); err != nil {
 		return err
@@ -279,7 +238,7 @@ func (a *App) Write() error {
 	}
 	opts := render.ModulesGenOptions{Sources: sources}
 	if a.Skill != nil && a.Skill.Bundle {
-		opts.SkillBundle = &render.SkillBundleMount{Root: render.SkillDirName(a.Manifest.CLI.Name)}
+		opts.SkillBundle = &render.SkillBundleMount{Root: commandname.SkillDirName(a.Manifest.CLI.Name)}
 	}
 	opts.Workflows = len(a.Workflows) > 0
 	if err := output.Workflows(a.Workflows); err != nil {

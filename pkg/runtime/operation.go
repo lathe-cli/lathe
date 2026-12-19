@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 type OperationInput struct {
@@ -326,7 +328,7 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 	if err := validateRequiredBodyParams(s, body); err != nil {
 		return "", nil, ClientOptions{}, err
 	}
-	if body != nil && s.RequestBody != nil && s.RequestBody.MediaType != "" && !isMultipartMediaType(s.RequestBody.MediaType) {
+	if body != nil && s.RequestBody != nil && s.RequestBody.MediaType != "" && !mediatype.IsMultipart(s.RequestBody.MediaType) {
 		hdrs["Content-Type"] = s.RequestBody.MediaType
 	}
 
@@ -337,7 +339,7 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 	if s.Output.ResponseMediaType != "" {
 		clientOpts.Accept = s.Output.ResponseMediaType
 	}
-	responseMediaType := mediaTypeValue(clientOpts.Accept)
+	responseMediaType := mediatype.Parse(clientOpts.Accept)
 	jsonResponse := !strings.Contains(responseMediaType, "*") && isJSONErrorMediaType(responseMediaType)
 	clientOpts.htmlResponseGuard = !s.Output.Binary && s.Output.Streaming == nil && (clientOpts.Accept == "" || jsonResponse)
 	return path, body, clientOpts, nil

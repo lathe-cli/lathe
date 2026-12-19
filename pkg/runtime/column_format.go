@@ -231,74 +231,56 @@ func validColumnUnit(unit string) bool {
 	return strings.TrimSpace(unit) == unit && !strings.ContainsAny(unit, "\t\v\f\r\n")
 }
 
-func integerValue(value any) (bool, string, bool) {
-	var raw string
+func validNumberText(raw string) bool {
+	return raw != "" && len(raw) <= 4096 && strings.TrimSpace(raw) == raw && json.Valid([]byte(raw))
+}
+
+func integerText(value any) string {
 	switch value := value.(type) {
 	case json.Number:
-		raw = value.String()
+		return value.String()
 	case string:
-		raw = value
+		return value
 	case int:
-		raw = strconv.Itoa(value)
+		return strconv.Itoa(value)
 	case int8:
-		raw = strconv.FormatInt(int64(value), 10)
+		return strconv.FormatInt(int64(value), 10)
 	case int16:
-		raw = strconv.FormatInt(int64(value), 10)
+		return strconv.FormatInt(int64(value), 10)
 	case int32:
-		raw = strconv.FormatInt(int64(value), 10)
+		return strconv.FormatInt(int64(value), 10)
 	case int64:
-		raw = strconv.FormatInt(value, 10)
+		return strconv.FormatInt(value, 10)
 	case uint:
-		raw = strconv.FormatUint(uint64(value), 10)
+		return strconv.FormatUint(uint64(value), 10)
 	case uint8:
-		raw = strconv.FormatUint(uint64(value), 10)
+		return strconv.FormatUint(uint64(value), 10)
 	case uint16:
-		raw = strconv.FormatUint(uint64(value), 10)
+		return strconv.FormatUint(uint64(value), 10)
 	case uint32:
-		raw = strconv.FormatUint(uint64(value), 10)
+		return strconv.FormatUint(uint64(value), 10)
 	case uint64:
-		raw = strconv.FormatUint(value, 10)
+		return strconv.FormatUint(value, 10)
 	default:
-		return false, "", false
+		return ""
 	}
-	return parseInteger(raw)
+}
+
+func integerValue(value any) (bool, string, bool) {
+	return parseInteger(integerText(value))
 }
 
 func numberValue(value any) (*big.Rat, bool) {
 	var raw string
 	switch value := value.(type) {
-	case json.Number:
-		raw = value.String()
-	case string:
-		raw = value
 	case float64:
 		raw = strconv.FormatFloat(value, 'g', -1, 64)
 	case float32:
 		raw = strconv.FormatFloat(float64(value), 'g', -1, 32)
-	case int:
-		raw = strconv.Itoa(value)
-	case int8:
-		raw = strconv.FormatInt(int64(value), 10)
-	case int16:
-		raw = strconv.FormatInt(int64(value), 10)
-	case int32:
-		raw = strconv.FormatInt(int64(value), 10)
-	case int64:
-		raw = strconv.FormatInt(value, 10)
-	case uint:
-		raw = strconv.FormatUint(uint64(value), 10)
-	case uint8:
-		raw = strconv.FormatUint(uint64(value), 10)
-	case uint16:
-		raw = strconv.FormatUint(uint64(value), 10)
-	case uint32:
-		raw = strconv.FormatUint(uint64(value), 10)
-	case uint64:
-		raw = strconv.FormatUint(value, 10)
 	default:
-		return nil, false
+		raw = integerText(value)
 	}
-	if raw == "" || len(raw) > 4096 || strings.TrimSpace(raw) != raw || !json.Valid([]byte(raw)) {
+	if !validNumberText(raw) {
 		return nil, false
 	}
 	if _, err := strconv.ParseFloat(raw, 64); err != nil {
@@ -374,7 +356,7 @@ func scaleDivisor(base, exponent int) *big.Int {
 }
 
 func parseInteger(raw string) (bool, string, bool) {
-	if raw == "" || len(raw) > 4096 || strings.TrimSpace(raw) != raw || !json.Valid([]byte(raw)) {
+	if !validNumberText(raw) {
 		return false, "", false
 	}
 	if _, err := strconv.ParseFloat(raw, 64); err != nil {

@@ -50,6 +50,7 @@ func TestAccessRedirectIsolation(t *testing.T) {
 }
 
 func TestAccessRedirectHintWithoutOptIn(t *testing.T) {
+	bindTestManifest(t, "access-hint", "ACCESS_HINT_HOST")
 	log := fakeAccessCommand(t, "exit 1")
 	for _, location := range []string{"https://team.cloudflareaccess.com/cdn-cgi/access/login", "https://team.cloudflareaccess.com.evil.example/login", "https://notcloudflareaccess.com/login"} {
 		var calls int
@@ -76,6 +77,7 @@ func TestAccessRedirectHintWithoutOptIn(t *testing.T) {
 }
 
 func TestAccessRedirectHintUsesProtectedHop(t *testing.T) {
+	bindTestManifest(t, "access-hint", "ACCESS_HINT_HOST")
 	log := fakeAccessCommand(t, "exit 1")
 	opts := ClientOptions{MaxRetries: -1, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		location := "https://real.example:8443/api"

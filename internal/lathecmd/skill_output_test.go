@@ -60,7 +60,8 @@ skill:
 	}
 }
 
-func TestRunCodegen_SkillBundleGeneratesEmbedAndTidiesDeps(t *testing.T) {
+func setupSkillBundleProject(t *testing.T, workspace bool) string {
+	t.Helper()
 	dir := t.TempDir()
 	t.Chdir(dir)
 	seedCodegenProject(t, true)
@@ -74,8 +75,18 @@ skill:
 	bin := filepath.Join(dir, "bin")
 	testutil.NoError(t, os.MkdirAll(bin, 0o755))
 	goScript := filepath.Join(bin, "go")
-	testutil.NoError(t, os.WriteFile(goScript, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" > "+strconv.Quote(logPath)+"\n"), 0o755))
+	script := "#!/bin/sh\n"
+	if workspace {
+		script += "if [ \"$1\" = env ]; then echo /work/go.work; exit 0; fi\n"
+	}
+	script += "printf '%s\\n' \"$*\" > " + strconv.Quote(logPath) + "\n"
+	testutil.NoError(t, os.WriteFile(goScript, []byte(script), 0o755))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return logPath
+}
+
+func TestRunCodegen_SkillBundleGeneratesEmbedAndTidiesDeps(t *testing.T) {
+	logPath := setupSkillBundleProject(t, false)
 
 	var out bytes.Buffer
 	testutil.NoError(t, RunCodegen([]string{"-sources", "specs/sources.yaml", "-cache", ".cache"}, &out))
@@ -108,22 +119,7 @@ skill:
 }
 
 func TestRunCodegen_SkillBundleSkipsTidyInWorkspace(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	seedCodegenProject(t, true)
-	writeCodegenFile(t, "cli.yaml", `cli:
-  name: acmectl
-  short: Acme CLI
-skill:
-  bundle: true
-`)
-	logPath := filepath.Join(dir, "go-args.txt")
-	bin := filepath.Join(dir, "bin")
-	testutil.NoError(t, os.MkdirAll(bin, 0o755))
-	goScript := filepath.Join(bin, "go")
-	script := "#!/bin/sh\nif [ \"$1\" = env ]; then echo /work/go.work; exit 0; fi\nprintf '%s\\n' \"$*\" > " + strconv.Quote(logPath) + "\n"
-	testutil.NoError(t, os.WriteFile(goScript, []byte(script), 0o755))
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	logPath := setupSkillBundleProject(t, true)
 
 	var out bytes.Buffer
 	testutil.NoError(t, RunCodegen([]string{"-sources", "specs/sources.yaml", "-cache", ".cache"}, &out))

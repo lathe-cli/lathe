@@ -2,7 +2,6 @@ package normalize
 
 import (
 	"maps"
-	"mime"
 	"reflect"
 	"slices"
 	"sort"
@@ -10,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
+	"github.com/lathe-cli/lathe/internal/mediatype"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
@@ -140,6 +140,10 @@ func defaultColumns(itemRef string, defs map[string]*rawir.RawSchema) []string {
 	}
 	paths := map[string]bool{}
 	collectScalarPaths(item, "", 2, paths, defs, map[string]bool{itemRef: true})
+	return SelectDefaultColumns(paths, "")
+}
+
+func SelectDefaultColumns(paths map[string]bool, colPrefix string) []string {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -147,28 +151,23 @@ func defaultColumns(itemRef string, defs map[string]*rawir.RawSchema) []string {
 	seen := map[string]bool{}
 	for _, p := range runtime.PreferredColumns() {
 		if paths[p] && !seen[p] {
-			picked = append(picked, p)
+			picked = append(picked, colPrefix+p)
 			seen[p] = true
 			if len(picked) >= maxDefaultColumns {
 				return picked
 			}
 		}
 	}
-	if len(picked) >= maxDefaultColumns {
-		return picked
-	}
 	var rest []string
 	for p := range paths {
-		if seen[p] {
+		if seen[p] || strings.Contains(p, ".") {
 			continue
 		}
-		if !strings.Contains(p, ".") {
-			rest = append(rest, p)
-		}
+		rest = append(rest, p)
 	}
 	sort.Strings(rest)
 	for _, p := range rest {
-		picked = append(picked, p)
+		picked = append(picked, colPrefix+p)
 		if len(picked) >= maxDefaultColumns {
 			break
 		}
@@ -230,7 +229,7 @@ func collectScalarPaths(s *rawir.RawSchema, prefix string, maxDepth int, out map
 }
 
 func binaryResponse(op rawir.RawOperation, responseMediaType string, schemas map[string]*rawir.RawSchema) bool {
-	base := baseMediaType(responseMediaType)
+	base := mediatype.Parse(responseMediaType)
 	if base == "" || isJSONMediaType(base) || streamingStrategy(base) != "" {
 		return false
 	}
@@ -500,20 +499,12 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 }
 
 func isJSONMediaType(mediaType string) bool {
-	mediaType = baseMediaType(mediaType)
+	mediaType = mediatype.Parse(mediaType)
 	return mediaType == "application/json" || strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")
 }
 
 func streamingStrategy(mediaType string) string {
-	return streamingMediaTypes[baseMediaType(mediaType)]
-}
-
-func baseMediaType(mediaType string) string {
-	base, _, err := mime.ParseMediaType(mediaType)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(base)
+	return streamingMediaTypes[mediatype.Parse(mediaType)]
 }
 
 func deriveSecurity(op rawir.RawOperation) *runtime.SecurityHint {

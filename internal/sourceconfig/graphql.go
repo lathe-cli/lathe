@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/lathe-cli/lathe/internal/commandname"
 )
 
 type GraphQLConfig struct {
@@ -44,7 +46,7 @@ func validateGraphQLPolicy(g *GraphQLConfig) error {
 	}
 	for i, rule := range g.Groups {
 		fields := strings.Fields(rule.Group)
-		if len(fields) == 0 || (strings.Contains(rule.Group, "/") || fields[0] == "." || fields[0] == ".." || strings.HasPrefix(fields[0], "-")) && !validOpenAPIGroup(rule.Group) {
+		if len(fields) == 0 || (strings.Contains(rule.Group, "/") || fields[0] == "." || fields[0] == ".." || strings.HasPrefix(fields[0], "-")) && commandname.ValidateGroupPath(rule.Group) != nil {
 			return fmt.Errorf("graphql.groups[%d] requires group with valid slash-separated command names", i)
 		}
 		if len(rule.Match) == 0 {

@@ -123,10 +123,7 @@ func toRawIR(name string, doc *oas3Doc, paths map[operationPath]map[string]*oper
 			mod.Schemas[k] = convertSchema(v)
 		}
 	}
-	mod.GroupDescriptions = make(map[string]string, len(doc.Tags))
-	for _, tag := range doc.Tags {
-		mod.GroupDescriptions[tag.Name] = tag.Description
-	}
+	mod.GroupDescriptions = document.GroupDescriptions(doc.Tags)
 	keys := slices.SortedFunc(maps.Keys(paths), func(a, b operationPath) int {
 		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.basePath, b.basePath))
 	})
@@ -191,11 +188,7 @@ func convertOp(op *operation, method, path string, pathParams []parameter, globa
 	if r, ok := out.Responses["200"]; ok && r.MediaType != "" {
 		out.Produces = []string{r.MediaType}
 	}
-	sec := globalSecurity
-	if op.Security != nil {
-		sec = *op.Security
-	}
-	out.Security = document.Security(sec, schemes)
+	out.Security = document.Security(globalSecurity, op.Security, schemes)
 	return out
 }
 

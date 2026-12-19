@@ -152,7 +152,7 @@ func TestCompilePatternAndNotGraph(t *testing.T) {
 			s := *sibling
 			s.Ref = rawir.RefPrefix + "Base"
 			compiled := builder.compile(&s)
-			testutil.Require(t, len(compiled.AllOf) == 2 && schemaUsesDefs(compiled.AllOf[1]), "lost a reference sibling: %+v", compiled)
+			testutil.Require(t, len(compiled.AllOf) == 2 && SchemaUsesDefs(compiled.AllOf[1]), "lost a reference sibling: %+v", compiled)
 		}
 		testutil.Require(t, len(builder.defs) == 3 && builder.defs["Root"].PatternProperties["^/"].Ref == runtime.SchemaDefRef("Path") && builder.defs["Path"].Not.Ref == runtime.SchemaDefRef("Root"), "incomplete graph: %+v", builder.defs)
 	}

@@ -55,12 +55,9 @@ func (g *generator) requiredSelectionTree(field *ast.FieldDefinition, output *ra
 		if strings.HasPrefix(output.ListPath, wantPrefix) {
 			suffix := strings.TrimPrefix(output.ListPath, wantPrefix)
 			parts := strings.Split(suffix, ".")
-			resolved, ok, err := g.resolveSelectionPath(rootDef, parts)
+			resolved, err := g.resolveListPath(rootDef, parts, output.ListPath)
 			if err != nil {
-				return nil, fmt.Errorf("list_path %q: %w", output.ListPath, err)
-			}
-			if !ok {
-				return nil, fmt.Errorf("list_path %q does not exist on GraphQL type %q", output.ListPath, rootDef.Name)
+				return nil, err
 			}
 			tree.addPath(parts)
 			basePrefix = parts
@@ -85,6 +82,17 @@ func (g *generator) requiredSelectionTree(field *ast.FieldDefinition, output *ra
 		return nil, nil
 	}
 	return tree, nil
+}
+
+func (g *generator) resolveListPath(rootDef *ast.Definition, parts []string, path string) (*ast.Definition, error) {
+	resolved, ok, err := g.resolveSelectionPath(rootDef, parts)
+	if err != nil {
+		return nil, fmt.Errorf("list_path %q: %w", path, err)
+	}
+	if !ok {
+		return nil, fmt.Errorf("list_path %q does not exist on GraphQL type %q", path, rootDef.Name)
+	}
+	return resolved, nil
 }
 
 func (g *generator) resolveSelectionPath(def *ast.Definition, parts []string) (*ast.Definition, bool, error) {

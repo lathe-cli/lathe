@@ -187,20 +187,23 @@ func reachableSchemaDefsFiltered(root *SchemaSpec, defs map[string]*SchemaSpec, 
 	return out, hasDangling
 }
 
+func mergedSchemaDefs(defs, local map[string]*SchemaSpec) map[string]*SchemaSpec {
+	if len(local) == 0 {
+		return defs
+	}
+	if len(defs) == 0 {
+		return local
+	}
+	combined := maps.Clone(defs)
+	maps.Copy(combined, local)
+	return combined
+}
+
 func attachReachableDefs(root *SchemaSpec, defs map[string]*SchemaSpec) *SchemaSpec {
 	if root == nil {
 		return nil
 	}
-	merged := defs
-	if len(root.Defs) > 0 {
-		if len(merged) == 0 {
-			merged = root.Defs
-		} else {
-			combined := maps.Clone(merged)
-			maps.Copy(combined, root.Defs)
-			merged = combined
-		}
-	}
+	merged := mergedSchemaDefs(defs, root.Defs)
 	reachable := reachableSchemaDefs(root, merged)
 	if len(reachable) == 0 {
 		return root
@@ -214,16 +217,7 @@ func attachInstanceDefs(root *SchemaSpec, defs map[string]*SchemaSpec, instance 
 	if root == nil {
 		return nil
 	}
-	merged := defs
-	if len(root.Defs) > 0 {
-		if len(merged) == 0 {
-			merged = root.Defs
-		} else {
-			combined := maps.Clone(merged)
-			maps.Copy(combined, root.Defs)
-			merged = combined
-		}
-	}
+	merged := mergedSchemaDefs(defs, root.Defs)
 	if len(merged) == 0 {
 		return root
 	}
@@ -322,27 +316,19 @@ func rewriteSchemaRefs(node *SchemaSpec, rename map[string]string) *SchemaSpec {
 	if copied.Items != nil {
 		copied.Items = rewriteSchemaRefs(copied.Items, rename)
 	}
-	if len(copied.AnyOf) > 0 {
-		out := make([]*SchemaSpec, len(copied.AnyOf))
-		for i, v := range copied.AnyOf {
-			out[i] = rewriteSchemaRefs(v, rename)
+	rewriteBranches := func(branches []*SchemaSpec) []*SchemaSpec {
+		if len(branches) == 0 {
+			return branches
 		}
-		copied.AnyOf = out
-	}
-	if len(copied.OneOf) > 0 {
-		out := make([]*SchemaSpec, len(copied.OneOf))
-		for i, v := range copied.OneOf {
-			out[i] = rewriteSchemaRefs(v, rename)
+		out := make([]*SchemaSpec, len(branches))
+		for i, branch := range branches {
+			out[i] = rewriteSchemaRefs(branch, rename)
 		}
-		copied.OneOf = out
+		return out
 	}
-	if len(copied.AllOf) > 0 {
-		out := make([]*SchemaSpec, len(copied.AllOf))
-		for i, v := range copied.AllOf {
-			out[i] = rewriteSchemaRefs(v, rename)
-		}
-		copied.AllOf = out
-	}
+	copied.AnyOf = rewriteBranches(node.AnyOf)
+	copied.OneOf = rewriteBranches(node.OneOf)
+	copied.AllOf = rewriteBranches(node.AllOf)
 	if copied.AdditionalProperties != nil && copied.AdditionalProperties.Schema != nil {
 		ap := *copied.AdditionalProperties
 		ap.Schema = rewriteSchemaRefs(ap.Schema, rename)
@@ -382,12 +368,7 @@ func (m *schemaDefMerger) merge(root *SchemaSpec, defs map[string]*SchemaSpec, r
 	skip := m.verifiedDirect[defsPtr]
 	reachable, hasDangling := reachableSchemaDefsFiltered(root, defs, skip)
 	if len(reachable) == 0 {
-		if len(root.Defs) > 0 {
-			copied := *root
-			copied.Defs = nil
-			return &copied
-		}
-		return root
+		return withoutSchemaDefs(root)
 	}
 	verifiedEqual := map[[2]string]bool{}
 	defsEqual := func(outName, reachName string) bool {
@@ -468,6 +449,10 @@ func (m *schemaDefMerger) merge(root *SchemaSpec, defs map[string]*SchemaSpec, r
 	if len(rename) > 0 {
 		return rewriteSchemaRefs(root, rename)
 	}
+	return withoutSchemaDefs(root)
+}
+
+func withoutSchemaDefs(root *SchemaSpec) *SchemaSpec {
 	if len(root.Defs) > 0 {
 		copied := *root
 		copied.Defs = nil

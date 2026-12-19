@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/internal/specsync"
 	"github.com/lathe-cli/lathe/pkg/config"
@@ -184,28 +185,6 @@ func verifySkillDirectoryOwned(root string) error {
 	return nil
 }
 
-func SkillDirName(name string) string {
-	var b strings.Builder
-	lastDash := false
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			lastDash = false
-		case r == '-' || r == '_' || r == ' ' || r == '.':
-			if !lastDash && b.Len() > 0 {
-				b.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	out := strings.Trim(b.String(), "-")
-	if out == "" {
-		return "cli"
-	}
-	return out
-}
-
 func moduleReferences(modules []SkillModule) []moduleRef {
 	mods := append([]SkillModule(nil), modules...)
 	sort.SliceStable(mods, func(i, j int) bool {
@@ -214,24 +193,14 @@ func moduleReferences(modules []SkillModule) []moduleRef {
 	used := map[string]bool{}
 	refs := make([]moduleRef, 0, len(mods))
 	for _, mod := range mods {
-		fileBase := uniqueReferenceName(used, moduleName(mod))
+		fileBase := commandname.Reserve(used, commandname.SkillDirName(moduleName(mod)))
 		refs = append(refs, moduleRef{Module: mod, File: fileBase + ".md"})
 	}
 	return refs
 }
 
-func uniqueReferenceName(used map[string]bool, name string) string {
-	base := SkillDirName(name)
-	candidate := base
-	for n := 2; used[candidate]; n++ {
-		candidate = fmt.Sprintf("%s-%d", base, n)
-	}
-	used[candidate] = true
-	return candidate
-}
-
 func (ref moduleRef) writeGroup(files map[string]skillFile, used map[string]bool, group, section string) string {
-	base := uniqueReferenceName(used, strings.ReplaceAll(group, "/", "-"))
+	base := commandname.Reserve(used, commandname.SkillDirName(strings.ReplaceAll(group, "/", "-")))
 	groupPath := strings.TrimSuffix(ref.File, ".md") + "/" + base + ".md"
 	files["references/modules/"+groupPath] = newSkillFile(fmt.Sprintf("# Module `%s`\n\n%s", referenceCode(moduleName(ref.Module)), section))
 	return groupPath

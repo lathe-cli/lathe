@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 
+	"github.com/lathe-cli/lathe/internal/codegen/normalize"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
@@ -58,52 +59,11 @@ func bindCommandSchemaDefs(spec runtime.CommandSpec, merged map[string]*runtime.
 	body.Schema = runtime.MergeSchemaDefs(merged, body.Schema, body.Defs, func(name string, attempt int) string {
 		return fmt.Sprintf("%s__wf_%d", name, attempt+1)
 	})
-	if len(merged) > before || body.Schema != nil && schemaReferencesDefs(body.Schema) {
+	if len(merged) > before || normalize.SchemaUsesDefs(body.Schema) {
 		body.Defs = merged
 	} else {
 		body.Defs = nil
 	}
 	spec.RequestBody = &body
 	return spec
-}
-
-func schemaReferencesDefs(node *runtime.SchemaSpec) bool {
-	if node == nil {
-		return false
-	}
-	if runtime.SchemaDefName(node.Ref) != "" {
-		return true
-	}
-	for _, prop := range node.Properties {
-		if schemaReferencesDefs(prop) {
-			return true
-		}
-	}
-	for _, prop := range node.PatternProperties {
-		if schemaReferencesDefs(prop) {
-			return true
-		}
-	}
-	if schemaReferencesDefs(node.Not) || schemaReferencesDefs(node.Items) {
-		return true
-	}
-	for _, b := range node.AnyOf {
-		if schemaReferencesDefs(b) {
-			return true
-		}
-	}
-	for _, b := range node.OneOf {
-		if schemaReferencesDefs(b) {
-			return true
-		}
-	}
-	for _, b := range node.AllOf {
-		if schemaReferencesDefs(b) {
-			return true
-		}
-	}
-	if node.AdditionalProperties != nil && schemaReferencesDefs(node.AdditionalProperties.Schema) {
-		return true
-	}
-	return false
 }

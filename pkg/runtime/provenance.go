@@ -25,14 +25,7 @@ func AttachSourceProvenance(root *cobra.Command, sources []SourceProvenance) {
 	if sources == nil {
 		sources = []SourceProvenance{}
 	}
-	raw, err := json.Marshal(sources)
-	if err != nil {
-		panic(err)
-	}
-	if root.Annotations == nil {
-		root.Annotations = map[string]string{}
-	}
-	root.Annotations[sourceProvenanceAnnotation] = string(raw)
+	setJSONAnnotation(root, sourceProvenanceAnnotation, sources)
 }
 
 func SourceProvenanceOf(root *cobra.Command) []SourceProvenance {

@@ -43,7 +43,10 @@ type SecurityScheme struct {
 	Name   string `json:"name,omitempty" yaml:"name,omitempty"`
 }
 
-func Security(requirements []map[string][]string, schemes map[string]SecurityScheme) []rawir.RawSecurityReq {
+func Security(requirements []map[string][]string, override *[]map[string][]string, schemes map[string]SecurityScheme) []rawir.RawSecurityReq {
+	if override != nil {
+		requirements = *override
+	}
 	if requirements == nil {
 		return nil
 	}
@@ -88,6 +91,25 @@ func MergeNamed[T any](dst, add map[string]T, kind, module, origin string) {
 type Tag struct {
 	Name        string `json:"name" yaml:"name"`
 	Description string `json:"description" yaml:"description"`
+}
+
+func SchemaProperties[T any](properties map[string]*T, convert func(*T) *rawir.RawSchema) map[string]*rawir.RawSchema {
+	if len(properties) == 0 {
+		return nil
+	}
+	out := make(map[string]*rawir.RawSchema, len(properties))
+	for name, property := range properties {
+		out[name] = convert(property)
+	}
+	return out
+}
+
+func GroupDescriptions(tags []Tag) map[string]string {
+	out := make(map[string]string, len(tags))
+	for _, tag := range tags {
+		out[tag.Name] = tag.Description
+	}
+	return out
 }
 
 func MergeTags(dst, add []Tag, module, origin string) []Tag {
