@@ -3,12 +3,13 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
-	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/lathe-cli/lathe/internal/mediatype"
 )
 
 type debugTransport struct {
@@ -149,8 +150,7 @@ func redactDebugBodyWithSchema(contentType string, body []byte, sensitive map[st
 	if len(body) == 0 {
 		return body
 	}
-	mt, _, _ := mime.ParseMediaType(contentType)
-	if (mt == "application/json" || strings.HasSuffix(mt, "+json")) && json.Valid(body) {
+	if mediatype.HasJSONHint(contentType) && json.Valid(body) {
 		if v, err := decodeNumberPreserving(body); err == nil {
 			if redactDebugJSONAtWithSchema(v, nil, nil, sensitive, schema, defs, mergePath) {
 				redacted, err := json.Marshal(v)

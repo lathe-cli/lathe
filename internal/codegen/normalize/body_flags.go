@@ -78,7 +78,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 	if mediaType == "" {
 		mediaType = spec.RequestBody.MediaType
 	}
-	if isMultipartMediaType(mediaType) || HasFormDataParams(spec.Params) {
+	if mediaType == mediatype.MultipartFormData || HasFormDataParams(spec.Params) {
 		if subset {
 			return nil, nil, nil
 		}
@@ -499,10 +499,6 @@ func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.Schem
 		return nil
 	}
 	return append([]string(nil), items.Enum...)
-}
-
-func isMultipartMediaType(mediaType string) bool {
-	return strings.EqualFold(strings.TrimSpace(mediaType), "multipart/form-data")
 }
 
 func HasFormDataParams(params []runtime.ParamSpec) bool {

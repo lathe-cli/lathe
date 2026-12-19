@@ -504,7 +504,7 @@ func declaredAllowsStoredMedia(declared string) bool {
 }
 
 func jsonOrHTMLMedia(base string) bool {
-	return base == "text/html" || base == "application/json" || strings.HasSuffix(base, "+json")
+	return base == "text/html" || mediatype.HasJSONHint(base)
 }
 
 func binaryContentTypeError(media string, status int) error {

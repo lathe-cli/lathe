@@ -230,7 +230,7 @@ func collectScalarPaths(s *rawir.RawSchema, prefix string, maxDepth int, out map
 
 func binaryResponse(op rawir.RawOperation, responseMediaType string, schemas map[string]*rawir.RawSchema) bool {
 	base := mediatype.Parse(responseMediaType)
-	if base == "" || isJSONMediaType(base) || streamingStrategy(base) != "" {
+	if base == "" || mediatype.IsJSON(base) || streamingStrategy(base) != "" {
 		return false
 	}
 	if binaryBlockedByOtherStatus(op) {
@@ -247,7 +247,7 @@ func binaryBlockedByOtherStatus(op rawir.RawOperation) bool {
 		if response == nil || response.MediaType == "" {
 			continue
 		}
-		if isJSONMediaType(response.MediaType) || streamingStrategy(response.MediaType) != "" {
+		if mediatype.IsJSON(mediatype.Parse(response.MediaType)) || streamingStrategy(response.MediaType) != "" {
 			return true
 		}
 	}
@@ -473,7 +473,7 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 			return nil
 		}
 		for _, mediaType := range responseMediaTypes(op, response) {
-			if !isJSONMediaType(mediaType) || streamingStrategy(mediaType) != "" {
+			if !mediatype.IsJSON(mediatype.Parse(mediaType)) || streamingStrategy(mediaType) != "" {
 				return nil
 			}
 		}
@@ -496,11 +496,6 @@ func compatibleResponseSchema(op rawir.RawOperation, defs map[string]*rawir.RawS
 		}
 	}
 	return responseShape(responses[0].Schema, defs)
-}
-
-func isJSONMediaType(mediaType string) bool {
-	mediaType = mediatype.Parse(mediaType)
-	return mediaType == "application/json" || strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json")
 }
 
 func streamingStrategy(mediaType string) string {

@@ -340,7 +340,7 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 		clientOpts.Accept = s.Output.ResponseMediaType
 	}
 	responseMediaType := mediatype.Parse(clientOpts.Accept)
-	jsonResponse := !strings.Contains(responseMediaType, "*") && isJSONErrorMediaType(responseMediaType)
+	jsonResponse := !strings.Contains(responseMediaType, "*") && mediatype.HasJSONHint(responseMediaType)
 	clientOpts.htmlResponseGuard = !s.Output.Binary && s.Output.Streaming == nil && (clientOpts.Accept == "" || jsonResponse)
 	return path, body, clientOpts, nil
 }

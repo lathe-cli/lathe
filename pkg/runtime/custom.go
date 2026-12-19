@@ -161,7 +161,9 @@ func RegisterCustom(root *cobra.Command, spec CustomCommand) error {
 	for _, arg := range spec.Arguments {
 		c.Use += " <" + arg + ">"
 	}
-	wireCustom(c, formats, &entry)
+	if err := wireCustom(c, formats, &entry); err != nil {
+		return err
+	}
 	if branch != nil {
 		attach.AddCommand(branch)
 	}
@@ -208,7 +210,7 @@ func validateCustomFlags(root, c *cobra.Command) error {
 	return err
 }
 
-func wireCustom(c *cobra.Command, formats []string, entry *CatalogCommand) {
+func wireCustom(c *cobra.Command, formats []string, entry *CatalogCommand) error {
 	c.PreRunE = func(cmd *cobra.Command, args []string) error {
 		if err := validateRequiredFlags(cmd, args); err != nil {
 			return err
@@ -223,11 +225,7 @@ func wireCustom(c *cobra.Command, formats []string, entry *CatalogCommand) {
 		return nil
 	}
 	projectCustom(c, entry)
-	raw, _ := json.Marshal(entry)
-	if c.Annotations == nil {
-		c.Annotations = map[string]string{}
-	}
-	c.Annotations[catalogCommandAnnotation] = string(raw)
+	return writeJSONAnnotation(c, catalogCommandAnnotation, entry)
 }
 
 func projectCustom(c *cobra.Command, entry *CatalogCommand) {
@@ -267,7 +265,7 @@ func ValidateCustomCommands(root *cobra.Command) error {
 		for _, name := range strings.Fields(path) {
 			var next *cobra.Command
 			for _, child := range c.Commands() {
-				if child.Name() == name || child.HasAlias(name) {
+				if commandname.Matches(child, name) {
 					if next != nil || child.Name() != name {
 						return fmt.Errorf("ambiguous custom command %q", path)
 					}
@@ -284,7 +282,10 @@ func ValidateCustomCommands(root *cobra.Command) error {
 			return fmt.Errorf("custom command %q differs from its registration", path)
 		}
 		projectCustom(c, &entry)
-		raw, _ := json.Marshal(entry)
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
 		if string(raw) != expected || entry.DryRun.Flag != WiredDryRunFlag(c) {
 			return fmt.Errorf("flags or metadata changed for custom command %q", path)
 		}

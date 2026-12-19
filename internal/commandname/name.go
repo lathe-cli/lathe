@@ -3,7 +3,22 @@ package commandname
 import (
 	"fmt"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
+
+func Matches(cmd *cobra.Command, name string) bool {
+	return cmd.Name() == name || (cobra.EnableCaseInsensitive && strings.EqualFold(cmd.Name(), name)) || cmd.HasAlias(name)
+}
+
+func FindChild(parent *cobra.Command, name string) *cobra.Command {
+	for _, child := range parent.Commands() {
+		if Matches(child, name) {
+			return child
+		}
+	}
+	return nil
+}
 
 func UseName(use string) string {
 	fields := strings.Fields(use)

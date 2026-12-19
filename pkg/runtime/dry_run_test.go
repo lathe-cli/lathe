@@ -239,7 +239,7 @@ func TestDryRun_RedactsCustomAuthHeaders(t *testing.T) {
 }
 
 func TestDryRun_RedactsNestedSchemaAndJSONMediaTypes(t *testing.T) {
-	for _, mediaType := range []string{"application/json", "application/problem+json", "application/vnd.api+json; charset=utf-8"} {
+	for _, mediaType := range []string{"application/json", "application/problem+json", "application/vnd.api+json; charset=utf-8", "model/gltf+json", "application/json; a=1; a=2"} {
 		for _, schema := range []*SchemaSpec{
 			{Properties: map[string]*SchemaSpec{"profile": {Properties: map[string]*SchemaSpec{"opaque": {Format: "password"}}}}},
 			{Properties: map[string]*SchemaSpec{"profile": {Type: "array", Items: &SchemaSpec{Properties: map[string]*SchemaSpec{"opaque": {Format: "password"}}}}}},

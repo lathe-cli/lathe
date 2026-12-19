@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"mime"
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/mediatype"
@@ -81,8 +80,7 @@ func redactedDryRunBodyForSpec(s CommandSpec, contentType string, body []byte) a
 		return fmt.Sprintf("<multipart body omitted: %d bytes>", len(body))
 	}
 	redacted := redactDebugBodyForSpec(s, contentType, body)
-	mt, _, _ := mime.ParseMediaType(contentType)
-	if (mt == "application/json" || strings.HasSuffix(mt, "+json")) && json.Valid(redacted) {
+	if mediatype.HasJSONHint(contentType) && json.Valid(redacted) {
 		if v, err := decodeNumberPreserving(redacted); err == nil {
 			return v
 		}
