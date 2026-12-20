@@ -31,7 +31,9 @@ func newSkillCommand(opts kitupcobra.Options) *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 	install, _, _ := cmd.Find([]string{"install"})
 	install.Args = runtime.UsageArgs(cobra.NoArgs)
-	install.Flags().Bool("json", false, "Emit installation JSON")
+	if install.Flags().Lookup("json") == nil {
+		install.Flags().Bool("json", false, "Emit installation JSON")
+	}
 	install.RunE = func(cmd *cobra.Command, _ []string) error { return runInstall(cmd, opts) }
 	oldStatus, _, _ := cmd.Find([]string{"status"})
 	cmd.RemoveCommand(oldStatus)
