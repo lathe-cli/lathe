@@ -12,6 +12,9 @@ import (
 func renderSkillMD(manifest *config.Manifest, refs []moduleRef) string {
 	cli := manifest.CLI.Name
 	skill := commandname.SkillDirName(cli)
+	if skill == "null" {
+		skill = yamlString(skill)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\nname: %s\ndescription: >\n  Use when operating the %s generated CLI. Discover commands, inspect parameters,\n  check auth state, and execute API operations safely.\n---\n\n", skill, cli)
 	fmt.Fprintf(&b, "# %s CLI\n\n", cli)

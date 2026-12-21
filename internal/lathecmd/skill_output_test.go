@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	kitup "github.com/lathe-cli/kitup/go"
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
 
@@ -115,6 +116,29 @@ func TestRunCodegen_SkillBundleGeneratesEmbedAndTidiesDeps(t *testing.T) {
 	testutil.Require(t, args == wantArgs, "go args = %q, want %q", args, wantArgs)
 	if !strings.Contains(out.String(), "go "+strings.TrimSpace(wantArgs)) {
 		t.Fatalf("output missing go mod tidy command:\n%s", out.String())
+	}
+}
+
+func TestRunCodegen_BundledSkillNames(t *testing.T) {
+	for _, name := range []string{"null", strings.Repeat("a", 64)} {
+		t.Run(name, func(t *testing.T) {
+			setupSkillBundleProject(t, true)
+			writeCodegenFile(t, "cli.yaml", "cli: {name: "+name+"__}\nskill: {bundle: true}\n")
+			testutil.NoError(t, runTestCodegen())
+
+			dir := filepath.Join("internal/generated/skillbundle", name)
+			info := kitup.ValidateSkillBundle(kitup.DirectoryBundle(dir))
+			testutil.Require(t, info.Valid && info.SkillName == name, "invalid bundled Skill: %+v", info)
+		})
+	}
+}
+
+func TestRunCodegen_RejectsLongBundledSkillNameBeforeWriting(t *testing.T) {
+	setupSkillBundleProject(t, true)
+	writeCodegenFile(t, "cli.yaml", "cli: {name: "+strings.Repeat("a", 65)+"}\nskill: {bundle: true}\n")
+	testutil.Require(t, runTestCodegen() != nil, "expected an overlong bundled Skill name to fail")
+	if _, err := os.Stat("internal/generated"); !os.IsNotExist(err) {
+		t.Fatalf("codegen wrote output before rejecting the Skill name: %v", err)
 	}
 }
 

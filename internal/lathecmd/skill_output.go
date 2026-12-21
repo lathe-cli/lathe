@@ -58,6 +58,9 @@ func resolveSkillOutput(manifestPath string, flags skillFlagOptions) (*config.Ma
 	if err != nil {
 		return nil, "", render.SkillInclude{}, err
 	}
+	if manifest.Skill.Bundle && len(filepath.Base(skillDir)) > 64 {
+		return nil, "", render.SkillInclude{}, fmt.Errorf("bundled skill name exceeds 64 characters after normalization; shorten cli.name or disable skill.bundle")
+	}
 	if err := render.ValidateSkillIncludeRoot(root, include.Path); err != nil {
 		return nil, "", render.SkillInclude{}, err
 	}
