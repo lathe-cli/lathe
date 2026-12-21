@@ -408,6 +408,8 @@ skill:
 - `include` merges repo-local resources into the generated Skill.
 - `bundle: true` embeds the Skill and mounts `<cli> skill install`.
 
+With `bundle: true`, the normalized Skill name must be 64 characters or fewer.
+
 When bundling is enabled, `<cli> skill status` compares the installed Skill with
 the bundle in the current binary. It is read-only, keeps standard output
 compatible with JSON consumers, and writes a refresh hint to standard error
