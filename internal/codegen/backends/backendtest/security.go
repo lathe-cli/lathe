@@ -15,14 +15,17 @@ func CheckSecuritySemantics(t *testing.T, version string, parse func(*testing.T,
 		operationSecurity string
 		wantUnspecified   bool
 		wantPublic        bool
+		wantRequirements  int
 		wantScopes        []string
 	}{
 		{name: "absent is unspecified", wantUnspecified: true},
-		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}},
+		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}, wantRequirements: 1},
 		{name: "document empty is public", documentSecurity: `,"security":[]`, wantPublic: true},
 		{name: "operation empty is public", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
+		{name: "anonymous entry only", operationSecurity: `,"security":[{}]`, wantPublic: true, wantRequirements: 1},
+		{name: "anonymous and named alternative", operationSecurity: `,"security":[{},{"oauth":["read"]}]`, wantPublic: true, wantScopes: []string{"read"}, wantRequirements: 2},
+		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}, wantRequirements: 1},
+		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}, wantRequirements: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,6 +36,7 @@ func CheckSecuritySemantics(t *testing.T, version string, parse func(*testing.T,
 				return
 			}
 			testutil.Require(t, security != nil && security.Public == tc.wantPublic && reflect.DeepEqual(security.Scopes, tc.wantScopes), "security = %#v, want public=%t scopes=%v", security, tc.wantPublic, tc.wantScopes)
+			testutil.Require(t, len(security.Requirements) == tc.wantRequirements, "security requirement count = %d, want %d", len(security.Requirements), tc.wantRequirements)
 		})
 	}
 }
