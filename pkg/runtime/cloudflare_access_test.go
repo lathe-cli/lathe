@@ -74,8 +74,15 @@ func TestAccessRuntimePaths(t *testing.T) {
 	var paths []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
-		if r.Header.Get("cf-access-token") != os.Getenv("ACCESS_TEST_TOKEN") || r.Header.Get("Authorization") != "Bearer api-token" {
-			t.Error("missing Access or API credentials")
+		if r.Header.Get("cf-access-token") != os.Getenv("ACCESS_TEST_TOKEN") {
+			t.Error("missing Access credential")
+		}
+		if r.URL.Path == "/public" {
+			if r.Header.Get("Authorization") != "" {
+				t.Error("anonymous operation received API credentials")
+			}
+		} else if r.Header.Get("Authorization") != "Bearer api-token" {
+			t.Error("missing API credential")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -105,6 +112,9 @@ func TestAccessRuntimePaths(t *testing.T) {
 	opts := accessOptions(t, ctx, srv.URL, srv.Client().Transport)
 	opts.Auth = BearerAuth{Token: "api-token"}
 	if _, err := DoRaw(ctx, srv.URL, "GET", "/api", nil, opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InvokeOperation(ctx, CommandSpec{Method: "GET", PathTpl: "/public", Security: &SecurityHint{Public: true}}, OperationInput{}, OperationOptions{Hostname: srv.URL, Client: opts}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PaginateAll(ctx, srv.URL, "GET", "/pages", nil, opts, PaginationHint{Strategy: "cursor", TokenParam: "page", TokenField: "next_page"}, "items", 5); err != nil {
