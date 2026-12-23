@@ -73,7 +73,7 @@ func downloadGoModule(dep sourceconfig.ProtoDependency, workRoot string) (string
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return "", err
 	}
-	cmd := exec.Command("go", "mod", "download", "-json", dep.Module+"@"+dep.Version)
+	cmd := exec.Command("go", "mod", "download", "-json", "--", dep.Module+"@"+dep.Version)
 	// -modcacherw keeps the cache under the lathe cache root removable with rm -rf.
 	cmd.Env = append(os.Environ(), "GOMODCACHE="+cache, "GOFLAGS="+strings.TrimSpace(os.Getenv("GOFLAGS")+" -modcacherw"))
 	var stdout, stderr bytes.Buffer
@@ -118,7 +118,7 @@ func exportBufModule(dep sourceconfig.ProtoDependency, workRoot string) (string,
 		return "", err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	cmd := exec.Command("buf", "export", dep.Module+":"+dep.Commit, "-o", tmp)
+	cmd := exec.Command("buf", "export", "-o", tmp, "--", dep.Module+":"+dep.Commit)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("dependency %s: buf export: %w", dependencyName(dep), err)
@@ -151,7 +151,7 @@ func verifyBufDependency(dep sourceconfig.ProtoDependency, workRoot string) erro
 	if err := os.WriteFile(filepath.Join(local, "empty.proto"), []byte("syntax = \"proto3\";\npackage lathe.verify;\n"), 0o644); err != nil {
 		return err
 	}
-	cmd := exec.Command("buf", "dep", "update", dir)
+	cmd := exec.Command("buf", "dep", "update", "--", dir)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

@@ -285,7 +285,10 @@ func validateProtoDependencies(deps []ProtoDependency) error {
 			return fmt.Errorf("%s has unknown kind %q", field, dep.Kind)
 		}
 		if dep.Module != "" {
-			if strings.ContainsAny(dep.Module, " \t\r\n:") {
+			if strings.HasPrefix(dep.Module, "-") {
+				return fmt.Errorf("%s.module must not start with '-'", field)
+			}
+			if strings.ContainsAny(dep.Module, ":") || strings.ContainsFunc(dep.Module, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 				return fmt.Errorf("%s.module is invalid", field)
 			}
 			if err := ValidateRelPath(field+".module", dep.Module); err != nil {
