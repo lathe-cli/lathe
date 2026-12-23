@@ -13,7 +13,10 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-var errNestedObjectProperty = errors.New("nested objects are not supported")
+var (
+	errNestedObjectProperty = errors.New("nested objects are not supported")
+	errRecursiveSchemaRef   = errors.New("recursive schema references are not supported")
+)
 
 const (
 	maxAutoBodyFlagRefDepth    = 2
@@ -132,8 +135,12 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 	seenFlags := map[string]string{}
 	matchedPatterns := make(map[string]bool, len(allowedPaths))
 	onStack := map[string]bool{}
-	if rootRef := runtime.SchemaDefName(spec.RequestBody.Schema.Ref); rootRef != "" {
-		onStack[rootRef] = true
+	for _, ref := range schemaRefNames(spec.RequestBody.Schema, defs) {
+		onStack[ref] = true
+	}
+	onStackNodes := map[*runtime.SchemaSpec]bool{}
+	if spec.RequestBody.Schema != nil {
+		onStackNodes[spec.RequestBody.Schema] = true
 	}
 	var firstTopErr error
 	var collect func(*runtime.SchemaSpec, string, bool, int) (bool, error)
@@ -158,20 +165,23 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 					continue
 				}
 				if canDescend && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
-					refName := ""
-					if rawProperty != nil {
-						refName = runtime.SchemaDefName(rawProperty.Ref)
+					refs := schemaRefNames(rawProperty, defs)
+					if (rawProperty != nil && onStackNodes[rawProperty]) || slices.ContainsFunc(refs, func(ref string) bool { return onStack[ref] }) {
+						skipField(name)
+						continue
 					}
-					if refName != "" {
-						if onStack[refName] {
-							skipField(name)
-							continue
-						}
-						onStack[refName] = true
+					if rawProperty != nil {
+						onStackNodes[rawProperty] = true
+					}
+					for _, ref := range refs {
+						onStack[ref] = true
 					}
 					childSkipped, err := collect(property, name+".", required && !property.Nullable, refDepth)
-					if refName != "" {
-						delete(onStack, refName)
+					if rawProperty != nil {
+						delete(onStackNodes, rawProperty)
+					}
+					for _, ref := range refs {
+						delete(onStack, ref)
 					}
 					if err != nil {
 						return false, err
@@ -190,7 +200,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 				addSetOnly(name)
 				continue
 			}
-			goType, err := jsonBodyFlagGoType(property, defs)
+			goType, err := jsonBodyFlagGoType(rawProperty, defs)
 			if prefix != "" && (key == "" || strings.ContainsAny(key, ".[]=")) {
 				addSetOnly(name)
 				continue
@@ -200,24 +210,27 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 					skipField(name)
 					continue
 				}
-				refName := ""
-				if rawProperty != nil {
-					refName = runtime.SchemaDefName(rawProperty.Ref)
-				}
+				refs := schemaRefNames(rawProperty, defs)
 				nextRefDepth := refDepth
-				if refName != "" {
+				if rawProperty != nil && runtime.SchemaDefName(rawProperty.Ref) != "" {
 					nextRefDepth++
 				}
-				if (refName != "" && onStack[refName]) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
+				if (rawProperty != nil && onStackNodes[rawProperty]) || slices.ContainsFunc(refs, func(ref string) bool { return onStack[ref] }) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
 					addSetOnly(name)
 					continue
 				}
-				if refName != "" {
-					onStack[refName] = true
+				if rawProperty != nil {
+					onStackNodes[rawProperty] = true
+				}
+				for _, ref := range refs {
+					onStack[ref] = true
 				}
 				_, cerr := collect(property, name+".", required && !property.Nullable, nextRefDepth)
-				if refName != "" {
-					delete(onStack, refName)
+				if rawProperty != nil {
+					delete(onStackNodes, rawProperty)
+				}
+				for _, ref := range refs {
+					delete(onStack, ref)
 				}
 				if cerr != nil {
 					return false, cerr
@@ -283,7 +296,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 				Help:       jsonBodyFlagHelp(name, property, required),
 				Required:   required,
 				Enum:       append([]string(nil), property.Enum...),
-				ItemEnum:   jsonBodyItemEnum(property, defs),
+				ItemEnum:   jsonBodyItemEnum(rawProperty, defs),
 				Format:     property.Format,
 			})
 		}
@@ -381,26 +394,98 @@ func ValidateJSONBodyFlagParams(spec runtime.CommandSpec) error {
 	return nil
 }
 
+func schemaRefNames(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	activeNodes := map[*runtime.SchemaSpec]bool{}
+	activeRefs := map[string]bool{}
+	_, _, _ = resolveJSONBodySchema(schema, defs, activeNodes, activeRefs)
+	return slices.Sorted(maps.Keys(activeRefs))
+}
+
+func resolveJSONBodySchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, activeNodes map[*runtime.SchemaSpec]bool, activeRefs map[string]bool) (*runtime.SchemaSpec, map[string]*runtime.SchemaSpec, error) {
+	cur := schema
+	for cur != nil {
+		if activeNodes[cur] {
+			return nil, defs, errRecursiveSchemaRef
+		}
+		activeNodes[cur] = true
+		if len(cur.Defs) > 0 && len(defs) == 0 {
+			defs = cur.Defs
+		}
+		if cur.Ref != "" {
+			name := runtime.SchemaDefName(cur.Ref)
+			if name == "" {
+				break
+			}
+			if activeRefs[name] {
+				return nil, defs, errRecursiveSchemaRef
+			}
+			target := defs[name]
+			if target == nil {
+				break
+			}
+			activeRefs[name] = true
+			cur = target
+			continue
+		}
+		if cur.Type == "" && len(cur.Properties) == 0 && len(cur.PatternProperties) == 0 && cur.Not == nil && cur.Items == nil && len(cur.AllOf) == 1 {
+			cur = cur.AllOf[0]
+			continue
+		}
+		break
+	}
+	return cur, defs, nil
+}
+
+func selectJSONBodyAnyOfBranch(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, allowStringNumberUnion bool) (*runtime.SchemaSpec, error) {
+	if schema.Type != "" || len(schema.AnyOf) != 2 || len(schema.OneOf) != 0 || len(schema.AllOf) != 0 {
+		return nil, nil
+	}
+	first, _, firstErr := resolveJSONBodySchema(schema.AnyOf[0], defs, map[*runtime.SchemaSpec]bool{}, map[string]bool{})
+	second, _, secondErr := resolveJSONBodySchema(schema.AnyOf[1], defs, map[*runtime.SchemaSpec]bool{}, map[string]bool{})
+	if secondErr == nil && second != nil && second.Type == "null" {
+		if firstErr != nil {
+			return nil, firstErr
+		}
+		if first != nil {
+			return schema.AnyOf[0], nil
+		}
+	}
+	if firstErr == nil && first != nil && first.Type == "null" {
+		if secondErr != nil {
+			return nil, secondErr
+		}
+		if second != nil {
+			return schema.AnyOf[1], nil
+		}
+	}
+	if allowStringNumberUnion && firstErr == nil && secondErr == nil && first != nil && second != nil {
+		if first.Type == "string" && second.Type == "integer" ||
+			second.Type == "string" && (first.Type == "integer" || first.Type == "number") {
+			return schema.AnyOf[0], nil
+		}
+	}
+	return nil, nil
+}
+
 func jsonBodyFlagGoType(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) (string, error) {
-	schema = runtime.ResolveSchema(schema, defs)
+	return jsonBodyFlagGoTypeWithVisited(schema, defs, map[*runtime.SchemaSpec]bool{}, map[string]bool{})
+}
+
+func jsonBodyFlagGoTypeWithVisited(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, activeNodes map[*runtime.SchemaSpec]bool, activeRefs map[string]bool) (string, error) {
+	var err error
+	schema, defs, err = resolveJSONBodySchema(schema, defs, activeNodes, activeRefs)
+	if err != nil {
+		return "", err
+	}
 	if schema == nil {
 		return "", fmt.Errorf("schema is required")
 	}
-	if schema.Type == "" && len(schema.AnyOf) == 2 && len(schema.OneOf) == 0 && len(schema.AllOf) == 0 {
-		first := runtime.ResolveSchema(schema.AnyOf[0], defs)
-		second := runtime.ResolveSchema(schema.AnyOf[1], defs)
-		if first != nil && second != nil {
-			if second.Type == "null" {
-				return jsonBodyFlagGoType(first, defs)
-			}
-			if first.Type == "null" {
-				return jsonBodyFlagGoType(second, defs)
-			}
-			if first.Type == "string" && second.Type == "integer" ||
-				second.Type == "string" && (first.Type == "integer" || first.Type == "number") {
-				return jsonBodyFlagGoType(first, defs)
-			}
-		}
+	branch, err := selectJSONBodyAnyOfBranch(schema, defs, true)
+	if err != nil {
+		return "", err
+	}
+	if branch != nil {
+		return jsonBodyFlagGoTypeWithVisited(branch, defs, activeNodes, activeRefs)
 	}
 	if err := rejectUnsupportedJSONBodySchema(schema, defs, false); err != nil {
 		return "", err
@@ -418,7 +503,7 @@ func jsonBodyFlagGoType(schema *runtime.SchemaSpec, defs map[string]*runtime.Sch
 		if schema.Items == nil {
 			return "", fmt.Errorf("array items are required")
 		}
-		itemType, err := jsonBodyFlagGoType(schema.Items, defs)
+		itemType, err := jsonBodyFlagGoTypeWithVisited(schema.Items, defs, activeNodes, activeRefs)
 		if err != nil {
 			return "", err
 		}
@@ -475,27 +560,39 @@ func jsonBodyFlagHelp(name string, schema *runtime.SchemaSpec, required bool) st
 	return fmt.Sprintf("%s (%s)", base, strings.Join(parts, ", "))
 }
 
-func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
-	schema = runtime.ResolveSchema(schema, defs)
-	if schema == nil {
-		return nil
-	}
-	if schema.Type == "" && len(schema.AnyOf) == 2 {
-		first := runtime.ResolveSchema(schema.AnyOf[0], defs)
-		second := runtime.ResolveSchema(schema.AnyOf[1], defs)
-		if first != nil && second != nil {
-			if second.Type == "null" {
-				schema = first
-			} else if first.Type == "null" {
-				schema = second
-			}
+func unwrapNullableJSONBodySchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) (*runtime.SchemaSpec, map[string]*runtime.SchemaSpec, bool) {
+	activeNodes := map[*runtime.SchemaSpec]bool{}
+	activeRefs := map[string]bool{}
+	cur := schema
+	for cur != nil {
+		var err error
+		cur, defs, err = resolveJSONBodySchema(cur, defs, activeNodes, activeRefs)
+		if err != nil {
+			return nil, defs, false
 		}
+		if cur == nil {
+			return nil, defs, true
+		}
+		branch, err := selectJSONBodyAnyOfBranch(cur, defs, false)
+		if err != nil {
+			return nil, defs, false
+		}
+		if branch != nil {
+			cur = branch
+			continue
+		}
+		break
 	}
-	if schema == nil || schema.Type != "array" || schema.Items == nil {
+	return cur, defs, true
+}
+
+func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	resolved, defs, ok := unwrapNullableJSONBodySchema(schema, defs)
+	if !ok || resolved == nil || resolved.Type != "array" || resolved.Items == nil {
 		return nil
 	}
-	items := runtime.ResolveSchema(schema.Items, defs)
-	if items == nil {
+	items, _, err := resolveJSONBodySchema(resolved.Items, defs, map[*runtime.SchemaSpec]bool{}, map[string]bool{})
+	if err != nil || items == nil {
 		return nil
 	}
 	return append([]string(nil), items.Enum...)
