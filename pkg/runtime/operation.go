@@ -270,13 +270,17 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 		}
 		switch p.In {
 		case InPath:
-			if present {
-				value, err := pathParamValue(p, v)
-				if err != nil {
-					return "", nil, ClientOptions{}, err
+			if !present {
+				if p.Required {
+					return "", nil, ClientOptions{}, invalidPathParamFault(p)
 				}
-				path = strings.Replace(path, "{"+p.Name+"}", value, 1)
+				continue
 			}
+			value, err := pathParamValue(p, v)
+			if err != nil {
+				return "", nil, ClientOptions{}, err
+			}
+			path = strings.Replace(path, "{"+p.Name+"}", value, 1)
 		case InHeader:
 			hdrs[p.Name] = operationStringValue(v)
 		case InCookie:
@@ -387,10 +391,13 @@ func pathParamValue(p ParamSpec, v any) (string, error) {
 	}
 	items := pathParamItems(v)
 	if len(items) == 0 {
-		return "", fmt.Errorf("path parameter %q requires a nonempty value", p.Name)
+		return "", invalidPathParamFault(p)
 	}
 	escaped := make([]string, len(items))
 	for i, item := range items {
+		if item == "" || item == "." || item == ".." {
+			return "", invalidPathParamFault(p)
+		}
 		escaped[i] = url.PathEscape(item)
 	}
 	switch p.Style {
@@ -418,6 +425,16 @@ func pathParamItems(v any) []string {
 	default:
 		return []string{operationStringValue(v)}
 	}
+}
+
+func invalidPathParamFault(p ParamSpec) error {
+	target := "path parameter"
+	if p.Flag != "" {
+		target = "--" + p.Flag
+	} else if p.Name != "" {
+		target = p.Name
+	}
+	return NewUsageFault(nil, fmt.Sprintf("%s must not be empty or use . or .. path segments", target), "")
 }
 
 func cookieEscape(v string) string {
