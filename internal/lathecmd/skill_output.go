@@ -132,5 +132,9 @@ func skillOutputDir(root string, cliName string) (string, error) {
 	if clean == "." || !filepath.IsLocal(clean) {
 		return "", fmt.Errorf("invalid skill root %q", root)
 	}
-	return filepath.Join(clean, commandname.SkillDirName(cliName)), nil
+	dir := filepath.Join(clean, commandname.SkillDirName(cliName))
+	if err := render.ValidateSkillOutputPath(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
