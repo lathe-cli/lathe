@@ -57,6 +57,12 @@ type NoAuth struct{}
 
 func (NoAuth) Apply(*http.Request) error { return nil }
 
+func anonymousOnly(h *SecurityHint) bool {
+	return h != nil && h.Public && !slices.ContainsFunc(h.Requirements, func(requirement SecurityRequirement) bool {
+		return len(requirement.Schemes) != 0
+	})
+}
+
 func securitySatisfied(h *SecurityHint, auth Authenticator, path string, headers map[string]string) bool {
 	if h == nil || h.Public || len(h.Requirements) == 0 || auth == nil {
 		return true

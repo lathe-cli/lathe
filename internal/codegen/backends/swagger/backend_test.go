@@ -155,17 +155,20 @@ func TestParse_SecuritySemantics(t *testing.T) {
 		operationSecurity string
 		wantUnspecified   bool
 		wantPublic        bool
+		wantCount         int
 		wantScopes        []string
 	}{
 		// A document that never mentions security has not declared its
 		// operations public; it has said nothing. Only an empty requirement
 		// list is an explicit "no auth needed".
 		{name: "absent is unspecified", wantUnspecified: true},
-		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}},
+		{name: "document inherited", documentSecurity: `,"security":[{"oauth":["read"]}]`, wantScopes: []string{"read"}, wantCount: 1},
 		{name: "document empty is public", documentSecurity: `,"security":[]`, wantPublic: true},
 		{name: "operation empty is public", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[]`, wantPublic: true},
-		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
-		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}},
+		{name: "anonymous only", operationSecurity: `,"security":[{}]`, wantPublic: true, wantCount: 1},
+		{name: "anonymous or named", operationSecurity: `,"security":[{},{"oauth":["read"]}]`, wantPublic: true, wantScopes: []string{"read"}, wantCount: 2},
+		{name: "operation overrides document", documentSecurity: `,"security":[{"oauth":["read"]}]`, operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}, wantCount: 1},
+		{name: "operation declared without document", operationSecurity: `,"security":[{"oauth":["write"]}]`, wantScopes: []string{"write"}, wantCount: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,6 +180,7 @@ func TestParse_SecuritySemantics(t *testing.T) {
 				return
 			}
 			testutil.Require(t, security != nil && security.Public == tc.wantPublic && reflect.DeepEqual(security.Scopes, tc.wantScopes), "security = %#v, want public=%t scopes=%v", security, tc.wantPublic, tc.wantScopes)
+			testutil.Require(t, len(security.Requirements) == tc.wantCount, "security requirement count = %d, want %d", len(security.Requirements), tc.wantCount)
 		})
 	}
 }

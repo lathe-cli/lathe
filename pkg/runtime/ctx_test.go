@@ -149,7 +149,11 @@ func TestHostOptionsPreservesOptionalAuthPolicy(t *testing.T) {
 				root := newExecutionRoot("raw")
 				root.PersistentFlags().Bool("insecure", true, "")
 				testutil.NoError(t, root.PersistentFlags().Set("hostname", srv.URL))
-				host, opts, err := hostOptions(root, "", true, optional)
+				policy := hostAuthRequired
+				if optional {
+					policy = hostAuthOptional
+				}
+				host, opts, err := hostOptions(root, "", true, policy)
 				testutil.Require(t, err == nil == optional, "optional=%t, error=%v", optional, err)
 				testutil.Require(t, host.Hostname == srv.URL && host.Source == HostSourceFlag, "host=%+v", host)
 				testutil.Require(t, opts.Insecure == (optional && tc.wantInsecure), "insecure=%t", opts.Insecure)

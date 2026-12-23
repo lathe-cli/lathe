@@ -134,7 +134,9 @@ func TestDryRun_ParameterSerializationMatchesWire(t *testing.T) {
 
 	spec := CommandSpec{
 		Group: "Users", Use: "list", Method: "GET", PathTpl: "/users",
-		Security: &SecurityHint{Public: true},
+		Security: &SecurityHint{Public: true, Requirements: []SecurityRequirement{
+			{}, {Schemes: []SecurityScheme{{Type: "apiKey", In: "header", Param: "Cookie"}}},
+		}},
 		Params: []ParamSpec{
 			{Name: "roles", Flag: "roles", In: InQuery, GoType: "[]string", Style: "spaceDelimited"},
 			{Name: "q", Flag: "q", In: InQuery, GoType: "string", AllowReserved: true},
@@ -191,7 +193,9 @@ func TestDryRun_RedactsAuthCookieSharingPublicName(t *testing.T) {
 
 	spec := CommandSpec{
 		Group: "Users", Use: "list", Method: "GET", PathTpl: "/users",
-		Security: &SecurityHint{Public: true},
+		Security: &SecurityHint{Public: true, Requirements: []SecurityRequirement{
+			{}, {Schemes: []SecurityScheme{{Type: "apiKey", In: "header", Param: "Cookie"}}},
+		}},
 		Params: []ParamSpec{
 			{Name: "tenant", Flag: "tenant", In: InCookie, GoType: "string"},
 			{Name: "csrf_token", Flag: "csrf-token", In: InCookie, GoType: "string"},
