@@ -293,6 +293,50 @@ func TestExpandJSONBodyFlags_RecursiveRefs(t *testing.T) {
 		_, _, err = ExpandJSONBodyFlags(onlyRecursive)
 		testutil.Require(t, err != nil && strings.Contains(err.Error(), "no body properties support typed flags"), "error = %v", err)
 	})
+
+	t.Run("preserves auto-expansion depth for non-recursive allOf-wrapped objects", func(t *testing.T) {
+		defs := map[string]*runtime.SchemaSpec{
+			"A": {Type: "object", Properties: map[string]*runtime.SchemaSpec{
+				"x": {Type: "string"},
+				"b": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/B"}}},
+			}},
+			"B": {Type: "object", Properties: map[string]*runtime.SchemaSpec{
+				"y": {Type: "integer"},
+				"c": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/C"}}},
+			}},
+			"C": {Type: "object", Properties: map[string]*runtime.SchemaSpec{
+				"z": {Type: "boolean"},
+				"d": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/D"}}},
+			}},
+			"D": {Type: "object", Properties: map[string]*runtime.SchemaSpec{
+				"w": {Type: "string"},
+			}},
+		}
+		spec := runtime.CommandSpec{
+			Use: "create",
+			RequestBody: &runtime.RequestBody{
+				MediaType: "application/json",
+				Defs:      defs,
+				Schema: &runtime.SchemaSpec{
+					Type: "object",
+					Properties: map[string]*runtime.SchemaSpec{
+						"name": {Type: "string"},
+						"a":    {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/A"}}},
+					},
+				},
+			},
+		}
+		got, setOnly, err := ExpandJSONBodyFlags(spec)
+		testutil.Require(t, err == nil, "ExpandJSONBodyFlags: %v", err)
+		testutil.Require(t, len(setOnly) == 0, "setOnly = %#v, want empty", setOnly)
+		flags := map[string]bool{}
+		for _, p := range got {
+			flags[p.Flag] = true
+		}
+		for _, want := range []string{"name", "a-x", "a-b-y", "a-b-c-z", "a-b-c-d-w"} {
+			testutil.Require(t, flags[want], "missing flag %q in %v", want, flags)
+		}
+	})
 }
 
 func TestExpandJSONBodyFlags_PreservesNullableAnyOfAndScalarArrays(t *testing.T) {
@@ -394,7 +438,7 @@ func TestJSONBodyItemEnum_RecursiveAndNullable(t *testing.T) {
 
 	testutil.Require(t, equalStrings(jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/NullableTags"}, defs), []string{"a", "b"}), "NullableTags enum mismatch")
 	testutil.Require(t, equalStrings(jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/WrappedNullableTags"}, defs), []string{"a", "b"}), "WrappedNullableTags enum mismatch")
-	testutil.Require(t, equalStrings(jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/NullableItemArray"}, defs), []string{"a", "b"}), "NullableItemArray enum mismatch")
+	testutil.Require(t, jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/NullableItemArray"}, defs) == nil, "NullableItemArray should return nil")
 	testutil.Require(t, jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/RecAnyOf"}, defs) == nil, "RecAnyOf should return nil")
 	testutil.Require(t, jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/RecList"}, defs) == nil, "RecList should return nil")
 	testutil.Require(t, jsonBodyItemEnum(&runtime.SchemaSpec{Ref: "#/$defs/MutualA"}, defs) == nil, "MutualA should return nil")

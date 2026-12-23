@@ -212,7 +212,7 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 				}
 				refs := schemaRefNames(rawProperty, defs)
 				nextRefDepth := refDepth
-				if len(refs) > 0 {
+				if rawProperty != nil && runtime.SchemaDefName(rawProperty.Ref) != "" {
 					nextRefDepth++
 				}
 				if (rawProperty != nil && onStackNodes[rawProperty]) || slices.ContainsFunc(refs, func(ref string) bool { return onStack[ref] }) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
@@ -591,8 +591,8 @@ func jsonBodyItemEnum(schema *runtime.SchemaSpec, defs map[string]*runtime.Schem
 	if !ok || resolved == nil || resolved.Type != "array" || resolved.Items == nil {
 		return nil
 	}
-	items, _, ok := unwrapNullableJSONBodySchema(resolved.Items, defs)
-	if !ok || items == nil {
+	items, _, err := resolveJSONBodySchema(resolved.Items, defs, map[*runtime.SchemaSpec]bool{}, map[string]bool{})
+	if err != nil || items == nil {
 		return nil
 	}
 	return append([]string(nil), items.Enum...)
