@@ -248,6 +248,51 @@ func TestExpandJSONBodyFlags_RecursiveRefs(t *testing.T) {
 		_, _, err = ExpandJSONBodyFlagsWithPaths(spec, []string{"filter.mutualA"})
 		testutil.Require(t, err != nil && strings.Contains(err.Error(), "matched no supported body properties"), "error = %v", err)
 	})
+
+	t.Run("stops auto-expansion on allOf-wrapped recursive object refs", func(t *testing.T) {
+		defs := map[string]*runtime.SchemaSpec{
+			"SelfNode": {
+				Type: "object",
+				Properties: map[string]*runtime.SchemaSpec{
+					"child": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/SelfNode"}}},
+				},
+			},
+		}
+		spec := runtime.CommandSpec{
+			Use: "create",
+			RequestBody: &runtime.RequestBody{
+				MediaType: "application/json",
+				Defs:      defs,
+				Schema: &runtime.SchemaSpec{
+					Type: "object",
+					Properties: map[string]*runtime.SchemaSpec{
+						"name": {Type: "string"},
+						"node": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/SelfNode"}}},
+					},
+				},
+			},
+		}
+		got, setOnly, err := ExpandJSONBodyFlags(spec)
+		testutil.Require(t, err == nil, "ExpandJSONBodyFlags: %v", err)
+		testutil.Require(t, len(got) == 1 && got[0].Name == "name", "params = %#v", got)
+		testutil.Require(t, equalStrings(setOnly, []string{"node.child"}), "setOnly = %#v", setOnly)
+
+		onlyRecursive := runtime.CommandSpec{
+			Use: "create",
+			RequestBody: &runtime.RequestBody{
+				MediaType: "application/json",
+				Defs:      defs,
+				Schema: &runtime.SchemaSpec{
+					Type: "object",
+					Properties: map[string]*runtime.SchemaSpec{
+						"node": {AllOf: []*runtime.SchemaSpec{{Ref: "#/$defs/SelfNode"}}},
+					},
+				},
+			},
+		}
+		_, _, err = ExpandJSONBodyFlags(onlyRecursive)
+		testutil.Require(t, err != nil && strings.Contains(err.Error(), "no body properties support typed flags"), "error = %v", err)
+	})
 }
 
 func TestExpandJSONBodyFlags_PreservesNullableAnyOfAndScalarArrays(t *testing.T) {

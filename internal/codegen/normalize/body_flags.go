@@ -135,8 +135,12 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 	seenFlags := map[string]string{}
 	matchedPatterns := make(map[string]bool, len(allowedPaths))
 	onStack := map[string]bool{}
-	if rootRef := runtime.SchemaDefName(spec.RequestBody.Schema.Ref); rootRef != "" {
-		onStack[rootRef] = true
+	for _, ref := range schemaRefNames(spec.RequestBody.Schema, defs) {
+		onStack[ref] = true
+	}
+	onStackNodes := map[*runtime.SchemaSpec]bool{}
+	if spec.RequestBody.Schema != nil {
+		onStackNodes[spec.RequestBody.Schema] = true
 	}
 	var firstTopErr error
 	var collect func(*runtime.SchemaSpec, string, bool, int) (bool, error)
@@ -161,20 +165,23 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 					continue
 				}
 				if canDescend && property != nil && property.Type != "array" && len(property.Properties) > 0 && key != "" && !strings.ContainsAny(key, ".[]=") {
-					refName := ""
-					if rawProperty != nil {
-						refName = runtime.SchemaDefName(rawProperty.Ref)
+					refs := schemaRefNames(rawProperty, defs)
+					if (rawProperty != nil && onStackNodes[rawProperty]) || slices.ContainsFunc(refs, func(ref string) bool { return onStack[ref] }) {
+						skipField(name)
+						continue
 					}
-					if refName != "" {
-						if onStack[refName] {
-							skipField(name)
-							continue
-						}
-						onStack[refName] = true
+					if rawProperty != nil {
+						onStackNodes[rawProperty] = true
+					}
+					for _, ref := range refs {
+						onStack[ref] = true
 					}
 					childSkipped, err := collect(property, name+".", required && !property.Nullable, refDepth)
-					if refName != "" {
-						delete(onStack, refName)
+					if rawProperty != nil {
+						delete(onStackNodes, rawProperty)
+					}
+					for _, ref := range refs {
+						delete(onStack, ref)
 					}
 					if err != nil {
 						return false, err
@@ -203,24 +210,27 @@ func expandJSONBodyFlags(spec runtime.CommandSpec, allowedPaths []string, subset
 					skipField(name)
 					continue
 				}
-				refName := ""
-				if rawProperty != nil {
-					refName = runtime.SchemaDefName(rawProperty.Ref)
-				}
+				refs := schemaRefNames(rawProperty, defs)
 				nextRefDepth := refDepth
-				if refName != "" {
+				if len(refs) > 0 {
 					nextRefDepth++
 				}
-				if (refName != "" && onStack[refName]) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
+				if (rawProperty != nil && onStackNodes[rawProperty]) || slices.ContainsFunc(refs, func(ref string) bool { return onStack[ref] }) || nextRefDepth > maxAutoBodyFlagRefDepth || len(property.Properties) > maxAutoBodyFlagObjectProps || nestedFlags >= maxAutoBodyFlags {
 					addSetOnly(name)
 					continue
 				}
-				if refName != "" {
-					onStack[refName] = true
+				if rawProperty != nil {
+					onStackNodes[rawProperty] = true
+				}
+				for _, ref := range refs {
+					onStack[ref] = true
 				}
 				_, cerr := collect(property, name+".", required && !property.Nullable, nextRefDepth)
-				if refName != "" {
-					delete(onStack, refName)
+				if rawProperty != nil {
+					delete(onStackNodes, rawProperty)
+				}
+				for _, ref := range refs {
+					delete(onStack, ref)
 				}
 				if cerr != nil {
 					return false, cerr
@@ -382,6 +392,13 @@ func ValidateJSONBodyFlagParams(spec runtime.CommandSpec) error {
 		}
 	}
 	return nil
+}
+
+func schemaRefNames(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec) []string {
+	activeNodes := map[*runtime.SchemaSpec]bool{}
+	activeRefs := map[string]bool{}
+	_, _, _ = resolveJSONBodySchema(schema, defs, activeNodes, activeRefs)
+	return slices.Sorted(maps.Keys(activeRefs))
 }
 
 func resolveJSONBodySchema(schema *runtime.SchemaSpec, defs map[string]*runtime.SchemaSpec, activeNodes map[*runtime.SchemaSpec]bool, activeRefs map[string]bool) (*runtime.SchemaSpec, map[string]*runtime.SchemaSpec, error) {
