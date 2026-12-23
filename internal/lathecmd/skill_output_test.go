@@ -262,6 +262,120 @@ func TestSkillOutputDirRejectsUnsafeRoots(t *testing.T) {
 	}
 }
 
+func TestSkillOutputDirRejectsSymlinks(t *testing.T) {
+	t.Run("root symlink", func(t *testing.T) {
+		outside := t.TempDir()
+		t.Chdir(t.TempDir())
+		testutil.NoError(t, os.Symlink(outside, "skills"))
+		_, err := skillOutputDir("skills", "acmectl")
+		testutil.Require(t, err != nil, "expected symlinked skill root to be rejected")
+	})
+
+	t.Run("nested parent symlink", func(t *testing.T) {
+		outside := t.TempDir()
+		t.Chdir(t.TempDir())
+		testutil.NoError(t, os.MkdirAll("custom", 0o755))
+		testutil.NoError(t, os.Symlink(outside, filepath.Join("custom", "skills")))
+		_, err := skillOutputDir(filepath.Join("custom", "skills"), "acmectl")
+		testutil.Require(t, err != nil, "expected nested symlinked skill root to be rejected")
+	})
+
+	t.Run("target directory symlink", func(t *testing.T) {
+		outside := t.TempDir()
+		t.Chdir(t.TempDir())
+		testutil.NoError(t, os.MkdirAll("skills", 0o755))
+		testutil.NoError(t, os.Symlink(outside, filepath.Join("skills", "acmectl")))
+		_, err := skillOutputDir("skills", "acmectl")
+		testutil.Require(t, err != nil, "expected symlinked skill target directory to be rejected")
+	})
+}
+
+func TestRunCodegen_RejectsSkillOutputSymlinks(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		skillRoot string
+		setup     func(t *testing.T, outside string) (canary string, wantEntries int)
+	}{
+		{
+			name:      "skills symlink missing child",
+			skillRoot: "skills",
+			setup: func(t *testing.T, outside string) (string, int) {
+				testutil.NoError(t, os.Symlink(outside, "skills"))
+				return "", 0
+			},
+		},
+		{
+			name:      "skills symlink existing owned child",
+			skillRoot: "skills",
+			setup: func(t *testing.T, outside string) (string, int) {
+				child := filepath.Join(outside, "acmectl")
+				testutil.NoError(t, os.MkdirAll(child, 0o755))
+				testutil.NoError(t, os.WriteFile(filepath.Join(child, ".lathe-skill"), []byte("owned\n"), 0o644))
+				canary := filepath.Join(child, "canary.txt")
+				testutil.NoError(t, os.WriteFile(canary, []byte("keep"), 0o644))
+				testutil.NoError(t, os.Symlink(outside, "skills"))
+				return canary, 1
+			},
+		},
+		{
+			name:      "custom nested skills symlink",
+			skillRoot: filepath.Join("custom", "skills"),
+			setup: func(t *testing.T, outside string) (string, int) {
+				testutil.NoError(t, os.Symlink(outside, "custom"))
+				return "", 0
+			},
+		},
+		{
+			name:      "target directory symlink",
+			skillRoot: "skills",
+			setup: func(t *testing.T, outside string) (string, int) {
+				testutil.NoError(t, os.MkdirAll("skills", 0o755))
+				testutil.NoError(t, os.WriteFile(filepath.Join(outside, ".lathe-skill"), []byte("owned\n"), 0o644))
+				canary := filepath.Join(outside, "canary.txt")
+				testutil.NoError(t, os.WriteFile(canary, []byte("keep"), 0o644))
+				testutil.NoError(t, os.Symlink(outside, filepath.Join("skills", "acmectl")))
+				return canary, 2
+			},
+		},
+		{
+			name:      "owner marker symlink",
+			skillRoot: "skills",
+			setup: func(t *testing.T, outside string) (string, int) {
+				target := filepath.Join("skills", "acmectl")
+				testutil.NoError(t, os.MkdirAll(target, 0o755))
+				marker := filepath.Join(outside, "marker.txt")
+				testutil.NoError(t, os.WriteFile(marker, []byte("external"), 0o644))
+				testutil.NoError(t, os.Symlink(marker, filepath.Join(target, ".lathe-skill")))
+				canary := filepath.Join(target, "local-canary.txt")
+				testutil.NoError(t, os.WriteFile(canary, []byte("keep"), 0o644))
+				return canary, 1
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			outside := t.TempDir()
+			t.Chdir(t.TempDir())
+			seedCodegenProject(t, true)
+			canary, wantEntries := tc.setup(t, outside)
+
+			err := RunCodegen([]string{"-sources", "specs/sources.yaml", "-cache", ".cache", "-skill-root", tc.skillRoot}, &bytes.Buffer{})
+			testutil.Require(t, err != nil, "expected codegen to reject %s", tc.name)
+
+			entries, readErr := os.ReadDir(outside)
+			testutil.NoError(t, readErr)
+			testutil.Require(t, len(entries) == wantEntries, "outside directory modified: got %d entries, want %d", len(entries), wantEntries)
+			if canary != "" {
+				data, readErr := os.ReadFile(canary)
+				testutil.NoError(t, readErr)
+				testutil.Require(t, string(data) == "keep", "canary changed: %q", string(data))
+			}
+			if _, statErr := os.Stat("internal/generated"); !os.IsNotExist(statErr) {
+				t.Fatalf("codegen wrote generated Go files before rejecting symlink: %v", statErr)
+			}
+		})
+	}
+}
+
 func TestCodegenRejectsUnknownManifestFields(t *testing.T) {
 	for _, input := range []string{
 		"cli: {name: demo}\nunknown: true\n",

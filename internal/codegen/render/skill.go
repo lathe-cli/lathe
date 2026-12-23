@@ -64,13 +64,10 @@ func renderSkillDirectory(root string, manifest *config.Manifest, modules []Skil
 }
 
 func prepareSkillDirectory(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude) (map[string]skillFile, int, error) {
-	clean := filepath.Clean(root)
-	if root == "" || clean == "." || clean == string(filepath.Separator) {
-		return nil, 0, fmt.Errorf("invalid skill output directory %q", root)
-	}
-	if err := verifySkillDirectoryOwned(clean); err != nil {
+	if err := verifySkillDirectoryOwned(root); err != nil {
 		return nil, 0, err
 	}
+	clean := filepath.Clean(root)
 	include, err := normalizeSkillInclude(include)
 	if err != nil {
 		return nil, 0, err
@@ -119,11 +116,18 @@ func newSkillFile(body string) skillFile {
 }
 
 func writeSkillDirectory(root string, files map[string]skillFile) error {
-	parent := filepath.Dir(root)
+	if err := verifySkillDirectoryOwned(root); err != nil {
+		return err
+	}
+	clean := filepath.Clean(root)
+	parent := filepath.Dir(clean)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(parent, "."+filepath.Base(root)+".tmp-")
+	if err := verifySkillDirectoryOwned(clean); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(parent, "."+filepath.Base(clean)+".tmp-")
 	if err != nil {
 		return err
 	}
@@ -147,10 +151,13 @@ func writeSkillDirectory(root string, files map[string]skillFile) error {
 			return err
 		}
 	}
-	if err := os.RemoveAll(root); err != nil {
+	if err := verifySkillDirectoryOwned(clean); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, root); err != nil {
+	if err := os.RemoveAll(clean); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, clean); err != nil {
 		return err
 	}
 	removeTmp = false
@@ -165,22 +172,95 @@ func normalizeSkillMarkdown(body []byte) []byte {
 	return []byte(strings.TrimRight(strings.Join(lines, "\n"), "\n") + "\n")
 }
 
+func validateLocalSkillOutputPath(path string) error {
+	clean := filepath.Clean(path)
+	if path == "" || clean == "." || !filepath.IsLocal(clean) {
+		return fmt.Errorf("skill output must stay inside the project: %s", path)
+	}
+	return validateNoSymlinks(".", clean, "skill output")
+}
+
+func ValidateSkillOutputPath(path string) error {
+	if path == "" {
+		return fmt.Errorf("invalid skill output directory %q", path)
+	}
+	clean := filepath.Clean(path)
+	vol := filepath.VolumeName(clean)
+	if clean == "." || clean == string(filepath.Separator) || (vol != "" && (clean == vol || clean == vol+string(filepath.Separator))) {
+		return fmt.Errorf("invalid skill output directory %q", path)
+	}
+	if !filepath.IsAbs(clean) {
+		if !filepath.IsLocal(clean) {
+			return fmt.Errorf("skill output must stay inside the project: %s", path)
+		}
+		return validateNoSymlinks(".", clean, "skill output")
+	}
+	base, rel := skillAbsoluteWalkBase(clean)
+	if rel == "" {
+		return fmt.Errorf("invalid skill output directory %q", path)
+	}
+	return validateNoSymlinks(base, rel, "skill output")
+}
+
+func skillAbsoluteWalkBase(clean string) (string, string) {
+	if cwd, err := os.Getwd(); err == nil {
+		cwdClean := filepath.Clean(cwd)
+		if rel, ok := strictLocalRel(cwdClean, clean); ok {
+			return cwdClean, rel
+		}
+	}
+	if tmp := filepath.Clean(os.TempDir()); tmp != "" && filepath.IsAbs(tmp) {
+		if rel, ok := strictLocalRel(tmp, clean); ok {
+			return tmp, rel
+		}
+	}
+	root := filepath.VolumeName(clean) + string(filepath.Separator)
+	rel, err := filepath.Rel(root, clean)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", ""
+	}
+	return root, rel
+}
+
+func strictLocalRel(base, target string) (string, bool) {
+	rel, err := filepath.Rel(base, target)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
 func verifySkillDirectoryOwned(root string) error {
-	info, err := os.Stat(root)
+	if err := ValidateSkillOutputPath(root); err != nil {
+		return err
+	}
+	clean := filepath.Clean(root)
+	info, err := os.Lstat(clean)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
 	}
-	if !info.IsDir() {
-		return fmt.Errorf("skill output path %q exists and is not a directory", root)
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("skill output contains a symlink: %s", clean)
 	}
-	if _, err := os.Stat(filepath.Join(root, skillOwnerFile)); err != nil {
+	if !info.IsDir() {
+		return fmt.Errorf("skill output path %q exists and is not a directory", clean)
+	}
+	ownerPath := filepath.Join(clean, skillOwnerFile)
+	ownerInfo, err := os.Lstat(ownerPath)
+	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("refusing to remove existing non-lathe skill directory %q", root)
+			return fmt.Errorf("refusing to remove existing non-lathe skill directory %q", clean)
 		}
 		return err
+	}
+	if ownerInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("skill output contains a symlink: %s", ownerPath)
+	}
+	if !ownerInfo.Mode().IsRegular() {
+		return fmt.Errorf("skill owner file %q is not a regular file", ownerPath)
 	}
 	return nil
 }

@@ -116,6 +116,9 @@ func skipBundleEntry(entry os.DirEntry) (bool, error) {
 }
 
 func RenderSkillBundlePackage(skillDir, cliName string) error {
+	if err := ValidateSkillOutputPath(skillDir); err != nil {
+		return err
+	}
 	files := map[string]skillFile{}
 	if err := filepath.WalkDir(skillDir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -235,12 +238,15 @@ func (o *Output) Skill(root string, manifest *config.Manifest, modules []SkillMo
 		o.remove = append(o.remove, SkillBundleDir)
 		return nil
 	}
+	if err := validateLocalSkillOutputPath(root); err != nil {
+		return err
+	}
 	files, count, err := prepareSkillDirectory(root, manifest, modules, include)
 	if err != nil {
 		return err
 	}
-	o.skillRoot, o.skillFiles = root, files
-	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d modules", filepath.Clean(root), count))
+	o.skillRoot, o.skillFiles = filepath.Clean(root), files
+	o.reports = append(o.reports, fmt.Sprintf("wrote %s: %d modules", o.skillRoot, count))
 	if !bundle {
 		o.remove = append(o.remove, SkillBundleDir)
 		return nil
@@ -289,18 +295,33 @@ func validateGeneratedPath(path string) error {
 	if !filepath.IsLocal(clean) {
 		return fmt.Errorf("generated output must stay inside the project: %s", path)
 	}
-	current := "."
-	for _, component := range strings.Split(clean, string(filepath.Separator)) {
+	return validateNoSymlinks(".", clean, "generated output")
+}
+
+func validateNoSymlinks(base, rel, label string) error {
+	cleanRel := filepath.Clean(rel)
+	if !filepath.IsLocal(cleanRel) {
+		return fmt.Errorf("%s must stay inside the project: %s", label, rel)
+	}
+	if cleanRel == "." {
+		return nil
+	}
+	current := base
+	components := strings.Split(cleanRel, string(filepath.Separator))
+	for i, component := range components {
 		current = filepath.Join(current, component)
 		info, err := os.Lstat(current)
 		if os.IsNotExist(err) {
-			continue
+			return nil
 		}
 		if err != nil {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("generated output contains a symlink: %s", current)
+			return fmt.Errorf("%s contains a symlink: %s", label, current)
+		}
+		if i < len(components)-1 && !info.IsDir() {
+			return fmt.Errorf("%s parent is not a directory: %s", label, current)
 		}
 	}
 	return nil
@@ -368,6 +389,9 @@ func loadLegacyBundlePolicy(bundleRoot, skillRoot string) (legacyBundlePolicy, e
 		candidates = append(candidates, defaultSkillRoot)
 	}
 	for _, candidate := range candidates {
+		if err := ValidateSkillOutputPath(candidate); err != nil {
+			return legacyBundlePolicy{}, nil
+		}
 		info, err := os.Lstat(candidate)
 		if os.IsNotExist(err) {
 			continue
@@ -546,6 +570,14 @@ func removeOwnedPackage(root string) error {
 func (o *Output) Write() error {
 	if err := validateGeneratedTree(); err != nil {
 		return err
+	}
+	if o.skillRoot != "" {
+		if err := validateLocalSkillOutputPath(o.skillRoot); err != nil {
+			return err
+		}
+		if err := verifySkillDirectoryOwned(o.skillRoot); err != nil {
+			return err
+		}
 	}
 	legacySkillRoot := o.skillRoot
 	if legacySkillRoot == "" {
