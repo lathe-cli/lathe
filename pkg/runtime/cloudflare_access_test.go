@@ -33,7 +33,7 @@ func accessOptions(t *testing.T, ctx context.Context, hostname string, transport
 }
 
 func TestAccessOriginAndTLSRestrictions(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	for _, hostname := range []string{"http://api.example", "https://u:p@api.example", "api.example/path", "api.example///", "api.example:", "-api.example", "api..example", "api.example?x=y", "api.example#frag", "api.example:0", "api.example:65536", "api.example:abc", "api.$example"} {
 		if _, err := HostClientOptions(t.Context(), hostname, config.HostEntry{CloudflareAccess: true}, false); err == nil {
 			t.Errorf("accepted %q", hostname)
@@ -70,7 +70,7 @@ func TestAccessOriginAndTLSRestrictions(t *testing.T) {
 }
 
 func TestAccessRuntimePaths(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	var paths []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
@@ -142,7 +142,7 @@ func TestAccessRuntimePaths(t *testing.T) {
 }
 
 func TestAccessDryRunNoExecAndErrorRedaction(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	ctx := WithAccessSession(t.Context())
 	opts := accessOptions(t, ctx, "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 403, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"message":%q}`, r.Header.Get("cf-access-token"))))}, nil
@@ -163,7 +163,7 @@ func TestAccessDryRunNoExecAndErrorRedaction(t *testing.T) {
 }
 
 func TestAccessRejectedTokenDoesNotReplayOrRefreshAPIAuth(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	var sent, refreshes int
 	opts := accessOptions(t, WithAccessSession(t.Context()), "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		sent++
@@ -181,7 +181,7 @@ func TestAccessRejectedTokenDoesNotReplayOrRefreshAPIAuth(t *testing.T) {
 }
 
 func TestAccessPreservesRetryTimeoutAndDebug(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	ctx := WithAccessSession(t.Context())
 	var sent int
 	opts := accessOptions(t, ctx, "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -225,7 +225,7 @@ func TestAccessHostWorkflowAndRefresh(t *testing.T) {
 		accessHostWorkflowChild(t)
 		return
 	}
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	var refreshes int
 	var paths []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

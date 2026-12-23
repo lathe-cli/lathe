@@ -27,6 +27,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func TestMain(m *testing.M) {
+	testutil.MainWithFakeCloudflared(m)
+}
+
 func TestCloudflareAccessLoginPreservesAndDisables(t *testing.T) {
 	var mu sync.Mutex
 	var credentials []string
@@ -201,11 +205,7 @@ func TestCloudflareAccessLoginTimeoutPreservesHosts(t *testing.T) {
 	}))
 	defer srv.Close()
 	fixture := newAccessLoginFixture(t, srv, accessTestToken(t))
-	for _, setting := range fixture.env {
-		if path, ok := strings.CutPrefix(setting, "PATH="); ok {
-			testutil.NoError(t, os.WriteFile(filepath.Join(filepath.SplitList(path)[0], "cloudflared"), []byte("#!/bin/sh\nexec /bin/sleep 60\n"), 0o700))
-		}
-	}
+	fixture.env = append(fixture.env, "ACCESS_TEST_MODE=timeout")
 	config.Bind(accessLoginManifest())
 	t.Setenv("DEMO_CONFIG_DIR", fixture.dir)
 	hosts, err := config.LoadHosts()
@@ -287,11 +287,11 @@ func newAccessLoginFixture(t *testing.T, srv *httptest.Server, token string) *ac
 	certPath := filepath.Join(t.TempDir(), "root.pem")
 	testutil.NoError(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600))
 	calls := filepath.Join(t.TempDir(), "calls")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$LATHE_AUTH_ACCESS_CALLS\"\nprintf '%s\\n' \"$LATHE_AUTH_ACCESS_TOKEN\"\n"
-	testutil.NoError(t, os.WriteFile(filepath.Join(bin, "cloudflared"), []byte(script), 0o700))
+	testutil.InstallFakeCloudflared(t, bin)
 	return &accessLoginFixture{t: t, host: srv.URL, dir: dir, token: token, calls: calls, env: []string{
 		"LATHE_AUTH_ACCESS_HELPER=1", "LATHE_AUTH_ACCESS_HOST=" + srv.URL, "DEMO_CONFIG_DIR=" + dir,
-		"LATHE_AUTH_ACCESS_TOKEN=" + token, "LATHE_AUTH_ACCESS_CALLS=" + calls,
+		"ACCESS_TEST_TOKEN=" + token, "ACCESS_TEST_CALLS=" + calls, "ACCESS_TEST_MODE=token",
+		"GORACE=" + strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"),
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "SSL_CERT_FILE=" + certPath,
 		"GODEBUG=x509usefallbackroots=1",
 	}}

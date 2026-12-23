@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/lathe-cli/lathe/internal/testutil"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"io"
 	"net/http"
@@ -23,16 +24,19 @@ func accessJWT(expires int64) string {
 	return "eyJhbGciOiJSUzI1NiJ9." + base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf(`{"exp":%d}`, expires))) + ".c2lnbmF0dXJl"
 }
 
-func fakeAccessCommand(t *testing.T, body string) string {
+func TestMain(m *testing.M) {
+	testutil.MainWithFakeCloudflared(m)
+}
+
+func fakeAccessCommand(t *testing.T, mode string) string {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
 	t.Setenv("ACCESS_TEST_CALLS", log)
 	t.Setenv("ACCESS_TEST_TOKEN", accessJWT(time.Now().Add(time.Hour).Unix()))
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$ACCESS_TEST_CALLS\"\n" + body + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "cloudflared"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("ACCESS_TEST_MODE", mode)
+	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
+	testutil.InstallFakeCloudflared(t, dir)
 	t.Setenv("PATH", dir)
 	return log
 }
@@ -50,16 +54,16 @@ func accessCalls(t *testing.T, log string) []string {
 }
 
 func TestAccessTokenFailuresDoNotSendRequests(t *testing.T) {
-	for _, tc := range []struct{ name, script, token string }{
-		{"empty", "exit 0", ""},
-		{"failed", "printf '%s' \"$ACCESS_TEST_TOKEN\"; printf '%s' \"$ACCESS_TEST_TOKEN\" >&2; exit 1", ""},
-		{"invalid", "printf '%s' \"$ACCESS_TEST_TOKEN\"", "not-a-jwt"},
-		{"expired", "printf '%s' \"$ACCESS_TEST_TOKEN\"", accessJWT(1)},
-		{"oversized", "printf '%s' \"$ACCESS_TEST_TOKEN\"", accessJWT(time.Now().Add(time.Hour).Unix()) + strings.Repeat("a", accessTokenLimit)},
-		{"missing", "", ""},
+	for _, tc := range []struct{ name, mode, token string }{
+		{"empty", "empty", ""},
+		{"failed", "failed", ""},
+		{"invalid", "token", "not-a-jwt"},
+		{"expired", "token", accessJWT(1)},
+		{"oversized", "oversized", ""},
+		{"missing", "empty", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			log := fakeAccessCommand(t, tc.script)
+			log := fakeAccessCommand(t, tc.mode)
 			if tc.token != "" {
 				t.Setenv("ACCESS_TEST_TOKEN", tc.token)
 			}
@@ -97,7 +101,7 @@ func TestAccessTokenFailuresDoNotSendRequests(t *testing.T) {
 func TestAccessTokenCancellationAndTimeout(t *testing.T) {
 	for _, deadline := range []time.Duration{30 * time.Millisecond, 0} {
 		t.Run(deadline.String(), func(t *testing.T) {
-			fakeAccessCommand(t, "exec /bin/sleep 60")
+			fakeAccessCommand(t, "timeout")
 			ctx := t.Context()
 			if deadline != 0 {
 				var cancel context.CancelFunc
@@ -119,7 +123,7 @@ func TestAccessTokenCancellationAndTimeout(t *testing.T) {
 func TestAccessTokenWaitDelayBoundsInheritedStdout(t *testing.T) {
 	pidPath := filepath.Join(t.TempDir(), "child.pid")
 	t.Setenv("ACCESS_TEST_CHILD_PID", pidPath)
-	fakeAccessCommand(t, "/bin/sleep 60 &\nprintf '%s' \"$!\" > \"$ACCESS_TEST_CHILD_PID\"\nwait")
+	fakeAccessCommand(t, "inherit")
 	killChild := func() {
 		data, err := os.ReadFile(pidPath)
 		if err != nil {
@@ -162,7 +166,7 @@ func TestAccessTokenWaitDelayBoundsInheritedStdout(t *testing.T) {
 }
 
 func TestAccessCacheConcurrentAndPerOrigin(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	ctx := WithAccessSession(t.Context())
 	var sent atomic.Int32
 	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -189,7 +193,7 @@ func TestAccessCacheConcurrentAndPerOrigin(t *testing.T) {
 }
 
 func TestAccessCachedExpiryAndUnconfiguredHost(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	ctx := WithAccessSession(t.Context())
 	var sent int
 	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -222,7 +226,7 @@ func TestAccessCachedExpiryAndUnconfiguredHost(t *testing.T) {
 }
 
 func TestAccessExpiryDuringRetryRefreshesToken(t *testing.T) {
-	log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+	log := fakeAccessCommand(t, "token")
 	ctx := WithAccessSession(t.Context())
 	var sent int
 	opts := accessOptions(t, ctx, "api.example", nil)
@@ -244,7 +248,7 @@ func TestAccessExpiryDuringRetryRefreshesToken(t *testing.T) {
 func TestAccessLookupCallerCancellation(t *testing.T) {
 	for _, mode := range []string{"timeout-then-fresh", "cancel-with-waiter"} {
 		t.Run(mode, func(t *testing.T) {
-			log := fakeAccessCommand(t, "while [ ! -f \"$ACCESS_TEST_RELEASE\" ]; do /bin/sleep 0.01; done; printf '%s' \"$ACCESS_TEST_TOKEN\"")
+			log := fakeAccessCommand(t, "release")
 			release := filepath.Join(t.TempDir(), "release")
 			t.Setenv("ACCESS_TEST_RELEASE", release)
 			ctx, finish := context.WithTimeout(WithAccessSession(t.Context()), 5*time.Second)
