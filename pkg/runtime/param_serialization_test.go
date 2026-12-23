@@ -160,6 +160,11 @@ func executeSerialized(t *testing.T, spec CommandSpec, args []string, authCookie
 	spec.Use = "list"
 	spec.Method = "GET"
 	spec.Security = &SecurityHint{Public: true}
+	if authCookie {
+		spec.Security.Requirements = []SecurityRequirement{
+			{}, {Schemes: []SecurityScheme{{Type: "apiKey", In: "header", Param: "Cookie"}}},
+		}
+	}
 	root := newExecutionRoot("raw")
 	root.SetOut(io.Discard)
 	root.SetErr(io.Discard)

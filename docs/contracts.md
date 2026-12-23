@@ -263,7 +263,15 @@ scheme inside an entry is required. An empty entry `{}` allows anonymous
 access and sets `auth.required` to false. Scheme objects carry `name` and,
 when declared, `type`, `scheme`, `in`, `param`, and `scopes`; they never
 carry credential values. `auth.scopes` stays the sorted, deduplicated union
-of those scopes. Workflow entries still aggregate `required` and `scopes`
+of those scopes.
+
+An explicit empty security list or a list of empty entries declares anonymous access only.
+These operations omit the API authenticator and do not refresh saved API credentials.
+Explicit header, query, and cookie parameters still apply.
+An anonymous alternative next to named schemes retains optional authentication.
+Cloudflare Access remains independent of API authentication.
+
+Workflow entries still aggregate `required` and `scopes`
 and omit `requirements`. Protobuf and GraphQL operations declare none.
 Satisfaction is checked against the resolved request: the stored credential
 plus header and query parameters passed to the command. A bearer

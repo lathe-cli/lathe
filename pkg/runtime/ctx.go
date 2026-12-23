@@ -126,7 +126,7 @@ func LoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
 }
 
 func loadHostOptionsForHost(cmd *cobra.Command, defaultHostname string, refresh bool) (HostResolution, ClientOptions, error) {
-	return hostOptions(cmd, defaultHostname, refresh, false)
+	return hostOptions(cmd, defaultHostname, refresh, hostAuthRequired)
 }
 
 func TryLoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
@@ -135,10 +135,19 @@ func TryLoadHostOptions(cmd *cobra.Command) (string, ClientOptions, error) {
 }
 
 func tryLoadHostOptionsForHost(cmd *cobra.Command, defaultHostname string, refresh bool) (HostResolution, ClientOptions, error) {
-	return hostOptions(cmd, defaultHostname, refresh, true)
+	return hostOptions(cmd, defaultHostname, refresh, hostAuthOptional)
 }
 
-func hostOptions(cmd *cobra.Command, defaultHostname string, refresh, optional bool) (HostResolution, ClientOptions, error) {
+type hostAuthPolicy int
+
+const (
+	hostAuthRequired hostAuthPolicy = iota
+	hostAuthOptional
+	hostAuthAnonymous
+)
+
+func hostOptions(cmd *cobra.Command, defaultHostname string, refresh bool, policy hostAuthPolicy) (HostResolution, ClientOptions, error) {
+	optional := policy != hostAuthRequired
 	cmd.SetContext(WithAccessSession(cmd.Context()))
 	hosts, err := config.LoadHosts()
 	if err != nil {
@@ -161,7 +170,7 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh, optional b
 		return res, ClientOptions{}, err
 	}
 	opts.AccessLoginAvailable = func() bool { return CloudflareAccessLoginAvailable(cmd.Root()) }
-	if !stored {
+	if !stored || policy == hostAuthAnonymous {
 		return res, opts, nil
 	}
 	if refresh {
@@ -189,8 +198,13 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh, optional b
 }
 
 func operationHostOptions(cmd *cobra.Command, spec CommandSpec, dryRun bool) (HostResolution, ClientOptions, error) {
-	optional := dryRun || (spec.Security != nil && spec.Security.Public)
-	host, opts, err := hostOptions(cmd, spec.DefaultHostname, !dryRun, optional)
+	policy := hostAuthRequired
+	if anonymousOnly(spec.Security) {
+		policy = hostAuthAnonymous
+	} else if dryRun || (spec.Security != nil && spec.Security.Public) {
+		policy = hostAuthOptional
+	}
+	host, opts, err := hostOptions(cmd, spec.DefaultHostname, !dryRun, policy)
 	if err == nil {
 		opts.Debug, _ = cmd.Root().PersistentFlags().GetBool("debug")
 		opts.UserAgent = cmd.Root().Use

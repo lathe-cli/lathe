@@ -172,6 +172,10 @@ func validateOperationInput(s CommandSpec, input OperationInput) error {
 }
 
 func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts ClientOptions) (string, any, ClientOptions, error) {
+	if anonymousOnly(s.Security) {
+		clientOpts.Auth = nil
+		clientOpts.RefreshAuth = nil
+	}
 	var err error
 	input, err = canonicalOperationInput(s.Params, input)
 	if err != nil {
