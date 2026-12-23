@@ -30,7 +30,12 @@ func InstallFakeCloudflared(t *testing.T, dir string) {
 }
 
 func MainWithFakeCloudflared(m *testing.M) {
-	if filepath.Base(os.Args[0]) != cloudflaredName() {
+	exe, err := os.Executable()
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if filepath.Base(exe) != cloudflaredName() {
 		os.Exit(m.Run())
 	}
 	if err := runFakeCloudflared(); err != nil {
