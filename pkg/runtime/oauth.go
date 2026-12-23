@@ -111,6 +111,7 @@ func refreshHostAuthLocked(ctx context.Context, hostname string, entry config.Ho
 		opts.Timeout = 10 * time.Second
 		opts.Transport = parentOpts.Transport
 		opts.AccessLoginAvailable = parentOpts.AccessLoginAvailable
+		opts.DisallowRedirects = true
 		data, err := DoRaw(ctx, hostname, "POST", login.RefreshPath, map[string]string{"refresh_token": entry.OAuthRefreshToken}, opts)
 		if err != nil {
 			if current, ok := refreshedByAnotherProcess(hostname, entry); ok {

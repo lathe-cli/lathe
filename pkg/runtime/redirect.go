@@ -42,6 +42,9 @@ func redirectPolicy(opts ClientOptions) func(*http.Request, []*http.Request) err
 		if err := checkAccessRedirect(req, via, opts); err != nil {
 			return err
 		}
+		if opts.DisallowRedirects {
+			return NewError(CodeAPIError, ExitAPIError, "This request does not allow HTTP redirects", "Use the final endpoint URL without redirects", nil)
+		}
 		if opts.checkRedirect != nil {
 			if err := opts.checkRedirect(req, via); err != nil {
 				return err

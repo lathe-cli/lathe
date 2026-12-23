@@ -65,6 +65,7 @@ func oauthDeviceLogin(cmd *cobra.Command, m *config.Manifest, hostname string, p
 	if err != nil {
 		return config.HostEntry{}, err
 	}
+	opts.DisallowRedirects = true
 	data, err := runtime.DoRaw(cmd.Context(), hostname, "POST", login.StartPath, body, opts)
 	if err != nil {
 		return config.HostEntry{}, fmt.Errorf("start oauth login: %w", err)
@@ -142,6 +143,7 @@ func pollOAuthDeviceToken(cmd *cobra.Command, hostname string, login *config.Aut
 	if err != nil {
 		return oauthDeviceTokenResponse{}, err
 	}
+	opts.DisallowRedirects = true
 	for {
 		if pollCtx.Err() != nil {
 			if cmd.Context().Err() != nil {

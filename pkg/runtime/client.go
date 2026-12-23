@@ -37,6 +37,7 @@ type ClientOptions struct {
 	UserAgent            string
 	Accept               string
 	AccessLoginAvailable func() bool
+	DisallowRedirects    bool
 	access               *cloudflareAccess
 	binaryContentGuard   bool
 	htmlResponseGuard    bool
