@@ -17,7 +17,7 @@ func TestAccessRedirectIsolation(t *testing.T) {
 	for _, code := range []int{301, 302, 307, 308} {
 		for _, target := range []string{"/done", "https://other.example/done", "https://sub.api.example/done", "https://api.example:444/done", "http://api.example/done"} {
 			t.Run(fmt.Sprintf("%d/%s", code, target), func(t *testing.T) {
-				log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+				log := fakeAccessCommand(t, "token")
 				var seen []string
 				opts := accessOptions(t, WithAccessSession(t.Context()), "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					seen = append(seen, r.URL.String())
@@ -51,7 +51,7 @@ func TestAccessRedirectIsolation(t *testing.T) {
 
 func TestAccessRedirectHintWithoutOptIn(t *testing.T) {
 	bindTestManifest(t, "access-hint", "ACCESS_HINT_HOST")
-	log := fakeAccessCommand(t, "exit 1")
+	log := fakeAccessCommand(t, "exit")
 	for _, location := range []string{"https://team.cloudflareaccess.com/cdn-cgi/access/login", "https://team.cloudflareaccess.com.evil.example/login", "https://notcloudflareaccess.com/login"} {
 		var calls int
 		opts := ClientOptions{MaxRetries: -1, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -78,7 +78,7 @@ func TestAccessRedirectHintWithoutOptIn(t *testing.T) {
 
 func TestAccessRedirectHintUsesProtectedHop(t *testing.T) {
 	bindTestManifest(t, "access-hint", "ACCESS_HINT_HOST")
-	log := fakeAccessCommand(t, "exit 1")
+	log := fakeAccessCommand(t, "exit")
 	opts := ClientOptions{MaxRetries: -1, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		location := "https://real.example:8443/api"
 		code := 301
@@ -101,7 +101,7 @@ func TestAccessRedirectHintUsesProtectedHop(t *testing.T) {
 func TestAccessComposesWithHTMLResponseGuard(t *testing.T) {
 	for _, target := range []string{"/signin", "https://other.example/signin"} {
 		t.Run(target, func(t *testing.T) {
-			fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+			fakeAccessCommand(t, "token")
 			sent := 0
 			opts := accessOptions(t, WithAccessSession(t.Context()), "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				sent++
@@ -129,7 +129,7 @@ func TestAccessComposesWithHTMLResponseGuard(t *testing.T) {
 func TestAccessUsesSharedRedirectPolicy(t *testing.T) {
 	for _, mode := range []string{"callback", "limit", "reserved-auth-header"} {
 		t.Run(mode, func(t *testing.T) {
-			log := fakeAccessCommand(t, "printf '%s' \"$ACCESS_TEST_TOKEN\"")
+			log := fakeAccessCommand(t, "token")
 			sent, callbacks := 0, 0
 			opts := accessOptions(t, WithAccessSession(t.Context()), "api.example", roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				sent++
@@ -168,7 +168,7 @@ func TestAccessUsesSharedRedirectPolicy(t *testing.T) {
 }
 
 func TestAccessHintForPublicOnlyCLI(t *testing.T) {
-	log := fakeAccessCommand(t, "exit 1")
+	log := fakeAccessCommand(t, "exit")
 	bindTestManifest(t, "access-hint", "ACCESS_HINT_HOST")
 	t.Setenv("ACCESS-HINT_CONFIG_DIR", t.TempDir())
 	for _, mode := range []string{"public", "empty", "hidden-private", "workflow-private"} {
@@ -217,7 +217,7 @@ func TestAccessHintForPublicOnlyCLI(t *testing.T) {
 }
 
 func TestAccessHintForPublicCLIRefresh(t *testing.T) {
-	log := fakeAccessCommand(t, "exit 1")
+	log := fakeAccessCommand(t, "exit")
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://team.cloudflareaccess.com/cdn-cgi/access/login", http.StatusFound)
 	}))

@@ -55,6 +55,7 @@ Gate contract. Green on the checks below is the claim that a PR is safe to merge
 | Vet and lint (errcheck, govet, ineffassign, staticcheck, unused) | `make vet`, `make lint` | `ci.yml`: `go vet`, golangci-lint |
 | Formatting | `make fmt-check` | `ci.yml`: `make fmt-check` |
 | Tests | `make test` | `ci.yml`: `go test -race ./...` (CI adds `-race`) |
+| Runtime and authentication tests on Windows | `go test ./pkg/runtime ./internal/auth` on Windows | `ci.yml`: `windows-runtime` |
 | Generated Skill Markdown ends with one newline and has no trailing whitespace | `go test ./internal/codegen/render` | `ci.yml`: `go test -race ./...` |
 | Example CLIs regenerate, build, pass `__lathe verify`, and inherit root flags | scratch `codegen -cache fixtures` + `<cli> __lathe verify --json` | `ci.yml`: `generated-clis` |
 | Petstore search meets the ranks in `tests/search.yaml` | From the rebuilt Petstore example, run `lathe verify search --cli ./bin/petstore --cases tests/search.yaml` | `ci.yml`: `generated-clis` |

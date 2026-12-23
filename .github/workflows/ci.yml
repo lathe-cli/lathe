@@ -33,6 +33,19 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  windows-runtime:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go test runtime and authentication
+        run: go test ./pkg/runtime ./internal/auth
+
   generated-clis:
     runs-on: ubuntu-latest
     steps:
