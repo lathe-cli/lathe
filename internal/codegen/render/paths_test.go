@@ -95,10 +95,7 @@ func TestValidateModuleNames(t *testing.T) {
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "mounted more than once"), "duplicate module names should be rejected, got %v", err)
 	err = ValidateModuleNames([]string{"pets", "Pets API"})
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "mounted more than once"), "Cobra-normalized duplicate module names should be rejected, got %v", err)
-	for _, reserved := range []string{"workflows", "skillbundle", "cobra", "latheruntime", "lathebundle", "lathegeneratedworkflows", "lathegeneratedskillbundle"} {
-		err := ValidateModuleNames([]string{"pets", reserved})
-		testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "module name %q should be rejected, got %v", reserved, err)
-	}
+	testutil.NoError(t, ValidateModuleNames([]string{"pets", "workflows", "cobra"}))
 }
 
 func TestRenderRejectsReservedGeneratedModuleNames(t *testing.T) {
@@ -111,6 +108,7 @@ func TestRenderRejectsReservedGeneratedModuleNames(t *testing.T) {
 		"lathegeneratedworkflows",
 		"lathegeneratedskillbundle",
 		"init",
+		"main",
 		"root",
 		"error",
 		"nil",

@@ -23,21 +23,9 @@ func validateSchemaPath(value string) error {
 	return nil
 }
 
-func IsReservedGeneratedName(name string) bool {
-	switch name {
-	case "workflows", "skillbundle", "cobra", "latheruntime", "lathebundle", "lathegeneratedworkflows", "lathegeneratedskillbundle":
-		return true
-	default:
-		return false
-	}
-}
-
 func IsReservedSourceID(name string) bool {
-	if IsReservedGeneratedName(name) {
-		return true
-	}
 	switch name {
-	case "init", "root", "error", "nil", "true", "false":
+	case "workflows", "skillbundle", "cobra", "latheruntime", "lathebundle", "lathegeneratedworkflows", "lathegeneratedskillbundle", "init", "main", "root", "error", "nil", "true", "false":
 		return true
 	default:
 		return false

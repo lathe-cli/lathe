@@ -20,6 +20,7 @@ func TestLoad_RejectsReservedSourceIDs(t *testing.T) {
 		"lathegeneratedworkflows",
 		"lathegeneratedskillbundle",
 		"init",
+		"main",
 		"root",
 		"error",
 		"nil",

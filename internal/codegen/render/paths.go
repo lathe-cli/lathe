@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/lathe-cli/lathe/internal/commandname"
-	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -211,9 +210,6 @@ func ValidateModuleNames(names []string) error {
 		}
 		if commandname.Reserved(name) {
 			return fmt.Errorf("module name %q conflicts with a reserved root command", raw)
-		}
-		if sourceconfig.IsReservedGeneratedName(name) {
-			return fmt.Errorf("module name %q conflicts with a reserved generated package or import name", raw)
 		}
 		if seen[name] {
 			return fmt.Errorf("module name %q is mounted more than once", raw)
