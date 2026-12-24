@@ -19,28 +19,11 @@ env:
   RELEASE_REF: refs/tags/${{ inputs.tag || github.ref_name }}
 
 jobs:
-  windows-runtime:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ env.RELEASE_REF }}
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: go test runtime and authentication
-        run: go test ./pkg/runtime ./internal/auth
-
-  release:
-    needs: [windows-runtime]
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
+    timeout-minutes: 5
+    outputs:
+      is_stable: ${{ steps.semver.outputs.is_stable }}
     steps:
       - name: Verify SemVer release tag
         id: semver
@@ -61,6 +44,30 @@ jobs:
             echo "is_stable=false" >> "$GITHUB_OUTPUT"
           fi
 
+  windows-runtime:
+    needs: [verify]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RELEASE_REF }}
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: go test runtime and authentication
+        run: go test ./pkg/runtime ./internal/auth
+
+  release:
+    needs: [verify, windows-runtime]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.RELEASE_REF }}
@@ -92,7 +99,7 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Dispatch Homebrew tap update
-        if: ${{ success() && steps.semver.outputs.is_stable == 'true' }}
+        if: ${{ success() && needs.verify.outputs.is_stable == 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PAT || secrets.GH_PAT }}
