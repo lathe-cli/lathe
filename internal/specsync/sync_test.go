@@ -331,3 +331,43 @@ func TestInterruptedSyncRestoresBackupBeforeFailure(t *testing.T) {
 	}
 	testutil.NoError(t, VerifyState(dir, src))
 }
+
+func TestSyncFilterValidation(t *testing.T) {
+	root := t.TempDir()
+	testutil.NoError(t, os.WriteFile(filepath.Join(root, "api.json"), []byte("{}\n"), 0o644))
+	cfg := &sourceconfig.Config{Sources: map[string]*sourceconfig.Source{
+		"alpha": {
+			Name:      "alpha",
+			LocalPath: root,
+			Backend:   sourceconfig.BackendSwagger,
+			Swagger:   &sourceconfig.SwaggerConfig{Files: []string{"api.json"}},
+		},
+		"beta": {
+			Name:      "beta",
+			LocalPath: root,
+			Backend:   sourceconfig.BackendSwagger,
+			Swagger:   &sourceconfig.SwaggerConfig{Files: []string{"api.json"}},
+		},
+	}}
+
+	t.Run("unknown filter fails without creating cache", func(t *testing.T) {
+		cache := filepath.Join(t.TempDir(), "cache")
+		err := Sync(cfg, Options{CacheRoot: cache, Filter: "nonexistent"})
+		testutil.Require(t, err != nil, "Sync accepted unknown filter")
+		testutil.Check(t, strings.Contains(err.Error(), "nonexistent"), "error = %v, want unknown filter name", err)
+		if _, statErr := os.Stat(cache); !os.IsNotExist(statErr) {
+			t.Fatalf("Sync created cache for unknown filter: %v", statErr)
+		}
+	})
+
+	t.Run("known filter syncs only matching source", func(t *testing.T) {
+		cache := filepath.Join(t.TempDir(), "cache")
+		testutil.NoError(t, Sync(cfg, Options{CacheRoot: cache, Filter: "alpha"}))
+		if _, err := os.Stat(filepath.Join(cache, SyncSubdir, "alpha", StateFile)); err != nil {
+			t.Fatalf("expected alpha sync state: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(cache, SyncSubdir, "beta")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected beta sync directory: %v", err)
+		}
+	})
+}

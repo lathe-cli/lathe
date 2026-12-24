@@ -2,15 +2,21 @@ package projectinit
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"gopkg.in/yaml.v3"
 )
 
@@ -38,6 +44,8 @@ type rename struct {
 	Variable string `yaml:"variable"`
 }
 
+var templateDiagnosticURL = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s\x27"<>]+`)
+
 func resolveTemplate(language, value string) (string, string, error) {
 	if value == "" {
 		value = defaultTemplates[language]
@@ -49,10 +57,103 @@ func resolveTemplate(language, value string) (string, string, error) {
 	if repo == "" || ref == "" {
 		return "", "", errors.New("template must be <git-url>[#<ref>]")
 	}
+	if err := sourceconfig.ValidateRepoURL(repo); err != nil {
+		return "", "", fmt.Errorf("invalid template repository URL: %s", strings.TrimPrefix(err.Error(), "repo_url "))
+	}
+	if strings.HasPrefix(ref, "-") || strings.ContainsFunc(ref, unicode.IsControl) {
+		return "", "", fmt.Errorf("invalid template ref %q", ref)
+	}
 	if err := exec.Command("git", "check-ref-format", "--branch", ref).Run(); err != nil {
 		return "", "", fmt.Errorf("invalid template ref %q", ref)
 	}
 	return repo, ref, nil
+}
+
+func sanitizeTemplateRepo(raw string) string {
+	if pub := sourceconfig.PublicRepoURL(raw); pub != "" {
+		return pub
+	}
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return ""
+		}
+		u.User = nil
+		u.RawQuery = ""
+		u.ForceQuery = false
+		u.Fragment = ""
+		return u.String()
+	}
+	if q := strings.IndexByte(raw, '?'); q >= 0 {
+		raw = raw[:q]
+	}
+	return raw
+}
+
+func redactTemplateOutput(text, rawRepo, displayRepo string) string {
+	if text == "" {
+		return ""
+	}
+	if rawRepo != "" && displayRepo != "" && rawRepo != displayRepo {
+		text = strings.ReplaceAll(text, rawRepo, displayRepo)
+	}
+	text = templateDiagnosticURL.ReplaceAllStringFunc(text, func(match string) string {
+		if sanitized := sanitizeTemplateRepo(match); sanitized != "" {
+			return sanitized
+		}
+		return "[repository URL]"
+	})
+	if rawRepo != "" {
+		if u, err := url.Parse(rawRepo); err == nil {
+			var secrets []string
+			if u.User != nil {
+				if !strings.EqualFold(u.Scheme, "ssh") && u.User.Username() != "" {
+					secrets = append(secrets, u.User.Username())
+				}
+				if password, ok := u.User.Password(); ok && password != "" {
+					secrets = append(secrets, password)
+				}
+			}
+			for _, values := range u.Query() {
+				for _, value := range values {
+					if value != "" {
+						secrets = append(secrets, value)
+					}
+				}
+			}
+			seen := make(map[string]struct{}, len(secrets)*3)
+			variants := make([]string, 0, len(secrets)*3)
+			for _, secret := range secrets {
+				if len(secret) < 3 {
+					continue
+				}
+				for _, variant := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret)} {
+					if len(variant) < 3 {
+						continue
+					}
+					if _, exists := seen[variant]; exists {
+						continue
+					}
+					seen[variant] = struct{}{}
+					variants = append(variants, variant)
+				}
+			}
+			if len(variants) > 0 {
+				slices.SortFunc(variants, func(a, b string) int {
+					if n := cmp.Compare(len(b), len(a)); n != 0 {
+						return n
+					}
+					return cmp.Compare(a, b)
+				})
+				pairs := make([]string, 0, len(variants)*2)
+				for _, variant := range variants {
+					pairs = append(pairs, variant, "[redacted]")
+				}
+				text = strings.NewReplacer(pairs...).Replace(text)
+			}
+		}
+	}
+	return text
 }
 
 func loadManifest(root string) (*templateManifest, error) {

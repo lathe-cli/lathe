@@ -27,6 +27,7 @@ func TestSaveLoadState_RoundTrip(t *testing.T) {
 		Source:      "demo",
 		Backend:     "swagger",
 		SyncedFrom:  "v1.2.3",
+		RepoDigest:  "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		ResolvedSHA: fakeSHA,
 	}
 	testutil.NoError(t, SaveState(dir, want))

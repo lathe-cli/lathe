@@ -24,6 +24,11 @@ type Options struct {
 }
 
 func Sync(cfg *sourceconfig.Config, opts Options) error {
+	if opts.Filter != "" {
+		if _, ok := cfg.Sources[opts.Filter]; !ok {
+			return fmt.Errorf("unknown source %q", opts.Filter)
+		}
+	}
 	workRoot := filepath.Join(opts.CacheRoot, WorkSubdir)
 	syncRoot := filepath.Join(opts.CacheRoot, SyncSubdir)
 	checkouts := make(map[string]string)
@@ -101,7 +106,14 @@ func stageSource(src *sourceconfig.Source, sourceDir, syncDir, workRoot, sha str
 	if err := syncSource(src, sourceDir, staged, workRoot); err != nil {
 		return err
 	}
-	state := &State{Source: src.Name, Backend: src.Backend, SyncedFrom: src.PinnedTag, RepoURL: sourceconfig.PublicRepoURL(src.RepoURL), ResolvedSHA: sha}
+	state := &State{
+		Source:      src.Name,
+		Backend:     src.Backend,
+		SyncedFrom:  src.PinnedTag,
+		RepoURL:     sourceconfig.PublicRepoURL(src.RepoURL),
+		RepoDigest:  sourceconfig.RepoIdentityDigest(src.RepoURL),
+		ResolvedSHA: sha,
+	}
 	if src.LocalPath != "" {
 		state.SourceKind = SourceKindLocal
 		state.SyncedFrom = src.LocalPath
