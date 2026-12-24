@@ -143,14 +143,5 @@ func dryRunAuthHeaders(s CommandSpec, auth Authenticator) map[string]bool {
 			out[strings.ToLower(a.header())] = true
 		}
 	}
-	if s.Security != nil {
-		for _, requirement := range s.Security.Requirements {
-			for _, scheme := range requirement.Schemes {
-				if scheme.Type == "apiKey" && scheme.In == "header" {
-					out[strings.ToLower(scheme.Param)] = true
-				}
-			}
-		}
-	}
-	return out
+	return sensitiveHeadersForSpec(out, s)
 }

@@ -47,7 +47,7 @@ func resolveOperationBody(s CommandSpec, input OperationInput, form url.Values, 
 	if input.HasFile && (hasSets || len(flagFields) > 0) {
 		return nil, bodyUsageDetail("--%[1]s cannot be combined with --%[2]s, --%[3]s, or body flags")
 	}
-	if len(s.RequestBody.Preset) > 0 || len(flagFields) > 0 || (hasJSONBodyFlags(s.Params) && hasSets) {
+	if len(s.RequestBody.Preset) > 0 || len(flagFields) > 0 || ((hasJSONBodyFlags(s.Params) || s.RequestBody.EmptyObject) && hasSets) {
 		if input.HasFile {
 			value, err := decodeNumberPreserving(input.FileBody)
 			object, ok := value.(map[string]any)

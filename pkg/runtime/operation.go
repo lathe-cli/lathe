@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -343,6 +344,7 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 	if err := validateSecurityHeaders(s.Security, hdrs); err != nil {
 		return "", nil, ClientOptions{}, err
 	}
+	clientOpts.sensitiveHeaders = sensitiveHeadersForSpec(clientOpts.sensitiveHeaders, s)
 	clientOpts.Headers = hdrs
 	if s.Output.ResponseMediaType != "" {
 		clientOpts.Accept = s.Output.ResponseMediaType
@@ -356,6 +358,41 @@ func resolveOperationRequest(s CommandSpec, input OperationInput, clientOpts Cli
 type queryPair struct {
 	key string
 	raw string
+}
+
+func sensitiveHeadersForSpec(base map[string]bool, s CommandSpec) map[string]bool {
+	var out map[string]bool
+	add := func(name string) {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" {
+			return
+		}
+		if out == nil {
+			out = maps.Clone(base)
+			if out == nil {
+				out = map[string]bool{}
+			}
+		}
+		out[name] = true
+	}
+	for _, p := range s.Params {
+		if p.In == InHeader && (isSensitiveStringParam(p) || strings.EqualFold(p.Format, "password")) {
+			add(p.Name)
+		}
+	}
+	if s.Security != nil {
+		for _, requirement := range s.Security.Requirements {
+			for _, scheme := range requirement.Schemes {
+				if scheme.Type == "apiKey" && scheme.In == "header" {
+					add(scheme.Param)
+				}
+			}
+		}
+	}
+	if out == nil {
+		return base
+	}
+	return out
 }
 
 var queryDelimiters = map[string]string{
