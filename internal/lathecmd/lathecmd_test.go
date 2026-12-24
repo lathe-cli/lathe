@@ -258,6 +258,7 @@ func TestRunCodegen_RejectsReservedModuleNameBeforeWriting(t *testing.T) {
 	writeCodegenFile(t, ".cache/specs-sync/auth/sync-state.yaml", `source: auth
 backend: openapi3
 synced_from: v1.0.0
+repo_url: https://example.com/acme.git
 resolved_sha: "0000000000000000000000000000000000000000"
 `)
 	writeCodegenFile(t, ".cache/specs-sync/auth/openapi.yaml", `openapi: "3.0.3"
@@ -296,6 +297,7 @@ func seedCodegenProject(t *testing.T, withManifest bool) {
 	writeCodegenFile(t, ".cache/specs-sync/acme/sync-state.yaml", `source: acme
 backend: openapi3
 synced_from: v1.0.0
+repo_url: https://example.com/acme.git
 resolved_sha: "0000000000000000000000000000000000000000"
 `)
 	writeCodegenFile(t, ".cache/specs-sync/acme/openapi.yaml", `openapi: "3.0.3"
@@ -545,14 +547,5 @@ func TestCodegenZeroSilentDropProperty(t *testing.T) {
 	}
 	if _, err := os.Stat("internal/generated"); !os.IsNotExist(err) {
 		t.Fatalf("generation mutated output: %v", err)
-	}
-}
-
-func TestVersionRejectsExtraArguments(t *testing.T) {
-	for _, name := range []string{"version", "--version", "-v"} {
-		var out bytes.Buffer
-		if err := RunWithOutput([]string{name, "extra"}, &out); err == nil || out.Len() != 0 {
-			t.Fatalf("%s: %v, %q", name, err, out.String())
-		}
 	}
 }

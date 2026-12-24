@@ -1,6 +1,7 @@
 package lathecmd
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -63,6 +64,9 @@ func RunSpecsync(args []string, output io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if fs.NArg() != 0 {
+		return errors.New("lathe specsync does not accept positional arguments")
+	}
 
 	cfg, err := sourceconfig.Load(*sourcesPath)
 	if err != nil {
@@ -101,6 +105,9 @@ func runGeneration(args []string, output io.Writer, bootstrap bool) error {
 	skillInclude := fs.String("skill-include", "", "directory of Skill resources merged into generated skill files (optional)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("%s does not accept positional arguments", name)
 	}
 	cfg, err := sourceconfig.Load(*sourcesPath)
 	if err != nil {

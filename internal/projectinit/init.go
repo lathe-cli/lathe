@@ -1,6 +1,7 @@
 package projectinit
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -99,6 +100,7 @@ func Init(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	displayRepo := sanitizeTemplateRepo(repo)
 	tmp, err := os.MkdirTemp(parent, ".lathe-init-*")
 	if err != nil {
 		return Result{}, fmt.Errorf("create temporary directory: %w", err)
@@ -110,7 +112,7 @@ func Init(opts Options) (Result, error) {
 		}
 	}()
 
-	if err := run(opts.Stderr, "", "git", "clone", "--filter=blob:none", "--single-branch", "--branch", ref, "--", repo, tmp); err != nil {
+	if err := runClone(opts.Stderr, repo, displayRepo, ref, tmp); err != nil {
 		return Result{}, fmt.Errorf("clone template: %w", err)
 	}
 	commit, err := output("", "git", "-C", tmp, "rev-parse", "HEAD")
@@ -172,7 +174,7 @@ func Init(opts Options) (Result, error) {
 		AppName:       values["app_name"],
 		CLIName:       values["cli_name"],
 		License:       opts.License,
-		Template:      TemplateResult{Repo: repo, Ref: ref, Commit: commit},
+		Template:      TemplateResult{Repo: displayRepo, Ref: ref, Commit: commit},
 		Git:           GitResult{Branch: "main"},
 		NextCommand:   checkCommand(manifest.CheckProfile),
 	}, nil
@@ -254,6 +256,18 @@ func verifyRepository(root string) error {
 		return errors.New("initialized repository has no application files")
 	}
 	return nil
+}
+
+func runClone(outputWriter io.Writer, rawRepo, displayRepo, ref, dst string) error {
+	var buf bytes.Buffer
+	cmd := exec.Command("git", "clone", "--filter=blob:none", "--single-branch", "--branch", ref, "--", rawRepo, dst)
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	if redacted := redactTemplateOutput(buf.String(), rawRepo, displayRepo); redacted != "" {
+		_, _ = io.WriteString(outputWriter, redacted)
+	}
+	return err
 }
 
 func run(outputWriter io.Writer, dir, name string, args ...string) error {

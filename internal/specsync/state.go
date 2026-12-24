@@ -22,6 +22,7 @@ type State struct {
 	Backend     string `yaml:"backend"`
 	SyncedFrom  string `yaml:"synced_from"`
 	RepoURL     string `yaml:"repo_url,omitempty"`
+	RepoDigest  string `yaml:"repo_digest,omitempty"`
 	ResolvedSHA string `yaml:"resolved_sha"`
 }
 
@@ -78,8 +79,23 @@ func VerifyState(syncDir string, src *sourceconfig.Source) error {
 		}
 		return fmt.Errorf("source %q: synced_from=%q but pinned_tag=%q (re-run `lathe specsync`)", src.Name, s.SyncedFrom, wantFrom)
 	}
-	if wantKind == SourceKindGit && s.RepoURL != "" && s.RepoURL != sourceconfig.PublicRepoURL(src.RepoURL) {
-		return fmt.Errorf("source %q: sync-state repo_url %q != config repo_url (re-run `lathe specsync`)", src.Name, s.RepoURL)
+	if wantKind == SourceKindGit {
+		wantPublicURL := sourceconfig.PublicRepoURL(src.RepoURL)
+		wantDigest := sourceconfig.RepoIdentityDigest(src.RepoURL)
+		if s.RepoURL != "" && s.RepoURL != wantPublicURL {
+			return fmt.Errorf("source %q: sync-state repo_url %q != config repo_url (re-run `lathe specsync`)", src.Name, s.RepoURL)
+		}
+		if s.RepoDigest != "" && s.RepoDigest != wantDigest {
+			return fmt.Errorf("source %q: sync-state repo_digest does not match config repo_url (re-run `lathe specsync`)", src.Name)
+		}
+		if src.RepoURL != "" {
+			if wantPublicURL != "" && s.RepoURL != wantPublicURL {
+				return fmt.Errorf("source %q: sync-state repo_url %q != config repo_url (re-run `lathe specsync`)", src.Name, s.RepoURL)
+			}
+			if wantPublicURL == "" && s.RepoDigest != wantDigest {
+				return fmt.Errorf("source %q: sync-state repo_digest does not match config repo_url (re-run `lathe specsync`)", src.Name)
+			}
+		}
 	}
 	if wantKind == SourceKindGit && s.ResolvedSHA == "" {
 		return fmt.Errorf("source %q: sync-state missing resolved_sha (re-run `lathe specsync`)", src.Name)

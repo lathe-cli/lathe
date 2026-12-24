@@ -29,6 +29,10 @@ func RunInit(args []string, stdout, stderr io.Writer) error {
 }
 
 func runInit(args []string, input io.Reader, interactive bool, stdout, stderr io.Writer) error {
+	return runInitWithBootstrap(args, input, interactive, stdout, stderr, nil)
+}
+
+func runInitWithBootstrap(args []string, input io.Reader, interactive bool, stdout, stderr io.Writer, bootstrap func(projectRoot string, output io.Writer) error) error {
 	fs := flag.NewFlagSet("lathe init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	language := fs.String("language", "", "starter language: node, go, python, or rust")
@@ -117,9 +121,18 @@ func runInit(args []string, input io.Reader, interactive bool, stdout, stderr io
 		}
 	}
 
-	executable, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("resolve lathe executable: %w", err)
+	if bootstrap == nil {
+		executable, err := os.Executable()
+		if err != nil {
+			return fmt.Errorf("resolve lathe executable: %w", err)
+		}
+		bootstrap = func(projectRoot string, output io.Writer) error {
+			cmd := exec.Command(executable, "bootstrap")
+			cmd.Dir = projectRoot
+			cmd.Stdout = output
+			cmd.Stderr = output
+			return cmd.Run()
+		}
 	}
 	result, err := projectinit.Init(projectinit.Options{
 		Target:        target,
@@ -132,13 +145,7 @@ func runInit(args []string, input io.Reader, interactive bool, stdout, stderr io
 		LicenseHolder: *licenseHolder,
 		LatheVersion:  latheVersion,
 		Stderr:        stderr,
-		Bootstrap: func(projectRoot string, output io.Writer) error {
-			cmd := exec.Command(executable, "bootstrap")
-			cmd.Dir = projectRoot
-			cmd.Stdout = output
-			cmd.Stderr = output
-			return cmd.Run()
-		},
+		Bootstrap:     bootstrap,
 	})
 	if err != nil {
 		return err
