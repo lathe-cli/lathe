@@ -2,6 +2,7 @@ package projectinit
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -119,10 +121,35 @@ func redactTemplateOutput(text, rawRepo, displayRepo string) string {
 					}
 				}
 			}
+			seen := make(map[string]struct{}, len(secrets)*3)
+			variants := make([]string, 0, len(secrets)*3)
 			for _, secret := range secrets {
-				for _, variant := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret)} {
-					text = strings.ReplaceAll(text, variant, "[redacted]")
+				if len(secret) < 3 {
+					continue
 				}
+				for _, variant := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret)} {
+					if len(variant) < 3 {
+						continue
+					}
+					if _, exists := seen[variant]; exists {
+						continue
+					}
+					seen[variant] = struct{}{}
+					variants = append(variants, variant)
+				}
+			}
+			if len(variants) > 0 {
+				slices.SortFunc(variants, func(a, b string) int {
+					if n := cmp.Compare(len(b), len(a)); n != 0 {
+						return n
+					}
+					return cmp.Compare(a, b)
+				})
+				pairs := make([]string, 0, len(variants)*2)
+				for _, variant := range variants {
+					pairs = append(pairs, variant, "[redacted]")
+				}
+				text = strings.NewReplacer(pairs...).Replace(text)
 			}
 		}
 	}

@@ -180,3 +180,19 @@ exec "$LATHE_TEST_REAL_GIT" "$@"
 		}
 	})
 }
+
+func TestRedactTemplateOutput_SinglePassDoesNotAmplifyPlaceholder(t *testing.T) {
+	rawShort := "https://a:s3cr3t@127.0.0.1:1/repo.git?k1=e&k2=d&k3=t&k4=r"
+	displayShort := sanitizeTemplateRepo(rawShort)
+	sample := "Cloning into '/tmp/acme'...\nfatal: unable to access '" + rawShort + "/': s3cr3t rejected\n"
+	got := redactTemplateOutput(sample, rawShort, displayShort)
+	testutil.Check(t, strings.Contains(got, "Cloning into '/tmp/acme'..."), "short secrets garbled clone output: %q", got)
+	testutil.Check(t, strings.Contains(got, "fatal: unable to access 'https://127.0.0.1:1/repo.git/': [redacted] rejected"), "unexpected redacted output: %q", got)
+	testutil.Check(t, !strings.Contains(got, "s3cr3t"), "leaked password: %q", got)
+
+	rawOverlap := "https://red:acted@example.com/repo.git?p=redact&q=redacted"
+	displayOverlap := sanitizeTemplateRepo(rawOverlap)
+	overlapSample := "error: red acted redact redacted " + rawOverlap + "\n"
+	gotOverlap := redactTemplateOutput(overlapSample, rawOverlap, displayOverlap)
+	testutil.Check(t, gotOverlap == "error: [redacted] [redacted] [redacted] [redacted] https://example.com/repo.git\n", "nested redaction occurred: %q", gotOverlap)
+}
