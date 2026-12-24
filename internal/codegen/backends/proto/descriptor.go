@@ -25,12 +25,15 @@ func newIndex(fds *descriptorpb.FileDescriptorSet) *index {
 		enums:    map[string]*descriptorpb.EnumDescriptorProto{},
 	}
 	for _, file := range fds.File {
-		pkg := file.GetPackage()
+		parent := ""
+		if pkg := file.GetPackage(); pkg != "" {
+			parent = "." + pkg
+		}
 		for i, m := range file.MessageType {
-			idx.indexMessage(file, "."+pkg, m, []int32{4, int32(i)})
+			idx.indexMessage(file, parent, m, []int32{4, int32(i)})
 		}
 		for _, e := range file.EnumType {
-			idx.enums["."+pkg+"."+e.GetName()] = e
+			idx.enums[parent+"."+e.GetName()] = e
 		}
 	}
 	return idx
