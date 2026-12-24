@@ -11,6 +11,7 @@ import (
 
 type setSchemaBranch struct {
 	open             bool
+	openArray        bool
 	props            map[string]*SchemaSpec
 	patterns         []map[string]*SchemaSpec
 	additionalSchema *SchemaSpec
@@ -65,7 +66,7 @@ func validateSchemaSegments(spec CommandSpec, segments []pathSegment, rawPath st
 		if seg.key == "" && seg.idx >= 0 {
 			var next []*SchemaSpec
 			for _, b := range branches {
-				if b.open {
+				if b.openArray {
 					return nil
 				}
 				if b.items != nil {
@@ -92,18 +93,18 @@ func validateSchemaSegments(spec CommandSpec, segments []pathSegment, rawPath st
 			for _, patterns := range b.patterns {
 				next = appendMatchingPatterns(next, patterns, seg.key)
 			}
-			if b.open && len(next) == before {
-				return nil
-			}
 			if prop := b.props[seg.key]; prop != nil {
 				next = append(next, prop)
 			} else if len(next) == before && b.additionalSchema != nil {
 				next = append(next, b.additionalSchema)
 			}
+			if b.open && len(next) == before {
+				return nil
+			}
 			for k := range b.props {
 				known[k] = true
 			}
-			if b.items != nil {
+			if b.items != nil || b.openArray {
 				hasArray = true
 			}
 		}
@@ -126,7 +127,7 @@ func validateSchemaSegments(spec CommandSpec, segments []pathSegment, rawPath st
 			itemBranches := expandSetSchemaBranches(next, defs)
 			var items []*SchemaSpec
 			for _, b := range itemBranches {
-				if b.open {
+				if b.openArray {
 					return nil
 				}
 				if b.items != nil {
@@ -152,7 +153,7 @@ func expandSetSchemaBranches(nodes []*SchemaSpec, defs map[string]*SchemaSpec) [
 	var expand func(*SchemaSpec)
 	expand = func(s *SchemaSpec) {
 		if s == nil {
-			out = append(out, setSchemaBranch{open: true})
+			out = append(out, setSchemaBranch{open: true, openArray: true})
 			return
 		}
 		if visitedNodes[s] {
@@ -162,7 +163,7 @@ func expandSetSchemaBranches(nodes []*SchemaSpec, defs map[string]*SchemaSpec) [
 		if ref := SchemaDefName(s.Ref); ref != "" {
 			target := defs[ref]
 			if target == nil {
-				out = append(out, setSchemaBranch{open: true})
+				out = append(out, setSchemaBranch{open: true, openArray: true})
 				return
 			}
 			if !visitedRefs[ref] {
@@ -196,8 +197,10 @@ func expandSetSchemaBranches(nodes []*SchemaSpec, defs map[string]*SchemaSpec) [
 func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSchemaBranch {
 	merged := setSchemaBranch{props: map[string]*SchemaSpec{}}
 	hasConstraint := false
+	hasObjectConstraint := false
 	explicitOpen := false
 	explicitClosed := false
+	unresolvedRef := false
 	visitedNodes := map[*SchemaSpec]bool{}
 	visitedRefs := map[string]bool{}
 	var walk func(*SchemaSpec)
@@ -210,6 +213,7 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 			target := defs[ref]
 			if target == nil {
 				explicitOpen = true
+				unresolvedRef = true
 				return
 			}
 			if !visitedRefs[ref] {
@@ -217,14 +221,22 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 				walk(target)
 			}
 		}
-		if s.Type == "array" && s.Items != nil {
+		if s.Type == "object" {
+			hasObjectConstraint = true
+		}
+		if s.Type == "array" {
 			hasConstraint = true
-			if merged.items == nil {
-				merged.items = s.Items
+			if s.Items != nil {
+				if merged.items == nil {
+					merged.items = s.Items
+				}
+			} else {
+				merged.openArray = true
 			}
 		}
 		if len(s.Properties) > 0 {
 			hasConstraint = true
+			hasObjectConstraint = true
 			for k, v := range s.Properties {
 				if merged.props[k] == nil {
 					merged.props[k] = v
@@ -233,9 +245,11 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 		}
 		if len(s.PatternProperties) > 0 {
 			hasConstraint = true
+			hasObjectConstraint = true
 			merged.patterns = append(merged.patterns, s.PatternProperties)
 		}
 		if s.AdditionalProperties != nil {
+			hasObjectConstraint = true
 			if s.AdditionalProperties.Schema != nil {
 				hasConstraint = true
 				if merged.additionalSchema == nil {
@@ -261,6 +275,9 @@ func collectAllOfSetBranch(root *SchemaSpec, defs map[string]*SchemaSpec) setSch
 	if explicitOpen || (!hasConstraint && !explicitClosed) {
 		merged.open = true
 	}
+	if !hasObjectConstraint && !explicitClosed && (!hasConstraint || unresolvedRef) {
+		merged.openArray = true
+	}
 	return merged
 }
 
@@ -274,13 +291,19 @@ func leafSetBranch(s *SchemaSpec) setSchemaBranch {
 		branch.open = s.AdditionalProperties.Allowed && branch.additionalSchema == nil
 		return branch
 	}
-	if s.Type == "array" && s.Items != nil {
-		return setSchemaBranch{items: s.Items}
+	if s.Type == "array" {
+		if s.Items != nil {
+			return setSchemaBranch{items: s.Items}
+		}
+		return setSchemaBranch{openArray: true}
 	}
 	if len(s.Properties) > 0 || len(s.PatternProperties) > 0 {
 		return branch
 	}
-	if s.Type == "" || s.Type == "object" {
+	if s.Type == "" {
+		return setSchemaBranch{open: true, openArray: true}
+	}
+	if s.Type == "object" {
 		return setSchemaBranch{open: true}
 	}
 	return setSchemaBranch{}

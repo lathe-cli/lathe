@@ -43,6 +43,7 @@ type ClientOptions struct {
 	htmlResponseGuard    bool
 
 	sensitiveQueryParams map[string]bool
+	sensitiveHeaders     map[string]bool
 	checkRedirect        func(*http.Request, []*http.Request) error
 	redactCredential     func(string) string
 }
@@ -560,7 +561,7 @@ func requestCredentialRedactor(req *http.Request, opts ClientOptions) func(strin
 		}
 	}
 	for name, values := range req.Header {
-		if isSensitiveDebugName(name) {
+		if opts.sensitiveHeaders[strings.ToLower(name)] || isSensitiveDebugName(name) {
 			for _, value := range values {
 				add(value)
 			}

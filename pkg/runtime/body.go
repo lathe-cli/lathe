@@ -112,7 +112,7 @@ func buildBodyFromSet(sets []string, stringSets []string, values ...bodyValue) (
 		return nil, bodyUsageDetail("cannot combine top-level array index paths with object field paths")
 	}
 	out := map[string]any{}
-	if err := mergeJSONBodySets(out, "", nil, sets, stringSets, values...); err != nil {
+	if err := mergeJSONBodySetsWithMode(out, "", nil, rootArray, sets, stringSets, values...); err != nil {
 		return nil, err
 	}
 	if rootArray {
@@ -154,15 +154,36 @@ func jsonBodyFromFlags(s CommandSpec, input OperationInput) (map[string]any, []P
 }
 
 func mergeJSONBodySets(out map[string]any, mergePath string, flagFields []ParamSpec, sets, stringSets []string, values ...bodyValue) error {
+	return mergeJSONBodySetsWithMode(out, mergePath, flagFields, false, sets, stringSets, values...)
+}
+
+func mergeJSONBodySetsWithMode(out map[string]any, mergePath string, flagFields []ParamSpec, allowRootArray bool, sets, stringSets []string, values ...bodyValue) error {
+	checkRootArray := func(path string) error {
+		if allowRootArray {
+			return nil
+		}
+		segs, err := parsePath(path)
+		if err != nil {
+			return err
+		}
+		if len(segs) > 0 && segs[0].key == "" && segs[0].idx >= 0 {
+			return bodyUsageDetail("cannot combine top-level array index paths with object field paths")
+		}
+		return nil
+	}
+	allowMergedRootArray := allowRootArray && mergePath == ""
 	for _, kv := range sets {
 		path, value, err := parseSet(kv, "--set")
 		if err != nil {
 			return err
 		}
+		if err := checkRootArray(path); err != nil {
+			return err
+		}
 		if err := rejectBodyFlagSetConflict(path, flagFields, "--set"); err != nil {
 			return err
 		}
-		if err := setNestedPath(out, joinBodyPath(mergePath, path), inferValue(value)); err != nil {
+		if err := setNestedPathWithMode(out, joinBodyPath(mergePath, path), inferValue(value), allowMergedRootArray); err != nil {
 			return err
 		}
 	}
@@ -171,18 +192,24 @@ func mergeJSONBodySets(out map[string]any, mergePath string, flagFields []ParamS
 		if err != nil {
 			return err
 		}
+		if err := checkRootArray(path); err != nil {
+			return err
+		}
 		if err := rejectBodyFlagSetConflict(path, flagFields, "--set-str"); err != nil {
 			return err
 		}
-		if err := setNestedPath(out, joinBodyPath(mergePath, path), value); err != nil {
+		if err := setNestedPathWithMode(out, joinBodyPath(mergePath, path), value, allowMergedRootArray); err != nil {
 			return err
 		}
 	}
 	for _, field := range values {
+		if err := checkRootArray(field.path); err != nil {
+			return err
+		}
 		if err := rejectBodyFlagSetConflict(field.path, flagFields, field.flag); err != nil {
 			return err
 		}
-		if err := setNestedPath(out, joinBodyPath(mergePath, field.path), field.value); err != nil {
+		if err := setNestedPathWithMode(out, joinBodyPath(mergePath, field.path), field.value, allowMergedRootArray); err != nil {
 			return err
 		}
 	}
@@ -298,11 +325,15 @@ func parsePath(path string) ([]pathSegment, error) {
 }
 
 func setNestedPath(m map[string]any, path string, v any) error {
+	return setNestedPathWithMode(m, path, v, false)
+}
+
+func setNestedPathWithMode(m map[string]any, path string, v any, allowRootArray bool) error {
 	segs, err := parsePath(path)
 	if err != nil {
 		return err
 	}
-	return setNestedSegs(m, segs, v)
+	return setNestedSegs(m, segs, v, allowRootArray)
 }
 
 func getNestedPath(v any, path string) (any, bool) {
@@ -342,7 +373,7 @@ func getNestedSegs(v any, segs []pathSegment) (any, bool) {
 
 const maxBodyArrayIndex = 9999
 
-func setNestedSegs(m map[string]any, segs []pathSegment, v any) error {
+func setNestedSegs(m map[string]any, segs []pathSegment, v any, allowRootArray bool) error {
 	if len(segs) == 0 {
 		return nil
 	}
@@ -356,14 +387,18 @@ func setNestedSegs(m map[string]any, segs []pathSegment, v any) error {
 		}
 		switch next := m[seg.key].(type) {
 		case map[string]any:
-			return setNestedSegs(next, rest, v)
+			return setNestedSegs(next, rest, v, false)
 		case nil:
 			child := map[string]any{}
 			m[seg.key] = child
-			return setNestedSegs(child, rest, v)
+			return setNestedSegs(child, rest, v, false)
 		default:
 			return bodyPathConflictError()
 		}
+	}
+
+	if seg.key == "" && !allowRootArray {
+		return bodyUsageDetail("cannot combine top-level array index paths with object field paths")
 	}
 
 	if seg.idx > maxBodyArrayIndex {
@@ -394,7 +429,7 @@ func setNestedSegs(m map[string]any, segs []pathSegment, v any) error {
 		default:
 			return bodyPathConflictError()
 		}
-		if err := setNestedSegs(child, rest, v); err != nil {
+		if err := setNestedSegs(child, rest, v, false); err != nil {
 			return err
 		}
 		arr[seg.idx] = child
