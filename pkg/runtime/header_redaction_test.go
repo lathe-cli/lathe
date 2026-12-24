@@ -102,7 +102,10 @@ func TestSensitiveHeaderRedactionOnErrorsAndDryRun(t *testing.T) {
 						Params:   params,
 						Security: tc.security,
 					}
-					_, err := InvokeOperation(t.Context(), spec, input, OperationOptions{Hostname: server.URL})
+					_, err := InvokeOperation(t.Context(), spec, input, OperationOptions{
+						Hostname: server.URL,
+						Client:   ClientOptions{MaxRetries: -1},
+					})
 					if err == nil {
 						t.Fatalf("expected HTTP %d error", status)
 					}

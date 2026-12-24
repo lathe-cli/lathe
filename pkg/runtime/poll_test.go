@@ -30,7 +30,19 @@ func TestPollUntilDone_ImmediateSuccess(t *testing.T) {
 	testutil.Check(t, result["status"] == "done", "got status %q, want done", result["status"])
 }
 
+func fastPollBackoff(t *testing.T) {
+	t.Helper()
+	prevInit, prevMax := pollInitBackoff, pollMaxBackoff
+	pollInitBackoff = 5 * time.Millisecond
+	pollMaxBackoff = 20 * time.Millisecond
+	t.Cleanup(func() {
+		pollInitBackoff = prevInit
+		pollMaxBackoff = prevMax
+	})
+}
+
 func TestPollUntilDone_EventualSuccess(t *testing.T) {
+	fastPollBackoff(t)
 	var call int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&call, 1)
@@ -83,6 +95,7 @@ func TestPollUntilDone_AcceptsDefaultPortAbsoluteLocation(t *testing.T) {
 }
 
 func TestPollUntilDone_RejectsCrossHostAbsoluteLocation(t *testing.T) {
+	fastPollBackoff(t)
 	const querySecret = "poll-location-secret"
 	const password = "poll-userinfo-secret"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +161,7 @@ func TestPollUntilDone_RelativeLocationCannotChangeAuthority(t *testing.T) {
 type roundTripFunc = testutil.RoundTripFunc
 
 func TestPollUntilDone_Timeout(t *testing.T) {
+	fastPollBackoff(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "/status")
 		w.WriteHeader(http.StatusAccepted)
@@ -155,7 +169,7 @@ func TestPollUntilDone_Timeout(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := PollUntilDone(context.Background(), srv.URL, "/status", ClientOptions{Timeout: 5 * time.Second}, 2*time.Second)
+	_, err := PollUntilDone(context.Background(), srv.URL, "/status", ClientOptions{Timeout: 5 * time.Second}, 40*time.Millisecond)
 	testutil.Require(t, err != nil, "expected timeout error")
 	if got := ClassifyError(err).Code; got != CodeAPIError {
 		t.Fatalf("error code = %q, want %q", got, CodeAPIError)
@@ -240,6 +254,7 @@ func (b pollCancelBody) Close() error {
 }
 
 func TestPollUntilDone_ContextCancel(t *testing.T) {
+	fastPollBackoff(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "/status")
 		w.WriteHeader(http.StatusAccepted)
@@ -247,7 +262,7 @@ func TestPollUntilDone_ContextCancel(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 
 	_, err := PollUntilDone(ctx, srv.URL, "/status", ClientOptions{Timeout: 5 * time.Second}, 30*time.Second)
