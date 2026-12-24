@@ -25,7 +25,16 @@ install: build ## Install local lathe binary into BINDIR
 
 # ── Quality ──────────────────────────────────────────────────────────────────
 
-.PHONY: check test bench vet fmt fmt-check lint
+.PHONY: check check-fast test bench vet fmt fmt-check lint
+
+check-fast: ## Fast local gate (<15s) — fmt-check, vet, lint
+	@printf '\n$(BOLD)[1/3] Checking format$(RESET)\n'
+	@$(MAKE) --no-print-directory fmt-check
+	@printf '\n$(BOLD)[2/3] Running vet$(RESET)\n'
+	$(GO) vet ./...
+	@printf '\n$(BOLD)[3/3] Running lint$(RESET)\n'
+	@$(MAKE) --no-print-directory lint
+	@printf '\n$(GREEN)  ✓ Fast checks passed$(RESET)\n\n'
 
 check: ## Full quality gate — fmt-check, vet, lint, test
 	@printf '\n$(BOLD)[1/4] Checking format$(RESET)\n'

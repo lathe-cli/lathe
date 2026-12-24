@@ -9,10 +9,11 @@ import (
 	"time"
 )
 
-const (
-	DefaultPollTimeout = 5 * time.Minute
-	pollInitBackoff    = 1 * time.Second
-	pollMaxBackoff     = 30 * time.Second
+const DefaultPollTimeout = 5 * time.Minute
+
+var (
+	pollInitBackoff = 1 * time.Second
+	pollMaxBackoff  = 30 * time.Second
 )
 
 func PollUntilDone(ctx context.Context, hostname, location string, opts ClientOptions, timeout time.Duration, requestURI ...string) ([]byte, error) {

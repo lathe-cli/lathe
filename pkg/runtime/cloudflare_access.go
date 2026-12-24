@@ -24,7 +24,11 @@ import (
 
 const cloudflareAccessTokenHeader = "Cf-Access-Token"
 const accessTokenLimit = 32 << 10
-const accessTokenTimeout = 8 * time.Second
+
+var (
+	accessTokenTimeout   = 8 * time.Second
+	accessTokenWaitDelay = time.Second
+)
 
 type accessSessionKey struct{}
 
@@ -195,7 +199,7 @@ func readAccessToken(ctx context.Context, origin string) (accessToken, error) {
 	tokenCtx, cancel := context.WithTimeout(ctx, accessTokenTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(tokenCtx, "cloudflared", "access", "token", "-app="+origin)
-	cmd.WaitDelay = time.Second
+	cmd.WaitDelay = accessTokenWaitDelay
 	var out accessOutput
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard

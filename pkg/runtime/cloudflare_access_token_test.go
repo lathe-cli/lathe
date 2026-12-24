@@ -98,7 +98,19 @@ func TestAccessTokenFailuresDoNotSendRequests(t *testing.T) {
 	}
 }
 
+func fastAccessTimeout(t *testing.T) {
+	t.Helper()
+	prevTimeout, prevWait := accessTokenTimeout, accessTokenWaitDelay
+	accessTokenTimeout = time.Second
+	accessTokenWaitDelay = 250 * time.Millisecond
+	t.Cleanup(func() {
+		accessTokenTimeout = prevTimeout
+		accessTokenWaitDelay = prevWait
+	})
+}
+
 func TestAccessTokenCancellationAndTimeout(t *testing.T) {
+	fastAccessTimeout(t)
 	for _, deadline := range []time.Duration{30 * time.Millisecond, 0} {
 		t.Run(deadline.String(), func(t *testing.T) {
 			fakeAccessCommand(t, "timeout")
@@ -121,6 +133,7 @@ func TestAccessTokenCancellationAndTimeout(t *testing.T) {
 }
 
 func TestAccessTokenWaitDelayBoundsInheritedStdout(t *testing.T) {
+	fastAccessTimeout(t)
 	pidPath := filepath.Join(t.TempDir(), "child.pid")
 	t.Setenv("ACCESS_TEST_CHILD_PID", pidPath)
 	fakeAccessCommand(t, "inherit")
@@ -260,7 +273,7 @@ func TestAccessLookupCallerCancellation(t *testing.T) {
 			defer cancel()
 			firstOpts := opts
 			if mode == "timeout-then-fresh" {
-				firstOpts.Timeout = time.Second
+				firstOpts.Timeout = 50 * time.Millisecond
 			}
 			first := make(chan error, 1)
 			go func() { _, err := DoRaw(firstCtx, "api.example", "GET", "/first", nil, firstOpts); first <- err }()
