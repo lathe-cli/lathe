@@ -17,10 +17,6 @@ func Run(args []string) error {
 	return runWithOutputs(args, os.Stdout, os.Stderr)
 }
 
-func RunWithOutput(args []string, output io.Writer) error {
-	return runWithOutputs(args, output, output)
-}
-
 func runWithOutputs(args []string, stdout io.Writer, stderr io.Writer) error {
 	if len(args) == 0 {
 		printRootUsage(stderr)

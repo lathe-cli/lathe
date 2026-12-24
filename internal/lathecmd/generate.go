@@ -108,9 +108,6 @@ func buildGeneratedApp(cfg *sourceconfig.Config, overlays map[string]overlay.Mod
 				specs[i].DefaultHostname = *src.DefaultHostname
 			}
 		}
-		if err := render.ValidateOverlayModule(specs, overlays[src.Name]); err != nil {
-			return nil, fmt.Errorf("source %q overlay: %w", src.Name, err)
-		}
 		specs, err = render.MergeOverlayModule(specs, overlays[src.Name])
 		if err != nil {
 			return nil, fmt.Errorf("source %q overlay: %w", src.Name, err)

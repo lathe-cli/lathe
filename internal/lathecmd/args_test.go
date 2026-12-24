@@ -11,7 +11,7 @@ import (
 func TestVersionRejectsExtraArguments(t *testing.T) {
 	for _, name := range []string{"version", "--version", "-v"} {
 		var out bytes.Buffer
-		if err := RunWithOutput([]string{name, "extra"}, &out); err == nil || out.Len() != 0 {
+		if err := runWithOutputs([]string{name, "extra"}, &out, &out); err == nil || out.Len() != 0 {
 			t.Fatalf("%s: %v, %q", name, err, out.String())
 		}
 	}

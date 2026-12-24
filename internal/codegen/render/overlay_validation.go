@@ -15,6 +15,11 @@ import (
 )
 
 func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) error {
+	_, err := MergeOverlayModule(specs, mod)
+	return err
+}
+
+func validateOverlayInputs(specs []runtime.CommandSpec, mod overlay.Module) error {
 	if err := validateModuleFormats(mod.Formats); err != nil {
 		return err
 	}
@@ -65,17 +70,7 @@ func ValidateOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) erro
 			}
 		}
 	}
-	merged, err := mergeOverlaySpecs(specs, mod)
-	if err != nil {
-		return err
-	}
-	if err := validateParamFlags(merged); err != nil {
-		return err
-	}
-	if err := validateGroupOverrides(merged, mod.Groups); err != nil {
-		return err
-	}
-	return validateRuntimeSchemaBindings(specs, merged, mod)
+	return nil
 }
 
 func validateParamFlags(specs []runtime.CommandSpec) error {

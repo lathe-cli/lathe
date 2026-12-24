@@ -127,15 +127,9 @@ func TestSkillDirectoryRejectsSymlinks(t *testing.T) {
 			},
 		},
 		{
-			name: "RenderSkillDirectory",
+			name: "Output.Skill",
 			run: func(root string) error {
-				return RenderSkillDirectory(root, manifest, nil)
-			},
-		},
-		{
-			name: "RenderSkillDirectoryWithInclude",
-			run: func(root string) error {
-				return RenderSkillDirectoryWithInclude(root, manifest, nil, SkillInclude{})
+				return writeTestSkill(root, manifest, nil, SkillInclude{}, false)
 			},
 		},
 	}
@@ -174,7 +168,7 @@ func TestSkillDirectoryRejectsSymlinksAbsolutePath(t *testing.T) {
 	testutil.NoError(t, os.WriteFile(canary, []byte("keep"), 0o644))
 	testutil.NoError(t, os.Symlink(outside, filepath.Join(dir, "skills")))
 
-	err := RenderSkillDirectory(filepath.Join(dir, "skills", "acmectl"), &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil)
+	err := ValidateSkillDirectoryWithInclude(filepath.Join(dir, "skills", "acmectl"), &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil, SkillInclude{})
 	testutil.Require(t, err != nil, "expected absolute parent symlink to be rejected")
 	data, readErr := os.ReadFile(canary)
 	testutil.NoError(t, readErr)
@@ -234,37 +228,5 @@ func TestOutputWriteRejectsSkillSymlinks(t *testing.T) {
 		if _, statErr := os.Stat("internal/generated"); !os.IsNotExist(statErr) {
 			t.Fatalf("Output.Write wrote generated files before rejecting skill symlink: %v", statErr)
 		}
-	})
-
-	t.Run("RenderSkillBundlePackage rejects parent symlink", func(t *testing.T) {
-		chdirWithGeneratedRoot(t)
-		outside := t.TempDir()
-		child := filepath.Join(outside, "demo")
-		testutil.NoError(t, os.MkdirAll(child, 0o755))
-		testutil.NoError(t, os.WriteFile(filepath.Join(child, "SKILL.md"), []byte("external\n"), 0o644))
-		testutil.NoError(t, os.Symlink(outside, "skills"))
-
-		err := RenderSkillBundlePackage(filepath.Join("skills", "demo"), "demo")
-		testutil.Require(t, err != nil, "RenderSkillBundlePackage accepted symlinked parent")
-	})
-
-	t.Run("legacy bundle cleanup fails closed when skills parent is symlink", func(t *testing.T) {
-		chdirWithGoMod(t)
-		outside := t.TempDir()
-		child := filepath.Join(outside, "demo")
-		testutil.NoError(t, os.MkdirAll(child, 0o755))
-		testutil.NoError(t, os.WriteFile(filepath.Join(child, skillOwnerFile), []byte("owned\n"), 0o644))
-		testutil.NoError(t, os.WriteFile(filepath.Join(child, "SKILL.md"), []byte("user edited\n"), 0o644))
-		testutil.NoError(t, os.Symlink(outside, "skills"))
-
-		testutil.NoError(t, os.MkdirAll(filepath.Join(SkillBundleDir, "demo"), 0o755))
-		testutil.NoError(t, os.WriteFile(filepath.Join(SkillBundleDir, "skillbundle_gen.go"), []byte(generatedMarker+"\n\npackage skillbundle\n\nconst Root = \"demo\"\n"), 0o644))
-		testutil.NoError(t, os.WriteFile(filepath.Join(SkillBundleDir, "demo/SKILL.md"), []byte("user edited\n"), 0o644))
-
-		err := RemoveSkillBundlePackage()
-		testutil.Require(t, err != nil, "legacy bundle removal trusted symlinked skills directory")
-		data, readErr := os.ReadFile(filepath.Join(SkillBundleDir, "demo/SKILL.md"))
-		testutil.NoError(t, readErr)
-		testutil.Require(t, string(data) == "user edited\n", "user edited bundle file was deleted")
 	})
 }

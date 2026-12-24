@@ -15,7 +15,7 @@ import (
 
 func mustMergeOverlay(t *testing.T, specs []runtime.CommandSpec, overrides map[string]overlay.Override) []runtime.CommandSpec {
 	t.Helper()
-	merged, err := MergeOverlay(specs, overrides)
+	merged, err := MergeOverlayModule(specs, overlay.Module{Commands: overrides})
 	testutil.Require(t, err == nil, "%v", err)
 	return merged
 }

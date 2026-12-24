@@ -60,10 +60,6 @@ func (e *LatheError) Unwrap() error {
 	return e.cause
 }
 
-func NewLatheError(code string, exitCode int, cause error) *LatheError {
-	return NewError(code, exitCode, cause.Error(), defaultErrorHint(code), cause)
-}
-
 func NewError(code string, exitCode int, message, hint string, cause error) *LatheError {
 	return &LatheError{
 		Code:     code,

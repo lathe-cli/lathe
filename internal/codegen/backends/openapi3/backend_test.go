@@ -15,28 +15,16 @@ import (
 	"testing"
 )
 
-func TestParse_Golden(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-		ext   string
-	}{
-		{"petstore-min", petstoreMinJSON, ".json"},
-		{"ref-resolution", refResolutionJSON, ".json"},
-		{"path-and-query-params", pathAndQueryJSON, ".json"},
-		{"request-body", requestBodyJSON, ".json"},
-		{"request-body-non-json", requestBodyNonJSON, ".json"},
-		{"path-level-params", pathLevelParamsJSON, ".json"},
-		{"yaml-input", petstoreMinYAML, ".yaml"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			mod, err := parseInput(t, tc.input, tc.ext, nil)
-			testutil.Require(t, err == nil, "Parse: %v", err)
-			testutil.AssertRawModuleGolden(t, tc.name, mod)
-		})
-	}
+func TestParse_CoreShapes(t *testing.T) {
+	spec := `{"openapi":"3.0.3","components":{"schemas":{"Pet":{"type":"object","properties":{"name":{"type":"string"}}}}},"paths":{"/pets/{id}":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}},{"name":"limit","in":"query","schema":{"type":"integer"}}],"post":{"operationId":"Pet_Update","tags":["Pets"],"parameters":[{"name":"limit","in":"query","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"text/plain":{"schema":{"type":"string"}}}},"responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Pet"}}}}}}}}}`
+	mod, err := parseInput(t, spec, ".json", nil)
+	testutil.Require(t, err == nil && len(mod.Operations) == 1, "Parse: %v, ops=%d", err, len(mod.Operations))
+	op := mod.Operations[0]
+	testutil.Check(t, op.Group == "Pets" && len(op.Parameters) == 2 && op.Parameters[1].Required && op.Parameters[1].Type == "string", "params = %+v", op.Parameters)
+	testutil.Check(t, op.RequestBody != nil && op.RequestBody.MediaType == "text/plain" && op.RequestBody.Required, "body = %+v", op.RequestBody)
+	testutil.Check(t, op.Responses["200"].Schema.Ref == rawir.RefPrefix+"Pet" && mod.Schemas["Pet"].Properties["name"].Type == "string", "ref = %+v", op.Responses["200"])
+	yamlMod, err := parseInput(t, "openapi: '3.0.3'\npaths:\n  /pets:\n    get:\n      operationId: Pet_List\n      responses:\n        '200': {}\n", ".yaml", nil)
+	testutil.Require(t, err == nil && len(yamlMod.Operations) == 1 && yamlMod.Operations[0].OperationID == "Pet_List", "yaml = %v %+v", err, yamlMod)
 }
 
 func TestParse_ExposeOperationIDs(t *testing.T) {

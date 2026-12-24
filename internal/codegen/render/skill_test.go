@@ -118,12 +118,13 @@ func TestRenderSkillDirectory_GeneratesSkillStructure(t *testing.T) {
 		},
 	})
 
-	testutil.NoError(t, RenderSkillDirectory(filepath.Join(dir, "skills", "acmectl"), manifest, []SkillModule{{
+	t.Chdir(dir)
+	testutil.NoError(t, writeTestSkill("skills/acmectl", manifest, []SkillModule{{
 		Source: source,
 		State:  &specsync.State{Source: "users", Backend: "openapi3", SyncedFrom: "v1.0.0", RepoURL: "https://example.com/acme.git", ResolvedSHA: "abc123"},
 		Flat:   true,
 		Specs:  RewriteCommandExamples("acmectl", "users", merged, true),
-	}}))
+	}}, SkillInclude{}, false))
 
 	skill := readFile(t, dir, "skills/acmectl/SKILL.md")
 	for _, want := range []string{
@@ -203,9 +204,11 @@ func TestRenderSkillDirectory_GeneratesSkillStructure(t *testing.T) {
 }
 
 func TestRenderSkillDirectory_CloudflareAccessSetup(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "skills", "acmectl")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	root := filepath.Join(dir, "skills", "acmectl")
 	manifest := &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}
-	testutil.NoError(t, RenderSkillDirectory(root, manifest, nil))
+	testutil.NoError(t, writeTestSkill("skills/acmectl", manifest, nil, SkillInclude{}, false))
 	var guidance string
 	for _, path := range []string{"SKILL.md", "references/catalog.md"} {
 		body := readFile(t, root, path)
@@ -457,17 +460,18 @@ func TestRenderModuleReference_GraphQLSourceSummary(t *testing.T) {
 }
 
 func TestRenderSkillDirectory_RejectsUnsafeRoot(t *testing.T) {
-	err := RenderSkillDirectory("", &config.Manifest{CLI: config.CLIInfo{Name: "x"}}, nil)
+	err := ValidateSkillDirectoryWithInclude("", &config.Manifest{CLI: config.CLIInfo{Name: "x"}}, nil, SkillInclude{})
 	testutil.Require(t, err != nil, "expected invalid root error")
 }
 
 func TestRenderSkillDirectory_RefusesExistingUnownedDirectory(t *testing.T) {
 	dir := t.TempDir()
-	root := filepath.Join(dir, "skills", "acmectl")
+	t.Chdir(dir)
+	root := filepath.Join("skills", "acmectl")
 	testutil.NoError(t, os.MkdirAll(root, 0o755))
 	testutil.NoError(t, os.WriteFile(filepath.Join(root, "sentinel.txt"), []byte("keep"), 0o644))
 
-	err := RenderSkillDirectory(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil)
+	err := writeTestSkill(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil, SkillInclude{}, false)
 	testutil.Require(t, err != nil, "expected unowned directory error")
 	testutil.Require(t, strings.Contains(err.Error(), "refusing to remove"), "unexpected error: %v", err)
 	if got := readFile(t, dir, "skills/acmectl/sentinel.txt"); got != "keep" {
@@ -477,11 +481,12 @@ func TestRenderSkillDirectory_RefusesExistingUnownedDirectory(t *testing.T) {
 
 func TestRenderSkillDirectory_RefusesLegacyOwnerMarker(t *testing.T) {
 	dir := t.TempDir()
-	root := filepath.Join(dir, "skills", "acmectl")
+	t.Chdir(dir)
+	root := filepath.Join("skills", "acmectl")
 	testutil.NoError(t, os.MkdirAll(root, 0o755))
 	testutil.NoError(t, os.WriteFile(filepath.Join(root, ".lathe-codegen-skill"), []byte("legacy marker\n"), 0o644))
 
-	err := RenderSkillDirectory(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil)
+	err := writeTestSkill(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil, SkillInclude{}, false)
 	testutil.Require(t, err != nil, "expected legacy owner marker to be rejected")
 	testutil.Require(t, strings.Contains(err.Error(), "refusing to remove"), "unexpected error: %v", err)
 	if got := readFile(t, dir, "skills/acmectl/.lathe-codegen-skill"); got != "legacy marker\n" {
@@ -491,12 +496,13 @@ func TestRenderSkillDirectory_RefusesLegacyOwnerMarker(t *testing.T) {
 
 func TestRenderSkillDirectory_RegeneratesOwnedDirectory(t *testing.T) {
 	dir := t.TempDir()
-	root := filepath.Join(dir, "skills", "acmectl")
+	t.Chdir(dir)
+	root := filepath.Join("skills", "acmectl")
 	testutil.NoError(t, os.MkdirAll(root, 0o755))
 	testutil.NoError(t, os.WriteFile(filepath.Join(root, skillOwnerFile), []byte("old marker"), 0o644))
 	testutil.NoError(t, os.WriteFile(filepath.Join(root, "stale.txt"), []byte("stale"), 0o644))
 
-	testutil.NoError(t, RenderSkillDirectory(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil))
+	testutil.NoError(t, writeTestSkill(root, &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil, SkillInclude{}, false))
 	if _, err := os.Stat(filepath.Join(root, "stale.txt")); !os.IsNotExist(err) {
 		t.Fatalf("stale file should be removed, stat err = %v", err)
 	}

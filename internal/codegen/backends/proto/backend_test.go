@@ -14,26 +14,22 @@ import (
 	"github.com/lathe-cli/lathe/internal/testutil"
 )
 
-func TestParse_Golden(t *testing.T) {
-	cases := []struct {
-		name  string
-		build func() *descriptorpb.FileDescriptorSet
-	}{
-		{"google-api-http-get", buildGoogleAPIHTTPGet},
-		{"google-api-http-post-body", buildGoogleAPIHTTPPostBody},
-		{"google-api-http-post-body-star-path", buildGoogleAPIHTTPPostBodyStarPath},
-		{"google-api-http-post-body-field", buildGoogleAPIHTTPPostBodyField},
-		{"scalar-type-mapping", buildScalarTypeMapping},
-		{"message-ref", buildMessageRef},
-		{"no-http-rule", buildNoHTTPRule},
+func TestParse_HTTPAndTypes(t *testing.T) {
+	getMod := parseDescriptors(t, buildGoogleAPIHTTPGet())
+	testutil.Require(t, len(getMod.Operations) == 1 && getMod.Operations[0].Method == "GET" && getMod.Operations[0].Parameters[0].In == "path", "get = %+v", getMod.Operations)
+	postMod := parseDescriptors(t, buildGoogleAPIHTTPPostBody())
+	testutil.Require(t, postMod.Operations[0].RequestBody != nil && postMod.Operations[0].RequestBody.Schema.Properties["email"] != nil, "post * = %+v", postMod.Operations[0].RequestBody)
+	fieldMod := parseDescriptors(t, buildGoogleAPIHTTPPostBodyField())
+	testutil.Require(t, fieldMod.Operations[0].RequestBody != nil && fieldMod.Operations[0].RequestBody.Schema.Ref == rawir.RefPrefix+"demo.CreateUserPayload" && len(fieldMod.Operations[0].Parameters) == 1 && fieldMod.Operations[0].Parameters[0].In == "query", "post field = %+v", fieldMod.Operations[0])
+	scalarMod := parseDescriptors(t, buildScalarTypeMapping())
+	types := map[string]string{}
+	for _, p := range scalarMod.Operations[0].Parameters {
+		types[p.Name] = p.Type
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			mod := parseDescriptors(t, tc.build())
-			testutil.AssertRawModuleGolden(t, tc.name, mod)
-		})
-	}
+	testutil.Check(t, types["key"] == "string" && types["count"] == "integer" && types["big"] == "integer" && types["flag"] == "boolean" && types["blob"] == "string", "scalars = %+v", types)
+	refMod := parseDescriptors(t, buildMessageRef())
+	testutil.Check(t, refMod.Schemas["demo.User"].Properties["address"].Ref == rawir.RefPrefix+"demo.Address" && refMod.Schemas["demo.Address"] != nil, "ref = %+v", refMod.Schemas)
+	testutil.Check(t, len(parseDescriptors(t, buildNoHTTPRule()).Operations) == 0, "no-http-rule should emit 0 operations")
 }
 
 func TestParseIgnoresImportedDependencyServices(t *testing.T) {

@@ -41,7 +41,9 @@ func TestRenderWorkflows_EmitsPointerFieldLiterals(t *testing.T) {
 		}},
 	}}
 
-	testutil.NoError(t, RenderWorkflows(specs))
+	var out Output
+	testutil.NoError(t, out.workflows(specs))
+	testutil.NoError(t, out.Write())
 	got := generatedFile(t, "workflows/workflows_gen.go")
 	for _, want := range []string{
 		`RequestBody: &runtime.RequestBody{`,
@@ -77,7 +79,9 @@ func TestRenderWorkflows_EmitsStepConditions(t *testing.T) {
 		}},
 	}}
 
-	testutil.NoError(t, RenderWorkflows(specs))
+	var out Output
+	testutil.NoError(t, out.workflows(specs))
+	testutil.NoError(t, out.Write())
 	got := generatedFile(t, "workflows/workflows_gen.go")
 	for _, want := range []string{
 		`When: []runtime.WorkflowCondition{`,
@@ -92,7 +96,9 @@ func TestRenderWorkflows_EmitsStepConditions(t *testing.T) {
 
 func TestRenderWorkflowsChecksRuntimeSchema(t *testing.T) {
 	chdirWithGeneratedRoot(t)
-	testutil.NoError(t, RenderWorkflows(nil))
+	var out Output
+	testutil.NoError(t, out.workflows(nil))
+	testutil.NoError(t, out.Write())
 	got := generatedFile(t, "workflows/workflows_gen.go")
 	if !containsGo(got, `if err := runtime.AssertSchema(generatedSchemaVersion); err != nil { return err }`) {
 		t.Fatal("workflow mount lacks schema check")

@@ -45,20 +45,20 @@ func TestResolveFlatCommandPath(t *testing.T) {
 		})
 	}
 
-	_, err := MergeOverlay([]runtime.CommandSpec{
+	_, err := MergeOverlayModule([]runtime.CommandSpec{
 		{Group: "Repos", Use: "create-repo", OperationID: "Repos_CreateRepo"},
 		{Group: "Repos", Use: "create", OperationID: "Repos_Create"},
-	}, map[string]overlay.Override{
+	}, overlay.Module{Commands: map[string]overlay.Override{
 		"create-repo": {Use: "create"},
-	})
+	}})
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), `"repos create" conflicts`), "expected renamed command conflict error, got %v", err)
 
-	_, err = MergeOverlay([]runtime.CommandSpec{
+	_, err = MergeOverlayModule([]runtime.CommandSpec{
 		{Group: "Users", Use: "get-user", OperationID: "Users_GetUser", Method: "GET", PathTpl: "/users/{id}"},
 		{Group: "Users", Use: "remove-user", OperationID: "Users_RemoveUser", Method: "DELETE", PathTpl: "/users/{id}"},
-	}, map[string]overlay.Override{
+	}, overlay.Module{Commands: map[string]overlay.Override{
 		"remove-user": {Aliases: []string{"get-user"}},
-	})
+	}})
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "alias"), "expected canonical command alias conflict error, got %v", err)
 }
 
@@ -118,15 +118,15 @@ func TestRenderRejectsReservedGeneratedModuleNames(t *testing.T) {
 	for _, name := range reserved {
 		t.Run(name, func(t *testing.T) {
 			chdirWithGeneratedRoot(t)
-			err := RenderModule(name, name, nil, nil)
-			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "RenderModule(%q) = %v", name, err)
-			err = RenderModulesGen([]ModuleMount{{Name: name}})
-			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "RenderModulesGen(%q) = %v", name, err)
+			err := writeTestModule(name, name, nil, nil)
+			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "writeTestModule(%q) = %v", name, err)
+			err = writeTestModulesGen([]ModuleMount{{Name: name}}, ModulesGenOptions{})
+			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "writeTestModulesGen(%q) = %v", name, err)
 		})
 	}
 	t.Run("duplicate", func(t *testing.T) {
 		chdirWithGeneratedRoot(t)
-		err := RenderModulesGen([]ModuleMount{{Name: "alpha"}, {Name: "alpha"}})
-		testutil.Require(t, err != nil && strings.Contains(err.Error(), "more than once"), "duplicate RenderModulesGen = %v", err)
+		err := writeTestModulesGen([]ModuleMount{{Name: "alpha"}, {Name: "alpha"}}, ModulesGenOptions{})
+		testutil.Require(t, err != nil && strings.Contains(err.Error(), "more than once"), "duplicate writeTestModulesGen = %v", err)
 	})
 }

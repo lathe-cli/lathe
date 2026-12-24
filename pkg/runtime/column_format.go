@@ -135,44 +135,10 @@ func formatScaledNumberColumnValue(value any, format ColumnFormat) (string, bool
 }
 
 func resolveColumnFormat(format ColumnFormat) (ColumnFormat, bool) {
-	if format.Kind != "currency" && format.Kind != "number" && format.Kind != "scaled_number" {
-		if preset, ok := ColumnFormatPreset(format.Kind); ok {
-			format = mergeColumnFormat(preset, format)
-		}
-	}
 	if !validColumnFormat(format) {
 		return ColumnFormat{}, false
 	}
 	return format, true
-}
-
-func mergeColumnFormat(base, override ColumnFormat) ColumnFormat {
-	out := base
-	if override.Currency != "" {
-		out.Currency = override.Currency
-	}
-	if override.Unit != "" {
-		out.Unit = override.Unit
-	}
-	if len(override.Units) > 0 {
-		out.Units = slices.Clone(override.Units)
-	}
-	if override.Base != 0 {
-		out.Base = override.Base
-	}
-	if override.SourceScale != 0 {
-		out.SourceScale = override.SourceScale
-	}
-	if override.Grouping {
-		out.Grouping = true
-	}
-	if override.MinFractionDigits != 0 {
-		out.MinFractionDigits = override.MinFractionDigits
-	}
-	if override.MaxFractionDigits != 0 {
-		out.MaxFractionDigits = override.MaxFractionDigits
-	}
-	return out
 }
 
 func validColumnFormat(format ColumnFormat) bool {

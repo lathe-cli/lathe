@@ -37,30 +37,9 @@ type skillFile struct {
 	mode fs.FileMode
 }
 
-func RenderSkillDirectory(root string, manifest *config.Manifest, modules []SkillModule) error {
-	return renderSkillDirectory(root, manifest, modules, SkillInclude{})
-}
-
-func RenderSkillDirectoryWithInclude(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude) error {
-	return renderSkillDirectory(root, manifest, modules, include)
-}
-
 func ValidateSkillDirectoryWithInclude(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude) error {
 	_, _, err := prepareSkillDirectory(root, manifest, modules, include)
 	return err
-}
-
-func renderSkillDirectory(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude) error {
-	files, count, err := prepareSkillDirectory(root, manifest, modules, include)
-	if err != nil {
-		return err
-	}
-	clean := filepath.Clean(root)
-	if err := writeSkillDirectory(clean, files); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "wrote %s: %d modules\n", clean, count)
-	return nil
 }
 
 func prepareSkillDirectory(root string, manifest *config.Manifest, modules []SkillModule, include SkillInclude) (map[string]skillFile, int, error) {
