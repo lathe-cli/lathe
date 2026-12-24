@@ -11,6 +11,7 @@ import (
 	"github.com/lathe-cli/lathe/internal/overlay"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/internal/specsync"
+	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 
 	"github.com/lathe-cli/lathe/internal/testutil"
@@ -106,7 +107,7 @@ func TestRenderModule_AppliesOverlay(t *testing.T) {
 		},
 	}
 
-	testutil.NoError(t, RenderModule("demo", "", specs, overrides))
+	testutil.NoError(t, writeTestModule("demo", "", specs, overrides))
 	got := generatedModule(t, "demo")
 
 	for _, want := range []string{
@@ -177,7 +178,7 @@ func TestRenderModule_EmitsRequestBodyEnvelope(t *testing.T) {
 		},
 	}}
 
-	testutil.NoError(t, RenderModule("demo", "", specs, nil))
+	testutil.NoError(t, writeTestModule("demo", "", specs, nil))
 	got := generatedModule(t, "demo")
 
 	for _, want := range []string{
@@ -201,7 +202,7 @@ func TestRenderModule_IgnoreDropsCommand(t *testing.T) {
 	overrides := map[string]overlay.Override{
 		"delete-addon": {Ignore: true},
 	}
-	testutil.NoError(t, RenderModule("demo", "", specs, overrides))
+	testutil.NoError(t, writeTestModule("demo", "", specs, overrides))
 	got := generatedModule(t, "demo")
 	testutil.Check(t, containsGo(got, `"install-addon"`), "install-addon should be present")
 	testutil.Check(t, !containsGo(got, `"delete-addon"`), "delete-addon should be ignored")
@@ -221,10 +222,11 @@ func TestRenderModule_GroupAndHiddenOverride(t *testing.T) {
 			"get-item": {Group: "Items", Hidden: &hidden},
 		},
 	}
-	testutil.NoError(t, ValidateOverlayModule(specs, mod))
 	merged := mustMergeOverlayModule(t, specs, mod)
 	testutil.Require(t, merged[0].GroupShort == "Inspect inventory items", "group short = %q", merged[0].GroupShort)
-	testutil.NoError(t, renderModuleSpecs("demo", "demo", merged))
+	var out Output
+	testutil.NoError(t, out.Module("demo", "demo", merged))
+	testutil.NoError(t, out.Write())
 	got := generatedModule(t, "demo")
 	testutil.Check(t, !containsGo(got, `"Default"`), "group should be overridden; Default should not appear")
 	testutil.Check(t, containsGo(got, `"Items"`), "group should be overridden to Items")
@@ -253,7 +255,7 @@ func TestRenderModule_ParamOverride(t *testing.T) {
 	}
 	merged := mustMergeOverlay(t, specs, overrides)
 	testutil.Require(t, merged[0].Params[0].Argument == "state", "merged positional mapping = %#v", merged[0].Params[0])
-	testutil.NoError(t, RenderModule("demo", "", specs, overrides))
+	testutil.NoError(t, writeTestModule("demo", "", specs, overrides))
 	got := generatedModule(t, "demo")
 	testutil.Check(t, containsGo(got, `"user-status"`), "flag should be renamed to user-status")
 	testutil.Check(t, containsGo(got, `"override help"`), "help should be overridden")
@@ -269,14 +271,14 @@ func TestRenderModule_NilOverrides(t *testing.T) {
 	specs := []runtime.CommandSpec{
 		{Group: "Addon", Use: "install-addon", Short: "raw short", Method: "POST", PathTpl: "/x"},
 	}
-	testutil.NoError(t, RenderModule("demo", "", specs, nil))
+	testutil.NoError(t, writeTestModule("demo", "", specs, nil))
 	testutil.Check(t, containsGo(generatedModule(t, "demo"), `"raw short"`), "expected raw short preserved when overrides is nil")
 }
 
 func TestRenderModulesGen_PropagatesMountErrors(t *testing.T) {
 	chdirWithGeneratedRoot(t)
 
-	testutil.NoError(t, RenderModulesGen([]ModuleMount{{Name: "alpha"}, {Name: "beta"}}))
+	testutil.NoError(t, writeTestModulesGen([]ModuleMount{{Name: "alpha"}, {Name: "beta"}}, ModulesGenOptions{}))
 	got := generatedFile(t, "modules_gen.go")
 	for _, want := range []string{
 		`func MountModules(root *cobra.Command) error`,
@@ -292,7 +294,7 @@ func TestRenderModulesGen_PropagatesMountErrors(t *testing.T) {
 func TestRenderModulesGen_UsesFlatMount(t *testing.T) {
 	chdirWithGeneratedRoot(t)
 
-	testutil.NoError(t, RenderModulesGen([]ModuleMount{{Name: "alpha", Flat: true}}))
+	testutil.NoError(t, writeTestModulesGen([]ModuleMount{{Name: "alpha", Flat: true}}, ModulesGenOptions{}))
 	if got := generatedFile(t, "modules_gen.go"); !containsGo(got, `if err := alpha.MountFlat(root); err != nil`) {
 		t.Fatalf("output did not use MountFlat:\n%s", got)
 	}
@@ -301,7 +303,7 @@ func TestRenderModulesGen_UsesFlatMount(t *testing.T) {
 func TestRenderModulesGen_AttachesSourceProvenance(t *testing.T) {
 	chdirWithGeneratedRoot(t)
 
-	testutil.NoError(t, RenderModulesGenWithOptions([]ModuleMount{{Name: "pets"}, {Name: "local"}}, ModulesGenOptions{
+	testutil.NoError(t, writeTestModulesGen([]ModuleMount{{Name: "pets"}, {Name: "local"}}, ModulesGenOptions{
 		Sources: []runtime.SourceProvenance{
 			{ID: "pets", Backend: "openapi3", Kind: "git", RepoURL: "https://example.com/petstore.git", PinnedTag: "v1.0.0", ResolvedSHA: "abc123", Reproducible: true},
 			{ID: "local", Backend: "openapi3", Kind: "local", Reproducible: false},
@@ -336,7 +338,7 @@ func TestSourceProvenance_ReproducibleRequiresPinnedInputs(t *testing.T) {
 func TestRenderModulesGen_WithSkillBundle(t *testing.T) {
 	chdirWithGeneratedRoot(t)
 
-	testutil.NoError(t, RenderModulesGenWithOptions([]ModuleMount{{Name: "alpha"}}, ModulesGenOptions{
+	testutil.NoError(t, writeTestModulesGen([]ModuleMount{{Name: "alpha"}}, ModulesGenOptions{
 		SkillBundle: &SkillBundleMount{Root: "acmectl"},
 	}))
 	got := generatedFile(t, "modules_gen.go")
@@ -353,14 +355,10 @@ func TestRenderModulesGen_WithSkillBundle(t *testing.T) {
 
 func TestRenderSkillBundlePackage(t *testing.T) {
 	chdirWithGeneratedRoot(t)
-	testutil.NoError(t, os.MkdirAll("skills/acmectl/agents", 0o755))
-	testutil.NoError(t, os.WriteFile("skills/acmectl/SKILL.md", []byte("---\nname: acmectl\ndescription: test\n---\n"), 0o644))
-	testutil.NoError(t, os.WriteFile("skills/acmectl/.lathe-skill", []byte("owner"), 0o644))
-	testutil.NoError(t, os.WriteFile("skills/acmectl/agents/openai.yaml", []byte("version: 1\n"), 0o644))
 	testutil.NoError(t, os.MkdirAll("internal/generated/skillbundle/otherctl", 0o755))
 	testutil.NoError(t, os.WriteFile("internal/generated/skillbundle/otherctl/SKILL.md", []byte("other"), 0o644))
 
-	testutil.NoError(t, RenderSkillBundlePackage("skills/acmectl", "acmectl"))
+	testutil.NoError(t, writeTestSkill("skills/acmectl", &config.Manifest{CLI: config.CLIInfo{Name: "acmectl"}}, nil, SkillInclude{}, true))
 	for _, path := range []string{
 		"internal/generated/skillbundle/skillbundle_gen.go",
 		"internal/generated/skillbundle/acmectl/SKILL.md",
@@ -410,7 +408,7 @@ func TestGeneratedOutputRejectsSymlinks(t *testing.T) {
 				testutil.NoError(t, os.WriteFile(dest, []byte("sentinel"), 0o644))
 			}
 			testutil.NoError(t, os.Symlink(dest, target))
-			if err := RenderModule("demo", "demo", nil, nil); err == nil {
+			if err := writeTestModule("demo", "demo", nil, nil); err == nil {
 				t.Fatal("accepted symlink output")
 			}
 			entries, err := os.ReadDir(outside)
@@ -435,11 +433,13 @@ func TestGeneratedRemovalRejectsUnownedFiles(t *testing.T) {
 			testutil.NoError(t, os.MkdirAll(root, 0o755))
 			file := filepath.Join(root, "user.go")
 			testutil.NoError(t, os.WriteFile(file, []byte("package user\n"), 0o644))
-			remove := RemoveWorkflowsPackage
+			var out Output
 			if root == SkillBundleDir {
-				remove = RemoveSkillBundlePackage
+				testutil.NoError(t, out.Skill("", nil, nil, SkillInclude{}, false))
+			} else {
+				testutil.NoError(t, out.Workflows(nil))
 			}
-			if err := remove(); err == nil || !strings.Contains(err.Error(), "user.go") {
+			if err := out.Write(); err == nil || !strings.Contains(err.Error(), "user.go") {
 				t.Fatalf("removal error: %v", err)
 			}
 			if _, err := os.Stat(file); err != nil {
@@ -451,22 +451,22 @@ func TestGeneratedRemovalRejectsUnownedFiles(t *testing.T) {
 
 func TestSkillBundleOwnershipTracksEveryFile(t *testing.T) {
 	chdirWithGoMod(t)
-	testutil.NoError(t, os.MkdirAll("skills/demo/references", 0o755))
-	testutil.NoError(t, os.WriteFile("skills/demo/SKILL.md", []byte("skill\n"), 0o644))
-	testutil.NoError(t, os.WriteFile("skills/demo/references/api.md", []byte("api\n"), 0o644))
-	testutil.NoError(t, RenderSkillBundlePackage("skills/demo", "demo"))
-	testutil.NoError(t, RenderSkillBundlePackage("skills/demo", "demo"))
+	manifest := &config.Manifest{CLI: config.CLIInfo{Name: "demo"}}
+	testutil.NoError(t, writeTestSkill("skills/demo", manifest, nil, SkillInclude{}, true))
+	testutil.NoError(t, writeTestSkill("skills/demo", manifest, nil, SkillInclude{}, true))
 	extra := filepath.Join(SkillBundleDir, "demo/references/user.md")
 	testutil.NoError(t, os.WriteFile(extra, []byte("user data\n"), 0o644))
-	if err := RemoveSkillBundlePackage(); err == nil || !strings.Contains(err.Error(), "user.md") {
+	if err := writeTestSkill("", nil, nil, SkillInclude{}, false); err == nil || !strings.Contains(err.Error(), "user.md") {
 		t.Fatalf("unowned file: %v", err)
 	}
 	testutil.NoError(t, os.Remove(extra))
 	edited := filepath.Join(SkillBundleDir, "demo/SKILL.md")
+	orig, err := os.ReadFile(edited)
+	testutil.NoError(t, err)
 	testutil.NoError(t, os.WriteFile(edited, []byte("user edit\n"), 0o644))
-	if err := RenderSkillBundlePackage("skills/demo", "demo"); err == nil || !strings.Contains(err.Error(), "SKILL.md") {
+	if err := writeTestSkill("skills/demo", manifest, nil, SkillInclude{}, true); err == nil || !strings.Contains(err.Error(), "SKILL.md") {
 		t.Fatalf("edited file: %v", err)
 	}
-	testutil.NoError(t, os.WriteFile(edited, []byte("skill\n"), 0o644))
-	testutil.NoError(t, RemoveSkillBundlePackage())
+	testutil.NoError(t, os.WriteFile(edited, orig, 0o644))
+	testutil.NoError(t, writeTestSkill("", nil, nil, SkillInclude{}, false))
 }

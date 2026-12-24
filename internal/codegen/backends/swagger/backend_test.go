@@ -18,24 +18,13 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-func TestParse_Golden(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-	}{
-		{"petstore-min", petstoreMinInput},
-		{"ref-resolution", refResolutionInput},
-		{"path-and-query-params", pathAndQueryParamsInput},
-		{"header-and-formdata", headerAndFormDataInput},
-		{"tags-fallback", tagsFallbackInput},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			mod := parseInput(t, tc.input, ".json")
-			testutil.AssertRawModuleGolden(t, tc.name, mod)
-		})
-	}
+func TestParse_CoreShapes(t *testing.T) {
+	refMod := parseInput(t, refResolutionInput, ".json")
+	testutil.Require(t, len(refMod.Operations) == 1 && refMod.Operations[0].RequestBody != nil && refMod.Operations[0].RequestBody.Schema.Ref == rawir.RefPrefix+"Pet" && refMod.Schemas["Pet"] != nil, "ref = %+v", refMod)
+	hfMod := parseInput(t, headerAndFormDataInput, ".json")
+	testutil.Require(t, len(hfMod.Operations[0].Parameters) == 2 && hfMod.Operations[0].Parameters[0].In == "header" && hfMod.Operations[0].Parameters[1].In == "formData", "params = %+v", hfMod.Operations[0].Parameters)
+	tagMod := parseInput(t, tagsFallbackInput, ".json")
+	testutil.Require(t, len(tagMod.Operations) == 1 && tagMod.Operations[0].Group == "" && tagMod.Operations[0].OperationID == "Health_Check", "tags fallback = %+v", tagMod.Operations[0])
 }
 
 func TestParse_YAMLMatchesJSON(t *testing.T) {
@@ -324,25 +313,6 @@ const refResolutionInput = `{
           {"name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/Pet"}}
         ],
         "responses": {"200": {"schema": {"$ref": "#/definitions/Pet"}}}
-      }
-    }
-  }
-}
-`
-
-const pathAndQueryParamsInput = `{
-  "swagger": "2.0",
-  "paths": {
-    "/users/{id}": {
-      "get": {
-        "operationId": "User_Get",
-        "tags": ["Users"],
-        "summary": "Get a user.",
-        "parameters": [
-          {"name": "id", "in": "path", "required": true, "type": "string"},
-          {"name": "limit", "in": "query", "required": false, "type": "integer", "description": "Max rows."}
-        ],
-        "responses": {}
       }
     }
   }

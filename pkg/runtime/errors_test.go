@@ -37,7 +37,7 @@ func TestClassifyError_HTTPError(t *testing.T) {
 }
 
 func TestClassifyError_Passthrough(t *testing.T) {
-	orig := NewLatheError(CodeUsage, ExitUsage, errors.New("bad flag"))
+	orig := NewError(CodeUsage, ExitUsage, "bad flag", defaultErrorHint(CodeUsage), errors.New("bad flag"))
 	le := ClassifyError(orig)
 	testutil.Check(t, le == orig, "expected same LatheError instance returned")
 }
@@ -93,7 +93,7 @@ func TestFormatError_Nil(t *testing.T) {
 
 func TestLatheError_Unwrap(t *testing.T) {
 	cause := errors.New("root cause")
-	le := NewLatheError(CodeGeneral, ExitGeneral, cause)
+	le := NewError(CodeGeneral, ExitGeneral, cause.Error(), defaultErrorHint(CodeGeneral), cause)
 	testutil.Check(t, errors.Is(le, cause), "expected Unwrap to expose cause")
 }
 

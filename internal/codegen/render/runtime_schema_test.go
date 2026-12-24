@@ -45,7 +45,7 @@ func TestMergeOverlayModule_RuntimeSchema(t *testing.T) {
 	testutil.Require(t, binding != nil && binding.Operation.OperationID == "describeApp" && binding.Operation.DefaultHostname == "https://api.example.com" && binding.Params["app_id"] == "${params.app-id}", "runtime schema = %#v", binding)
 
 	chdirWithGoMod(t)
-	testutil.NoError(t, RenderModule("demo", "", specs, mod.Commands))
+	testutil.NoError(t, writeTestModule("demo", "", specs, mod.Commands))
 	generated := generatedModule(t, "demo")
 	for _, want := range []string{"RuntimeSchema: &runtime.RuntimeSchemaSpec{", `OperationID: "describeApp"`, `ResponsePath: "input_schema"`} {
 		testutil.Check(t, containsGo(generated, want), "generated module missing %q", want)

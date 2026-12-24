@@ -37,7 +37,7 @@ func TestRenderModuleAndWorkflows_SharedDefsAndGofmtS(t *testing.T) {
 			Defs:        defs,
 		},
 	}}
-	testutil.NoError(t, RenderModule("cloudtower", "occtl", specs, nil))
+	testutil.NoError(t, writeTestModule("cloudtower", "occtl", specs, nil))
 
 	genPath := filepath.Join(GeneratedRoot, "cloudtower", "cloudtower_gen.go")
 	raw, err := os.ReadFile(genPath)
@@ -61,7 +61,9 @@ func TestRenderModuleAndWorkflows_SharedDefsAndGofmtS(t *testing.T) {
 			}},
 		},
 	}}
-	testutil.NoError(t, RenderWorkflows(wfSpecs))
+	var wfOut Output
+	testutil.NoError(t, wfOut.Workflows(wfSpecs))
+	testutil.NoError(t, wfOut.Write())
 	wfPath := filepath.Join(WorkflowsDir, "workflows_gen.go")
 	wfRaw, err := os.ReadFile(wfPath)
 	testutil.NoError(t, err)

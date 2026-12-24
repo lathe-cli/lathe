@@ -14,11 +14,10 @@ import (
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
 
-func MergeOverlay(specs []runtime.CommandSpec, overrides map[string]overlay.Override) ([]runtime.CommandSpec, error) {
-	return MergeOverlayModule(specs, overlay.Module{Commands: overrides})
-}
-
 func MergeOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) ([]runtime.CommandSpec, error) {
+	if err := validateOverlayInputs(specs, mod); err != nil {
+		return nil, err
+	}
 	merged, err := mergeOverlaySpecs(specs, mod)
 	if err != nil {
 		return nil, err
@@ -33,11 +32,14 @@ func MergeOverlayModule(specs []runtime.CommandSpec, mod overlay.Module) ([]runt
 	for i := range merged {
 		merged[i].GroupShort = descriptions[merged[i].Group]
 	}
-	applyRuntimeSchemaBindings(specs, merged, mod)
 	applyGroupOverrides(merged, mod.Groups)
 	if err := validateGroupOverrides(merged, mod.Groups); err != nil {
 		return nil, err
 	}
+	if err := validateRuntimeSchemaBindings(specs, merged, mod); err != nil {
+		return nil, err
+	}
+	applyRuntimeSchemaBindings(specs, merged, mod)
 	return merged, nil
 }
 

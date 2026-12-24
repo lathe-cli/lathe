@@ -53,8 +53,7 @@ func TestRenderSkillDirectory_MarkdownWhitespace(t *testing.T) {
 				}
 			}
 			root := filepath.Join("skills", "acmectl")
-			testutil.NoError(t, RenderSkillDirectoryWithInclude(root, manifest, modules, include))
-			testutil.NoError(t, RenderSkillBundlePackage(root, manifest.CLI.Name))
+			testutil.NoError(t, writeTestSkill(root, manifest, modules, include, true))
 			count := 0
 			testutil.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 				if err != nil || entry.IsDir() {

@@ -74,7 +74,7 @@ func TestRenderModule_EmitsSetOnlyBodyFields(t *testing.T) {
 		},
 	}}
 	overrides := map[string]overlay.Override{"create-key": {Body: &overlay.BodyOverride{Flags: overlay.BodyFlagsEnabled(true)}}}
-	testutil.NoError(t, RenderModule("demo", "", specs, overrides))
+	testutil.NoError(t, writeTestModule("demo", "", specs, overrides))
 	flat := generatedModule(t, "demo")
 	testutil.Check(t, containsGo(flat, `SetOnlyFields: []string{"limits"}`), "output missing set-only fields literal:\n%s", flat)
 	testutil.Check(t, containsGo(flat, `Flag: "name"`), "output missing typed flag for top-level scalar:\n%s", flat)

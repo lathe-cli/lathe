@@ -18,7 +18,7 @@ import (
 
 func TestRunWithOutput_RootHelpPrintsSubcommands(t *testing.T) {
 	var out bytes.Buffer
-	err := RunWithOutput([]string{"-h"}, &out)
+	err := runWithOutputs([]string{"-h"}, &out, &out)
 	testutil.Require(t, errors.Is(err, flag.ErrHelp), "expected flag.ErrHelp, got %v", err)
 	got := out.String()
 	for _, want := range []string{
@@ -36,7 +36,7 @@ func TestRunWithOutput_RootHelpPrintsSubcommands(t *testing.T) {
 
 func TestRunWithOutput_VersionPrintsLatheVersion(t *testing.T) {
 	var out bytes.Buffer
-	testutil.NoError(t, RunWithOutput([]string{"version"}, &out))
+	testutil.NoError(t, runWithOutputs([]string{"version"}, &out, &out))
 	if got := out.String(); !strings.HasPrefix(got, "lathe ") {
 		t.Fatalf("unexpected version output: %q", got)
 	}
@@ -84,7 +84,7 @@ func TestRunWithOutput_SubcommandHelp(t *testing.T) {
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := RunWithOutput([]string{tc.command, "-h"}, &out); !errors.Is(err, flag.ErrHelp) {
+			if err := runWithOutputs([]string{tc.command, "-h"}, &out, &out); !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("expected flag.ErrHelp, got %v", err)
 			}
 			for _, want := range append(tc.flags, "Usage of lathe "+tc.command+":") {
@@ -96,7 +96,7 @@ func TestRunWithOutput_SubcommandHelp(t *testing.T) {
 
 func TestRunWithOutput_UnknownCommandFails(t *testing.T) {
 	var out bytes.Buffer
-	err := RunWithOutput([]string{"unknown"}, &out)
+	err := runWithOutputs([]string{"unknown"}, &out, &out)
 	testutil.Require(t, err != nil, "expected unknown command error")
 	testutil.Require(t, strings.Contains(err.Error(), `unknown command "unknown"`), "unexpected error: %v", err)
 }
