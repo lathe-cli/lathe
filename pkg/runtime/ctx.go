@@ -160,7 +160,14 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh bool, polic
 	if err != nil {
 		return HostResolution{}, ClientOptions{}, err
 	}
-	entry, stored := hosts.Get(res.Hostname)
+	entry, hasMeta := hosts.Metadata(res.Hostname)
+	stored := false
+	if policy != hostAuthAnonymous && hasMeta {
+		if loaded, ok := hosts.Get(res.Hostname); ok {
+			entry = loaded
+			stored = true
+		}
+	}
 	if !stored && !optional {
 		return res, ClientOptions{}, missingHostCredentialsError(res.Hostname, hosts.Names())
 	}
@@ -187,7 +194,8 @@ func hostOptions(cmd *cobra.Command, defaultHostname string, refresh bool, polic
 	opts.Auth, err = NewAuthFromHost(entry)
 	if err != nil {
 		if optional {
-			err = nil
+			opts.Auth = nil
+			return res, opts, nil
 		}
 		return res, ClientOptions{}, err
 	}

@@ -57,7 +57,7 @@ func resolveOperationContexts(spec CommandSpec, input *OperationInput, hostname 
 		if err != nil {
 			return err
 		}
-		entry, _ = hosts.Get(hostname)
+		entry, _ = hosts.Metadata(hostname)
 	}
 	if input.Values == nil {
 		input.Values = map[string]any{}
@@ -139,7 +139,7 @@ func persistOperationContext(ctx context.Context, spec CommandSpec, input Operat
 		return fmt.Errorf("operation succeeded but context %q could not be saved: hostname is empty", spec.SetContext.Name)
 	}
 	if err := config.MutateHosts(ctx, func(hosts *config.Hosts) error {
-		entry, ok := hosts.Get(hostname)
+		entry, ok := hosts.Metadata(hostname)
 		if !ok {
 			return notAuthenticatedToHost(hostname)
 		}
@@ -147,7 +147,7 @@ func persistOperationContext(ctx context.Context, spec CommandSpec, input Operat
 			entry.Contexts = map[string]string{}
 		}
 		entry.Contexts[spec.SetContext.Name] = contextValue
-		hosts.Set(hostname, entry)
+		hosts.SetMetadata(hostname, entry)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("operation succeeded but context %q could not be saved: %w", spec.SetContext.Name, err)

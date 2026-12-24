@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
@@ -113,13 +114,36 @@ func newStatus() *cobra.Command {
 	return cmd
 }
 
+func resolveLogoutHost(cmd *cobra.Command) (string, error) {
+	if h, _ := cmd.Root().PersistentFlags().GetString("hostname"); h != "" || cmd.Root().PersistentFlags().Changed("hostname") {
+		parsed, err := config.ParseHostname(h)
+		if err != nil {
+			return "", runtime.InvalidHostname(cmd)
+		}
+		return parsed, nil
+	}
+	if envName := config.Active().CLI.HostEnv; envName != "" {
+		if h, present := os.LookupEnv(envName); present {
+			parsed, err := config.ParseHostname(h)
+			if err != nil {
+				return "", runtime.InvalidHostname(cmd)
+			}
+			return parsed, nil
+		}
+	}
+	return "", nil
+}
+
 func newLogout() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
 		Short: "Remove authentication for a host",
 		Args:  runtime.UsageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			hostname := rootString(cmd, "hostname")
+			hostname, err := resolveLogoutHost(cmd)
+			if err != nil {
+				return err
+			}
 			hosts, err := config.LoadHosts()
 			if err != nil {
 				return err

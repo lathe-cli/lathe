@@ -2,11 +2,14 @@ package runtime
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 
@@ -125,4 +128,71 @@ func TestWorkflowStepUsesStoredContext(t *testing.T) {
 	root.SetArgs([]string{"--hostname", srv.URL, "check"})
 	testutil.NoError(t, root.Execute())
 	testutil.Require(t, path == "/workspaces/ws-1", "path = %q", path)
+}
+
+func TestOperationContextsWorkWhenKeyringLockedOrHeadless(t *testing.T) {
+	var requested []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Path+"?"+r.URL.RawQuery)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+
+	keyring.MockInit()
+	t.Cleanup(keyring.MockInit)
+	config.Bind(&config.Manifest{
+		CLI:      config.CLIInfo{Name: "myctl", ConfigDir: "myctl", ConfigDirEnv: "MYCTL_CONFIG_DIR", HostEnv: "MYCTL_HOST"},
+		Contexts: map[string]config.ContextInfo{"workspace": {Env: "MYCTL_WORKSPACE_ID"}},
+	})
+	t.Setenv("MYCTL_CONFIG_DIR", t.TempDir())
+	t.Setenv("MYCTL_WORKSPACE_ID", "")
+	t.Setenv("LATHE_CREDENTIAL_STORAGE", "keyring")
+
+	hosts, err := config.LoadHosts()
+	testutil.Require(t, err == nil, "LoadHosts: %v", err)
+	hosts.SetCredentials(srv.URL, config.HostEntry{AuthType: "bearer", OAuthToken: "keyring-secret", Contexts: map[string]string{"workspace": "ws-initial"}})
+	testutil.NoError(t, hosts.Save())
+
+	list := CommandSpec{Group: "Apps", Use: "list", Method: "GET", PathTpl: "/apps", Security: &SecurityHint{Public: true}, Params: []ParamSpec{
+		{Name: "workspace_id", Flag: "workspace-id", In: InQuery, GoType: "string", Required: true, Context: "workspace"},
+	}}
+	switchWorkspace := CommandSpec{Group: "Apps", Use: "use", Method: "POST", PathTpl: "/workspaces/{workspace_id}", Security: &SecurityHint{Public: true}, Params: []ParamSpec{
+		{Name: "workspace_id", Flag: "workspace-id", In: InPath, GoType: "string", Required: true},
+	}, SetContext: &ContextSetHint{Name: "workspace", Param: "workspace_id"}}
+
+	run := func(args ...string) error {
+		root := newRootWithModuleGroup()
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(io.Discard)
+		root.PersistentFlags().String("hostname", srv.URL, "")
+		root.PersistentFlags().StringP("output", "o", "raw", "")
+		mustBuild(t, root, "demo", []CommandSpec{list, switchWorkspace})
+		root.SetArgs(args)
+		return root.Execute()
+	}
+
+	t.Setenv("LATHE_CREDENTIAL_STORAGE", "auto")
+	t.Setenv("SSH_CONNECTION", "1")
+	testutil.NoError(t, run("demo", "apps", "list"))
+	testutil.Require(t, len(requested) == 1 && requested[0] == "/apps?workspace_id=ws-initial", "headless read requests = %#v", requested)
+	testutil.NoError(t, run("demo", "apps", "use", "--workspace-id", "ws-headless"))
+
+	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("LATHE_CREDENTIAL_STORAGE", "keyring")
+	reloaded, err := config.LoadHosts()
+	testutil.Require(t, err == nil, "LoadHosts: %v", err)
+	testutil.Require(t, reloaded.CredentialStorage(srv.URL) == "keyring", "credential storage changed")
+	entry, ok := reloaded.Get(srv.URL)
+	testutil.Require(t, ok && entry.OAuthToken == "keyring-secret" && entry.Contexts["workspace"] == "ws-headless", "entry = %+v, ok = %t", entry, ok)
+
+	keyring.MockInitWithError(errors.New("keyring is locked"))
+	testutil.NoError(t, run("demo", "apps", "list"))
+	testutil.Require(t, len(requested) == 3 && requested[2] == "/apps?workspace_id=ws-headless", "locked keyring read requests = %#v", requested)
+	testutil.NoError(t, run("demo", "apps", "use", "--workspace-id", "ws-locked"))
+
+	reloaded, err = config.LoadHosts()
+	testutil.Require(t, err == nil, "LoadHosts: %v", err)
+	meta, ok := reloaded.Metadata(srv.URL)
+	testutil.Require(t, ok && meta.Contexts["workspace"] == "ws-locked", "meta = %+v, ok = %t", meta, ok)
+	testutil.Require(t, reloaded.CredentialStorage(srv.URL) == "keyring", "credential storage lost")
 }
