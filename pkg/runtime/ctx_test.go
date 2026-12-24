@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/zalando/go-keyring"
 
 	"github.com/lathe-cli/lathe/pkg/config"
 
@@ -130,7 +131,7 @@ func TestHostOptionsPreservesOptionalAuthPolicy(t *testing.T) {
 		wantInsecure bool
 	}{
 		{name: "missing", wantInsecure: true},
-		{name: "invalid", entry: &config.HostEntry{AuthType: "unknown", Insecure: true}},
+		{name: "invalid", entry: &config.HostEntry{AuthType: "unknown", Insecure: true}, wantInsecure: true},
 		{name: "failed refresh", entry: &config.HostEntry{AuthType: "bearer", OAuthToken: "old", OAuthRefreshToken: "refresh", OAuthExpiresAt: 1, Insecure: true}, wantToken: "old", wantInsecure: true},
 	} {
 		for _, optional := range []bool{false, true} {
@@ -166,4 +167,99 @@ func TestHostOptionsPreservesOptionalAuthPolicy(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestHostOptionsOptionalPreservesMetadataOnInvalidAuthType(t *testing.T) {
+	t.Run("insecure", func(t *testing.T) {
+		bindTestManifest(t, "demo", "DEMO_HOST")
+		t.Setenv("DEMO_CONFIG_DIR", t.TempDir())
+		hosts, err := config.LoadHosts()
+		testutil.Require(t, err == nil, "LoadHosts: %v", err)
+		hosts.Set("https://insecure.example.com", config.HostEntry{AuthType: "unknown", Insecure: true})
+		testutil.NoError(t, hosts.Save())
+
+		root := newExecutionRoot("raw")
+		testutil.NoError(t, root.PersistentFlags().Set("hostname", "https://insecure.example.com"))
+		_, opts, err := hostOptions(root, "", true, hostAuthOptional)
+		testutil.Require(t, err == nil, "hostOptions: %v", err)
+		testutil.Check(t, opts.Insecure, "expected Insecure=true to be preserved")
+		testutil.Check(t, opts.AccessLoginAvailable != nil, "expected AccessLoginAvailable to be preserved")
+		testutil.Check(t, opts.Auth == nil && opts.RefreshAuth == nil, "expected nil auth, got %#v", opts.Auth)
+	})
+
+	t.Run("cloudflare-access", func(t *testing.T) {
+		bindTestManifest(t, "demo", "DEMO_HOST")
+		t.Setenv("DEMO_CONFIG_DIR", t.TempDir())
+		hosts, err := config.LoadHosts()
+		testutil.Require(t, err == nil, "LoadHosts: %v", err)
+		hosts.Set("https://access.example.com", config.HostEntry{AuthType: "unknown", CloudflareAccess: true})
+		testutil.NoError(t, hosts.Save())
+
+		root := newExecutionRoot("raw")
+		testutil.NoError(t, root.PersistentFlags().Set("hostname", "https://access.example.com"))
+		_, opts, err := hostOptions(root, "", true, hostAuthOptional)
+		testutil.Require(t, err == nil, "hostOptions: %v", err)
+		testutil.Check(t, !opts.Insecure, "expected Insecure=false")
+		testutil.Require(t, opts.access != nil, "expected Cloudflare Access to be preserved")
+		testutil.Check(t, opts.access.origin == "https://access.example.com", "origin = %q", opts.access.origin)
+		testutil.Check(t, opts.AccessLoginAvailable != nil, "expected AccessLoginAvailable to be preserved")
+		testutil.Check(t, opts.Auth == nil && opts.RefreshAuth == nil, "expected nil auth, got %#v", opts.Auth)
+	})
+}
+
+func TestHostOptionsPreservesMetadataWhenKeyringLocked(t *testing.T) {
+	keyring.MockInit()
+	t.Cleanup(keyring.MockInit)
+	bindTestManifest(t, "demo", "DEMO_HOST")
+	t.Setenv("DEMO_CONFIG_DIR", t.TempDir())
+	t.Setenv("LATHE_CREDENTIAL_STORAGE", "keyring")
+
+	hosts, err := config.LoadHosts()
+	testutil.Require(t, err == nil, "LoadHosts: %v", err)
+	hosts.SetCredentials("https://access.example.com", config.HostEntry{AuthType: "bearer", OAuthToken: "secret-access", CloudflareAccess: true})
+	hosts.SetCredentials("https://insecure.example.com", config.HostEntry{AuthType: "bearer", OAuthToken: "secret-insecure", Insecure: true})
+	testutil.NoError(t, hosts.Save())
+
+	reloaded, err := config.LoadHosts()
+	testutil.Require(t, err == nil, "LoadHosts: %v", err)
+	testutil.Require(t, reloaded.CredentialStorage("https://access.example.com") == "keyring", "expected keyring storage")
+	testutil.Require(t, reloaded.CredentialStorage("https://insecure.example.com") == "keyring", "expected keyring storage")
+
+	keyring.MockInitWithError(errors.New("keyring is locked"))
+
+	for _, policy := range []struct {
+		name   string
+		policy hostAuthPolicy
+	}{
+		{name: "anonymous", policy: hostAuthAnonymous},
+		{name: "optional", policy: hostAuthOptional},
+	} {
+		t.Run(policy.name+"/cloudflare-access", func(t *testing.T) {
+			root := newExecutionRoot("raw")
+			testutil.NoError(t, root.PersistentFlags().Set("hostname", "https://access.example.com"))
+			_, opts, err := hostOptions(root, "", true, policy.policy)
+			testutil.Require(t, err == nil, "hostOptions: %v", err)
+			testutil.Require(t, opts.access != nil, "Cloudflare Access metadata lost when keyring locked")
+			testutil.Check(t, opts.access.origin == "https://access.example.com", "origin = %q", opts.access.origin)
+			testutil.Check(t, opts.AccessLoginAvailable != nil, "AccessLoginAvailable lost")
+			testutil.Check(t, opts.Auth == nil && opts.RefreshAuth == nil, "unexpected auth = %#v", opts.Auth)
+		})
+
+		t.Run(policy.name+"/insecure", func(t *testing.T) {
+			root := newExecutionRoot("raw")
+			testutil.NoError(t, root.PersistentFlags().Set("hostname", "https://insecure.example.com"))
+			_, opts, err := hostOptions(root, "", true, policy.policy)
+			testutil.Require(t, err == nil, "hostOptions: %v", err)
+			testutil.Check(t, opts.Insecure, "Insecure metadata lost when keyring locked")
+			testutil.Check(t, opts.AccessLoginAvailable != nil, "AccessLoginAvailable lost")
+			testutil.Check(t, opts.Auth == nil && opts.RefreshAuth == nil, "unexpected auth = %#v", opts.Auth)
+		})
+	}
+
+	t.Run("required/rejects-locked-keyring", func(t *testing.T) {
+		root := newExecutionRoot("raw")
+		testutil.NoError(t, root.PersistentFlags().Set("hostname", "https://access.example.com"))
+		_, _, err := hostOptions(root, "", true, hostAuthRequired)
+		testutil.Require(t, errors.Is(err, ErrNotAuthenticated), "err = %v, want ErrNotAuthenticated", err)
+	})
 }

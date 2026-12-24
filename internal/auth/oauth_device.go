@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -228,8 +230,13 @@ func oauthDeviceRequest(configured, fallback, values map[string]string) (map[str
 
 func decodeOAuthDeviceToken(data []byte, fields config.AuthLoginPollResponse) (oauthDeviceTokenResponse, error) {
 	var raw any
-	if err := json.Unmarshal(data, &raw); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&raw); err != nil {
 		return oauthDeviceTokenResponse{}, err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return oauthDeviceTokenResponse{}, errors.New("unexpected trailing data")
 	}
 	expiresIn, err := oauthInt64(raw, oauthField(fields.ExpiresIn, "expires_in"))
 	if err != nil {
