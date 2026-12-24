@@ -15,6 +15,7 @@ import (
 
 	"github.com/lathe-cli/lathe/internal/commandname"
 	"github.com/lathe-cli/lathe/internal/overlay"
+	"github.com/lathe-cli/lathe/internal/sourceconfig"
 	"github.com/lathe-cli/lathe/pkg/config"
 	"github.com/lathe-cli/lathe/pkg/runtime"
 )
@@ -181,8 +182,8 @@ func (o *Output) goFile(path string, tmpl *template.Template, data any) error {
 }
 
 func (o *Output) Module(name, cliName string, specs []runtime.CommandSpec) error {
-	if !filepath.IsLocal(name) || strings.ContainsAny(name, `/\\`) || name == "." {
-		return fmt.Errorf("invalid module output name %q", name)
+	if err := sourceconfig.ValidateSourceID(name); err != nil {
+		return fmt.Errorf("invalid module output name %q: %w", name, err)
 	}
 	if cliName == "" {
 		cliName = name
@@ -197,6 +198,16 @@ func (o *Output) Module(name, cliName string, specs []runtime.CommandSpec) error
 }
 
 func (o *Output) ModulesGen(modules []ModuleMount, opts ModulesGenOptions) error {
+	seen := make(map[string]bool, len(modules))
+	for _, m := range modules {
+		if err := sourceconfig.ValidateSourceID(m.Name); err != nil {
+			return fmt.Errorf("invalid module name %q: %w", m.Name, err)
+		}
+		if seen[m.Name] {
+			return fmt.Errorf("module name %q is mounted more than once", m.Name)
+		}
+		seen[m.Name] = true
+	}
 	mp, err := modulePath()
 	if err != nil {
 		return err

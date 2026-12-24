@@ -14,7 +14,6 @@ import (
 	"github.com/lathe-cli/lathe/internal/codegen/backends/document"
 	"github.com/lathe-cli/lathe/internal/codegen/rawir"
 	"github.com/lathe-cli/lathe/internal/sourceconfig"
-	"gopkg.in/yaml.v3"
 )
 
 type swaggerDoc struct {
@@ -129,27 +128,35 @@ func Parse(src *sourceconfig.Source, syncDir string) (*rawir.RawModule, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", p, err)
 		}
-		if ext := strings.ToLower(filepath.Ext(p)); ext == ".yaml" || ext == ".yml" {
-			var document any
-			if err := yaml.Unmarshal(data, &document); err != nil {
-				return nil, fmt.Errorf("parse %s: %w", p, err)
-			}
-			data, err = json.Marshal(document)
-			if err != nil {
-				return nil, fmt.Errorf("parse %s: %w", p, err)
-			}
+		root, diags := document.Read(p, data)
+		if len(diags) != 0 {
+			return nil, fmt.Errorf("parse %s: %w", p, diags)
 		}
 		var sw swaggerDoc
-		if err := json.Unmarshal(data, &sw); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", p, err)
+		if diags := document.Decode(root, &sw); len(diags) != 0 {
+			return nil, fmt.Errorf("parse %s: %w", p, diags)
 		}
 		if src.BasePath != nil {
 			sw.BasePath = *src.BasePath
 		}
 		applyEffectiveSecurity(&sw)
+		applyEffectiveProduces(&sw)
 		mergeDoc(all, paths, &sw, src.Name, p)
 	}
 	return toRawIR(src.Name, all, paths), nil
+}
+
+func applyEffectiveProduces(doc *swaggerDoc) {
+	if len(doc.Produces) == 0 {
+		return
+	}
+	for _, item := range doc.Paths {
+		for _, op := range item.operations() {
+			if op != nil && op.Produces == nil {
+				op.Produces = append([]string(nil), doc.Produces...)
+			}
+		}
+	}
 }
 
 func applyEffectiveSecurity(doc *swaggerDoc) {
@@ -230,13 +237,13 @@ func toRawIR(name string, doc *swaggerDoc, paths map[operationPath]map[string]op
 			if !ok {
 				continue
 			}
-			mod.Operations = append(mod.Operations, convertOp(op, m, path, doc.Produces, doc.Security, doc.SecurityDefinitions))
+			mod.Operations = append(mod.Operations, convertOp(op, m, path, doc.Security, doc.SecurityDefinitions))
 		}
 	}
 	return mod
 }
 
-func convertOp(op operation, method string, path operationPath, docProduces []string, globalSecurity []map[string][]string, schemes map[string]document.SecurityScheme) rawir.RawOperation {
+func convertOp(op operation, method string, path operationPath, globalSecurity []map[string][]string, schemes map[string]document.SecurityScheme) rawir.RawOperation {
 	out := rawir.RawOperation{
 		OperationID:    op.OperationID,
 		Summary:        op.Summary,
@@ -249,11 +256,9 @@ func convertOp(op operation, method string, path operationPath, docProduces []st
 	if len(op.Tags) > 0 && op.Tags[0] != "" {
 		out.Group = op.Tags[0]
 	}
-	produces := op.Produces
-	if len(produces) == 0 {
-		produces = docProduces
+	if len(op.Produces) > 0 {
+		out.Produces = append([]string(nil), op.Produces...)
 	}
-	out.Produces = produces
 	seenParameters := map[string]parameter{}
 	for _, p := range op.Parameters {
 		key := p.In + "\x00" + p.Name
@@ -341,7 +346,7 @@ func convertSchema(s *schemaNode) *rawir.RawSchema {
 		out.Items = convertSchema(s.Items)
 	}
 	for _, child := range s.AllOf {
-		out.ResponseAllOf = append(out.ResponseAllOf, convertSchema(child))
+		out.AllOf = append(out.AllOf, convertSchema(child))
 	}
 	if s.AdditionalProperties != nil {
 		out.AdditionalProperties = &rawir.RawAdditionalProperties{

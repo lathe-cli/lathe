@@ -23,6 +23,19 @@ func validateSchemaPath(value string) error {
 	return nil
 }
 
+func IsReservedSourceID(name string) bool {
+	switch name {
+	case "workflows", "skillbundle", "cobra", "latheruntime", "lathebundle", "lathegeneratedworkflows", "lathegeneratedskillbundle", "init", "main", "root", "error", "nil", "true", "false":
+		return true
+	default:
+		return false
+	}
+}
+
+func ValidateSourceID(name string) error {
+	return validateSourceID(name)
+}
+
 func validateSourceID(name string) error {
 	if err := ValidateRelPath("source ID", name); err != nil {
 		return err
@@ -32,6 +45,9 @@ func validateSourceID(name string) error {
 	}
 	if name == "_" || !token.IsIdentifier(name) || strings.ToLower(name) != name || strings.ContainsFunc(name, func(r rune) bool { return r > 127 }) {
 		return fmt.Errorf("source ID %q must be a lowercase ASCII Go identifier other than a keyword or underscore", name)
+	}
+	if IsReservedSourceID(name) {
+		return fmt.Errorf("source ID %q is reserved for generated packages or imports", name)
 	}
 	return nil
 }

@@ -95,4 +95,38 @@ func TestValidateModuleNames(t *testing.T) {
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "mounted more than once"), "duplicate module names should be rejected, got %v", err)
 	err = ValidateModuleNames([]string{"pets", "Pets API"})
 	testutil.Require(t, err != nil && strings.Contains(err.Error(), "mounted more than once"), "Cobra-normalized duplicate module names should be rejected, got %v", err)
+	testutil.NoError(t, ValidateModuleNames([]string{"pets", "workflows", "cobra"}))
+}
+
+func TestRenderRejectsReservedGeneratedModuleNames(t *testing.T) {
+	reserved := []string{
+		"workflows",
+		"skillbundle",
+		"cobra",
+		"latheruntime",
+		"lathebundle",
+		"lathegeneratedworkflows",
+		"lathegeneratedskillbundle",
+		"init",
+		"main",
+		"root",
+		"error",
+		"nil",
+		"true",
+		"false",
+	}
+	for _, name := range reserved {
+		t.Run(name, func(t *testing.T) {
+			chdirWithGeneratedRoot(t)
+			err := RenderModule(name, name, nil, nil)
+			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "RenderModule(%q) = %v", name, err)
+			err = RenderModulesGen([]ModuleMount{{Name: name}})
+			testutil.Require(t, err != nil && strings.Contains(err.Error(), "reserved"), "RenderModulesGen(%q) = %v", name, err)
+		})
+	}
+	t.Run("duplicate", func(t *testing.T) {
+		chdirWithGeneratedRoot(t)
+		err := RenderModulesGen([]ModuleMount{{Name: "alpha"}, {Name: "alpha"}})
+		testutil.Require(t, err != nil && strings.Contains(err.Error(), "more than once"), "duplicate RenderModulesGen = %v", err)
+	})
 }

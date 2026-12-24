@@ -121,7 +121,7 @@ func multipartBodyParams(body *rawir.RawRequestBody, defs map[string]*rawir.RawS
 	if !mediatype.IsMultipart(body.MediaType) {
 		return nil, nil
 	}
-	properties, requiredNames, ok := multipartObjectFields(body.Schema, defs, map[string]bool{})
+	properties, requiredNames, ok := multipartObjectFields(body.Schema, defs)
 	if !ok || len(properties) == 0 {
 		return nil, nil
 	}
@@ -182,61 +182,125 @@ func multipartBodyParams(body *rawir.RawRequestBody, defs map[string]*rawir.RawS
 	return out, unsupported
 }
 
-func multipartObjectFields(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema, seen map[string]bool) (map[string]*rawir.RawSchema, []string, bool) {
+const maxMultipartSchemaVisits = 10000
+
+type multipartFieldsResult struct {
+	properties map[string]*rawir.RawSchema
+	required   []string
+	ok         bool
+}
+
+type multipartFieldCollector struct {
+	defs   map[string]*rawir.RawSchema
+	active map[string]bool
+	memo   map[*rawir.RawSchema]multipartFieldsResult
+	visits int
+}
+
+func multipartObjectFields(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) (map[string]*rawir.RawSchema, []string, bool) {
+	collector := &multipartFieldCollector{
+		defs:   defs,
+		active: map[string]bool{},
+		memo:   map[*rawir.RawSchema]multipartFieldsResult{},
+	}
+	res := collector.collect(schema)
+	return res.properties, res.required, res.ok
+}
+
+func (c *multipartFieldCollector) collect(schema *rawir.RawSchema) multipartFieldsResult {
 	if schema == nil {
-		return nil, nil, false
+		return multipartFieldsResult{}
+	}
+	c.visits++
+	if c.visits > maxMultipartSchemaVisits {
+		return multipartFieldsResult{}
 	}
 	if schema.Ref != "" {
-		if seen[schema.Ref] {
-			return nil, nil, false
+		if c.active[schema.Ref] {
+			return multipartFieldsResult{}
 		}
-		seen[schema.Ref] = true
-		defer delete(seen, schema.Ref)
-		resolved := rawir.Resolve(schema, defs)
+		if cached, ok := c.memo[schema]; ok {
+			return cached
+		}
+		c.active[schema.Ref] = true
+		defer delete(c.active, schema.Ref)
+		resolved := rawir.Resolve(schema, c.defs)
 		if resolved == nil {
-			return nil, nil, false
+			return multipartFieldsResult{}
 		}
-		properties, required, ok := multipartObjectFields(resolved, defs, seen)
-		if !ok {
-			return nil, nil, false
+		res := c.collect(resolved)
+		if !res.ok {
+			return multipartFieldsResult{}
 		}
 		if multipartSchemaHasKeywords(schema) || len(schema.AllOf) > 0 {
 			local := *schema
 			local.Ref = ""
-			localProperties, localRequired, localOK := multipartObjectFields(&local, defs, seen)
-			if !localOK {
-				return nil, nil, false
+			localRes := c.collectWithoutRef(&local)
+			if !localRes.ok {
+				return multipartFieldsResult{}
 			}
-			properties, required = mergeMultipartFields(properties, required, localProperties, localRequired)
+			properties, required := mergeMultipartFields(res.properties, res.required, localRes.properties, localRes.required)
+			res = multipartFieldsResult{properties: properties, required: required, ok: true}
 		}
-		return properties, required, true
+		c.memo[schema] = res
+		return res
 	}
+	if cached, ok := c.memo[schema]; ok {
+		return cached
+	}
+	res := c.collectWithoutRef(schema)
+	if res.ok {
+		c.memo[schema] = res
+	}
+	return res
+}
+
+func (c *multipartFieldCollector) collectWithoutRef(schema *rawir.RawSchema) multipartFieldsResult {
 	if len(schema.OneOf) > 0 || len(schema.AnyOf) > 0 {
-		return nil, nil, false
+		return multipartFieldsResult{}
 	}
 	if len(schema.AllOf) > 0 {
 		if schema.Type != "" && schema.Type != "object" {
-			return nil, nil, false
+			return multipartFieldsResult{}
 		}
-		var properties map[string]*rawir.RawSchema
+		properties := map[string]*rawir.RawSchema{}
 		var required []string
+		seenRequired := map[string]bool{}
+		appendRequired := func(names []string) {
+			for _, name := range names {
+				if seenRequired[name] {
+					continue
+				}
+				seenRequired[name] = true
+				required = append(required, name)
+			}
+		}
 		if schema.Type == "object" || len(schema.Properties) > 0 || schema.AdditionalProperties != nil {
-			properties, required = copyMultipartProperties(schema)
+			ownProperties, ownRequired := copyMultipartProperties(schema)
+			for name, property := range ownProperties {
+				properties[name] = property
+			}
+			appendRequired(ownRequired)
 		}
 		for _, child := range schema.AllOf {
-			childProperties, childRequired, childOK := multipartObjectFields(child, defs, seen)
-			if !childOK {
-				return nil, nil, false
+			childRes := c.collect(child)
+			if !childRes.ok {
+				return multipartFieldsResult{}
 			}
-			properties, required = mergeMultipartFields(properties, required, childProperties, childRequired)
+			for name, property := range childRes.properties {
+				if _, ok := properties[name]; !ok {
+					properties[name] = property
+				}
+			}
+			appendRequired(childRes.required)
 		}
-		return properties, required, true
+		return multipartFieldsResult{properties: properties, required: required, ok: true}
 	}
 	if schema.Type == "object" || (schema.Type == "" && (len(schema.Properties) > 0 || schema.AdditionalProperties != nil)) {
 		properties, required := copyMultipartProperties(schema)
-		return properties, required, true
+		return multipartFieldsResult{properties: properties, required: required, ok: true}
 	}
-	return nil, nil, false
+	return multipartFieldsResult{}
 }
 
 func copyMultipartProperties(schema *rawir.RawSchema) (map[string]*rawir.RawSchema, []string) {
@@ -248,24 +312,32 @@ func copyMultipartProperties(schema *rawir.RawSchema) (map[string]*rawir.RawSche
 }
 
 func mergeMultipartFields(base map[string]*rawir.RawSchema, baseRequired []string, extra map[string]*rawir.RawSchema, extraRequired []string) (map[string]*rawir.RawSchema, []string) {
-	if base == nil {
-		base = map[string]*rawir.RawSchema{}
+	out := make(map[string]*rawir.RawSchema, len(base)+len(extra))
+	for name, property := range base {
+		out[name] = property
 	}
 	for name, property := range extra {
-		if _, ok := base[name]; !ok {
-			base[name] = property
+		if _, ok := out[name]; !ok {
+			out[name] = property
 		}
 	}
 	seen := make(map[string]bool, len(baseRequired)+len(extraRequired))
 	required := make([]string, 0, len(baseRequired)+len(extraRequired))
-	for _, name := range append(append([]string(nil), baseRequired...), extraRequired...) {
+	for _, name := range baseRequired {
 		if seen[name] {
 			continue
 		}
 		seen[name] = true
 		required = append(required, name)
 	}
-	return base, required
+	for _, name := range extraRequired {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		required = append(required, name)
+	}
+	return out, required
 }
 
 func multipartPropertySchema(schema *rawir.RawSchema, defs map[string]*rawir.RawSchema) *rawir.RawSchema {

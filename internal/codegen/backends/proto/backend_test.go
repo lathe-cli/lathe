@@ -295,3 +295,111 @@ func parseDescriptors(t *testing.T, descriptors *descriptorpb.FileDescriptorSet)
 func message(name string, fields ...*descriptorpb.FieldDescriptorProto) *descriptorpb.DescriptorProto {
 	return &descriptorpb.DescriptorProto{Name: proto.String(name), Field: fields}
 }
+
+func TestParse_PackagelessProto(t *testing.T) {
+	accountState := &descriptorpb.EnumDescriptorProto{
+		Name: proto.String("AccountState"),
+		Value: []*descriptorpb.EnumValueDescriptorProto{
+			{Name: proto.String("ACCOUNT_STATE_ACTIVE"), Number: proto.Int32(0)},
+			{Name: proto.String("ACCOUNT_STATE_SUSPENDED"), Number: proto.Int32(1)},
+		},
+	}
+	accountKind := &descriptorpb.EnumDescriptorProto{
+		Name: proto.String("Kind"),
+		Value: []*descriptorpb.EnumValueDescriptorProto{
+			{Name: proto.String("KIND_STANDARD"), Number: proto.Int32(0)},
+			{Name: proto.String("KIND_ADMIN"), Number: proto.Int32(1)},
+		},
+	}
+	metaMsg := message("Meta",
+		scalarField("region", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+	)
+	labelsEntry := message("LabelsEntry",
+		scalarField("key", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+		scalarField("value", 2, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+	)
+	labelsEntry.Options = &descriptorpb.MessageOptions{MapEntry: proto.Bool(true)}
+
+	enumField := func(name string, num int32, typeName string) *descriptorpb.FieldDescriptorProto {
+		return &descriptorpb.FieldDescriptorProto{
+			Name:     proto.String(name),
+			Number:   proto.Int32(num),
+			Type:     descriptorpb.FieldDescriptorProto_TYPE_ENUM.Enum(),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+			TypeName: proto.String(typeName),
+		}
+	}
+
+	account := message("Account",
+		scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+		enumField("state", 2, ".AccountState"),
+		enumField("kind", 3, ".Account.Kind"),
+		messageField("meta", 4, ".Account.Meta"),
+	)
+	account.NestedType = []*descriptorpb.DescriptorProto{metaMsg}
+	account.EnumType = []*descriptorpb.EnumDescriptorProto{accountKind}
+
+	getReq := message("GetAccountRequest",
+		scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+		scalarField("include_meta", 2, descriptorpb.FieldDescriptorProto_TYPE_BOOL),
+	)
+	updateReq := message("UpdateAccountRequest",
+		scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+		enumField("state", 2, ".AccountState"),
+		repeatedMessageField("labels", 3, ".UpdateAccountRequest.LabelsEntry"),
+	)
+	updateReq.NestedType = []*descriptorpb.DescriptorProto{labelsEntry}
+
+	svc := &descriptorpb.ServiceDescriptorProto{
+		Name: proto.String("Accounts"),
+		Method: []*descriptorpb.MethodDescriptorProto{
+			methodWithHTTP(
+				"GetAccount",
+				".GetAccountRequest",
+				".Account",
+				&annotations.HttpRule{Pattern: &annotations.HttpRule_Get{Get: "/accounts/{id}"}},
+			),
+			methodWithHTTP(
+				"UpdateAccount",
+				".UpdateAccountRequest",
+				".Account",
+				&annotations.HttpRule{
+					Pattern: &annotations.HttpRule_Patch{Patch: "/accounts/{id}"},
+					Body:    "*",
+				},
+			),
+		},
+	}
+	fds := &descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{{
+			Name:        proto.String("demo.proto"),
+			Syntax:      proto.String("proto3"),
+			MessageType: []*descriptorpb.DescriptorProto{account, getReq, updateReq},
+			EnumType:    []*descriptorpb.EnumDescriptorProto{accountState},
+			Service:     []*descriptorpb.ServiceDescriptorProto{svc},
+		}},
+	}
+
+	mod := parseDescriptors(t, fds)
+	testutil.Require(t, len(mod.Operations) == 2, "operations = %d, want 2", len(mod.Operations))
+
+	getOp := mod.Operations[0]
+	testutil.Require(t, len(getOp.Parameters) == 2, "get params = %+v", getOp.Parameters)
+	testutil.Check(t, getOp.Parameters[0].Name == "id" && getOp.Parameters[0].In == "path", "path param = %+v", getOp.Parameters[0])
+	testutil.Check(t, getOp.Parameters[1].Name == "includeMeta" && getOp.Parameters[1].In == "query" && getOp.Parameters[1].Type == "boolean", "query param = %+v", getOp.Parameters[1])
+	testutil.Require(t, getOp.Responses["200"] != nil && getOp.Responses["200"].Schema != nil, "missing 200 response schema")
+	testutil.Check(t, getOp.Responses["200"].Schema.Ref == rawir.RefPrefix+"Account", "response ref = %q", getOp.Responses["200"].Schema.Ref)
+
+	accSchema := mod.Schemas["Account"]
+	testutil.Require(t, accSchema != nil, "missing Account schema in %+v", mod.Schemas)
+	testutil.Check(t, len(accSchema.Properties["state"].Enum) == 2 && accSchema.Properties["state"].Enum[0] == "ACCOUNT_STATE_ACTIVE", "top enum = %+v", accSchema.Properties["state"])
+	testutil.Check(t, len(accSchema.Properties["kind"].Enum) == 2 && accSchema.Properties["kind"].Enum[0] == "KIND_STANDARD", "nested enum = %+v", accSchema.Properties["kind"])
+	testutil.Check(t, accSchema.Properties["meta"] != nil && accSchema.Properties["meta"].Ref == rawir.RefPrefix+"Account.Meta", "nested message ref = %+v", accSchema.Properties["meta"])
+	testutil.Check(t, mod.Schemas["Account.Meta"] != nil && mod.Schemas["Account.Meta"].Properties["region"] != nil, "missing Account.Meta schema")
+
+	patchOp := mod.Operations[1]
+	testutil.Require(t, patchOp.RequestBody != nil && patchOp.RequestBody.Schema != nil, "missing patch body schema")
+	testutil.Check(t, len(patchOp.RequestBody.Schema.Properties["state"].Enum) == 2, "body enum = %+v", patchOp.RequestBody.Schema.Properties["state"])
+	labels := patchOp.RequestBody.Schema.Properties["labels"]
+	testutil.Check(t, labels != nil && labels.Type == "object" && labels.AdditionalProperties != nil && labels.AdditionalProperties.Schema != nil && labels.AdditionalProperties.Schema.Type == "string", "labels map = %+v", labels)
+}
